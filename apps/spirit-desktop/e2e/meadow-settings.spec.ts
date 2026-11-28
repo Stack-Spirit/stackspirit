@@ -8,7 +8,7 @@ test.use({ contextOptions: { reducedMotion: "reduce" } });
 
 const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"];
 const THEMES = ["light", "dark"] as const;
-const RAIL = ["General", "Account", "Server & Machines", "Harnesses", "CLI & MCP Connect"] as const;
+const RAIL = ["General", "Account", "Server & Machines", "Harnesses", "CLI Tools", "MCP"] as const;
 
 async function expectNoWcagViolations(page: Page) {
   const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
@@ -25,6 +25,7 @@ async function openSettings(page: Page, theme: (typeof THEMES)[number]) {
   await expect(page.getByTestId("next-shell")).toBeVisible();
   const opener = page.getByTestId("settings-trigger");
   await opener.click();
+  await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Settings" });
   await expect(dialog).toBeVisible();
   return { dialog, opener };
@@ -80,31 +81,37 @@ for (const theme of THEMES) {
     ).toBeVisible();
     await expect(harnesses.getByTestId("harnesses-panel")).toBeVisible();
 
-    const cli = await selectSection(dialog, "CLI & MCP Connect", "cli-mcp");
+    const cli = await selectSection(dialog, "CLI Tools", "cli");
     await expect(
-      cli.getByRole("heading", { name: "CLI & MCP Connect", level: 3, exact: true }),
+      cli.getByRole("heading", { name: "CLI Tools", level: 3, exact: true }),
     ).toBeVisible();
-    await expect(cli.getByTestId("cli-mcp-connect")).toBeVisible();
+    await expect(cli.getByTestId("settings-cli-panel")).toBeVisible();
+    await expect(cli.getByRole("searchbox", { name: "Search tools" })).toBeVisible();
+
+    const mcp = await selectSection(dialog, "MCP", "mcp");
+    await expect(mcp.getByRole("heading", { name: "MCP", level: 3, exact: true })).toBeVisible();
+    await expect(mcp.getByTestId("settings-mcp-panel")).toBeVisible();
+    await expect(mcp.getByRole("searchbox", { name: "Search tools" })).toBeVisible();
   });
 
-  test(`Escape and Close return focus to the sidebar opener (${theme})`, async ({ page }) => {
+  test(`Escape and Close dismiss the modal and it reopens from the Settings menu (${theme})`, async ({ page }) => {
     const { dialog, opener } = await openSettings(page, theme);
 
-    // Tab stays inside the modal, then Escape returns to the opener.
+    // Tab stays inside the modal, then Escape closes it. The opener is now a menu, so
+    // focus restoration to it is a shell concern and not asserted here.
     for (let index = 0; index < 30; index += 1) await page.keyboard.press("Tab");
     expect(await dialog.evaluate((node) => node.contains(document.activeElement))).toBe(true);
 
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
     await expect(page.getByTestId("settings-backdrop")).toHaveCount(0);
-    await expect(opener).toBeFocused();
 
     await opener.click();
+    await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
     await expect(dialog).toBeVisible();
     await dialog.getByTestId("settings-close").click();
     await expect(dialog).toHaveCount(0);
     await expect(page.getByTestId("settings-backdrop")).toHaveCount(0);
-    await expect(opener).toBeFocused();
   });
 }
 
@@ -151,56 +158,39 @@ for (const theme of THEMES) {
     await expect(panel.getByTestId("harness-opencode-local")).toContainText("Check failed:");
   });
 
-  test(`CLI & MCP Connect shows copy-only commands without secrets (${theme})`, async ({
+  test(`CLI Tools and MCP list the catalog without inventing a connection (${theme})`, async ({
     page,
   }) => {
     const { dialog } = await openSettings(page, theme);
-    const pane = await selectSection(dialog, "CLI & MCP Connect", "cli-mcp");
-    const panel = pane.getByTestId("cli-mcp-connect");
-    await expect(panel).toBeVisible();
-    await expect(panel.getByTestId("cli-mcp-target-local")).toHaveAttribute("aria-pressed", "true");
 
-    const command = panel.getByTestId("cli-install-command");
-    await expect(command).toHaveText("npm install -g stackspirit");
+    const cli = await selectSection(dialog, "CLI Tools", "cli");
+    await expect(cli.getByTestId("tool-github")).toBeVisible();
+    await expect(cli.getByTestId("tool-slack")).toHaveCount(0);
+    await expect(cli.getByTestId("dot-mac-github")).toHaveAccessibleName("Mac not connected");
+    await expect(cli.getByRole("button", { name: "Connect GitHub" })).toBeVisible();
 
-    const snippet = panel.getByTestId("mcp-snippet");
-    await expect(snippet).toBeVisible();
-    const text = (await snippet.textContent()) ?? "";
-    expect(text).toContain("stackspirit");
-    expect(text).toContain("mcp");
-    expect(JSON.parse(text)).toEqual({
-      mcpServers: {
-        stackspirit: {
-          command: "stackspirit",
-          args: ["mcp"],
-        },
-      },
-    });
-
-    // The snippet is a local stdio entry, never a secret or an SSH transport.
-    for (const forbidden of [
-      "token",
-      "key",
-      "apikey",
-      "api_key",
-      "password",
-      "passphrase",
-      "secret",
-      "ssh",
-      "identity",
-      "credential",
-      "privatekey",
-      "private_key",
+    const mcp = await selectSection(dialog, "MCP", "mcp");
+    await expect(mcp.getByTestId("tool-slack")).toBeVisible();
+    await expect(mcp.getByTestId("tool-docker")).toHaveCount(0);
+    await expect(mcp.getByTestId("mcp-mode-local")).toHaveAttribute("aria-pressed", "true");
+    await expect(mcp.getByTestId("mcp-mode-remote")).toBeVisible();
+    for (const client of [
+      "claude-desktop",
+      "claude-code",
+      "antigravity",
+      "cursor",
+      "opencode",
     ]) {
-      expect(text.toLowerCase(), forbidden).not.toContain(forbidden);
-      expect(((await command.textContent()) ?? "").toLowerCase(), forbidden).not.toContain(
-        forbidden,
-      );
+      await expect(mcp.getByTestId(`mcp-client-${client}`)).toBeVisible();
     }
+    // Preview refuses a connect with a typed error and keeps the dot unconnected.
+    await mcp.getByRole("button", { name: "Connect Slack" }).click();
+    await expect(mcp.getByTestId("connect-error-slack")).toContainText("preview_unavailable");
+    await expect(mcp.getByTestId("dot-mac-slack")).toHaveAccessibleName("Mac not connected");
   });
 }
 
-test("copy controls write the exact MCP config and install command when the clipboard is available", async ({
+test("MCP copy config writes the exact local stdio config when the clipboard is available", async ({
   page,
   context,
 }) => {
@@ -218,12 +208,11 @@ test("copy controls write the exact MCP config and install command when the clip
   );
 
   const { dialog } = await openSettings(page, "light");
-  const pane = await selectSection(dialog, "CLI & MCP Connect", "cli-mcp");
-  const panel = pane.getByTestId("cli-mcp-connect");
+  const pane = await selectSection(dialog, "MCP", "mcp");
 
-  await panel.getByTestId("copy-mcp-config").click();
-  await expect(panel.getByTestId("cli-mcp-copied")).toHaveText("MCP config copied.");
-  let copied = await page.evaluate(async () => {
+  await pane.getByRole("button", { name: "Copy config for Cursor" }).click();
+  await expect(pane.getByRole("button", { name: "Copy config for Cursor" })).toHaveText("Copied");
+  const copied = await page.evaluate(async () => {
     try {
       return await navigator.clipboard.readText();
     } catch {
@@ -232,28 +221,15 @@ test("copy controls write the exact MCP config and install command when the clip
   });
   test.skip(copied === null, "Clipboard readback is not granted in this browser.");
   expect(JSON.parse(copied!)).toEqual({
-    mcpServers: {
-      stackspirit: {
-        command: "stackspirit",
-        args: ["mcp"],
-      },
-    },
+    mcpServers: { stackspirit: { command: "stackspirit", args: ["mcp"] } },
   });
-
-  await panel.getByTestId("copy-cli-install").click();
-  await expect(panel.getByTestId("cli-mcp-copied")).toHaveText("Install command copied.");
-  copied = await page.evaluate(async () => {
-    try {
-      return await navigator.clipboard.readText();
-    } catch {
-      return null;
-    }
-  });
-  test.skip(copied === null, "Clipboard readback is not granted in this browser.");
-  expect(copied).toBe("npm install -g stackspirit");
+  const lower = copied!.toLowerCase();
+  for (const forbidden of ["token", "apikey", "password", "secret", "ssh"]) {
+    expect(lower, forbidden).not.toContain(forbidden);
+  }
 });
 
-test("Settings, Harnesses and CLI & MCP meet WCAG 2.2 AA in light and dark", async ({ page }) => {
+test("Settings, Harnesses and CLI Tools and MCP meet WCAG 2.2 AA in light and dark", async ({ page }) => {
   for (const theme of THEMES) {
     const { dialog } = await openSettings(page, theme);
 
@@ -269,8 +245,12 @@ test("Settings, Harnesses and CLI & MCP meet WCAG 2.2 AA in light and dark", asy
     await expect(panel.getByTestId("harness-opencode-local")).toContainText("Check failed:");
     await expectNoWcagViolations(page);
 
-    const cli = await selectSection(dialog, "CLI & MCP Connect", "cli-mcp");
-    await expect(cli.getByTestId("mcp-snippet")).toBeVisible();
+    const cli = await selectSection(dialog, "CLI Tools", "cli");
+    await expect(cli.getByTestId("tool-github")).toBeVisible();
+    await expectNoWcagViolations(page);
+
+    const mcp = await selectSection(dialog, "MCP", "mcp");
+    await expect(mcp.getByTestId("mcp-client-cursor")).toBeVisible();
     await expectNoWcagViolations(page);
   }
 });

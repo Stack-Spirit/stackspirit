@@ -11,6 +11,7 @@ import {
   validateDraft,
   type McpClientId,
 } from "../../next/CliMcpConnectPanel";
+import type { ToolsSurface } from "../../bridge/SpiritBridge";
 
 describe("catalog helpers", () => {
   it("ships the required presets", () => {
@@ -77,15 +78,27 @@ describe("catalog helpers", () => {
   });
 });
 
+function surface(overrides: Partial<ToolsSurface> = {}): ToolsSurface {
+  return {
+    list: async () => ({ tools: [], warnings: ["Preview."], home_connected: false }),
+    probe: vi.fn(),
+    connect: vi.fn(),
+    saveCustom: vi.fn(),
+    deleteCustom: vi.fn(),
+    installStackspiritMcp: vi.fn(),
+    ...overrides,
+  } as ToolsSurface;
+}
+
 describe("CliMcpConnectPanel", () => {
-  it("copies the local and remote config per client", async () => {
+  it("copies the local and remote config per client in MCP mode", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     const user = userEvent.setup();
     Object.defineProperty(navigator, "clipboard", {
       value: { writeText },
       configurable: true,
     });
-    render(<CliMcpConnectPanel homeConnected />);
+    render(<CliMcpConnectPanel mode="mcp" homeConnected />);
     await user.click(
       screen.getByRole("button", { name: "Copy config for Cursor" }),
     );
@@ -99,26 +112,49 @@ describe("CliMcpConnectPanel", () => {
     );
   });
 
-  it("installs through the host callback and disables Install without one", async () => {
-    const onInstallClient = vi.fn().mockResolvedValue(undefined);
+  it("CLI mode has no StackSpirit MCP card and lists only CLI tools", () => {
+    render(<CliMcpConnectPanel mode="cli" homeConnected />);
+    expect(screen.queryByTestId("mcp-mode-local")).toBeNull();
+    expect(screen.getByTestId("tool-docker")).toBeInTheDocument();
+    expect(screen.queryByTestId("tool-slack")).toBeNull();
+  });
+
+  it("disables Install and Connect without a tools surface", () => {
+    render(<CliMcpConnectPanel mode="mcp" homeConnected />);
+    expect(
+      screen.getByRole("button", { name: "Install into Claude Code" }),
+    ).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Connect GitHub" })).toBeDisabled();
+  });
+
+  it("maps client ids to the bridge wire ids", async () => {
+    const installStackspiritMcp = vi.fn().mockResolvedValue({
+      client: "claude_code",
+      mode: "local",
+      installed: false,
+      message: "Entry already present; left untouched.",
+    });
     const user = userEvent.setup();
-    const { unmount } = render(
-      <CliMcpConnectPanel homeConnected onInstallClient={onInstallClient} />,
+    render(
+      <CliMcpConnectPanel
+        mode="mcp"
+        homeConnected
+        tools={surface({ installStackspiritMcp })}
+      />,
     );
     await user.click(
       screen.getByRole("button", { name: "Install into Claude Code" }),
     );
-    expect(onInstallClient).toHaveBeenCalledWith("claude-code", "local");
-    unmount();
-    render(<CliMcpConnectPanel homeConnected />);
-    expect(
-      screen.getByRole("button", { name: "Install into Claude Code" }),
-    ).toBeDisabled();
+    expect(installStackspiritMcp).toHaveBeenCalledWith({
+      client: "claude_code",
+      mode: "local",
+    });
+    expect(await screen.findByText(/left untouched/)).toBeInTheDocument();
   });
 
-  it("searches and filters the list", async () => {
+  it("searches and filters the list per mode", async () => {
     const user = userEvent.setup();
-    render(<CliMcpConnectPanel homeConnected />);
+    render(<CliMcpConnectPanel mode="mcp" homeConnected />);
     await user.type(
       screen.getByRole("searchbox", { name: "Search tools" }),
       "postgres",
@@ -131,81 +167,46 @@ describe("CliMcpConnectPanel", () => {
     expect(screen.queryByTestId("tool-docker")).toBeNull();
   });
 
-  it("defaults to Both and tracks Mac and Home dots independently", async () => {
-    const onConnectTool = vi
-      .fn()
-      .mockResolvedValue({ mac: "connected", home: "needs_attention" });
-    const user = userEvent.setup();
-    render(<CliMcpConnectPanel homeConnected onConnectTool={onConnectTool} />);
-    const select = screen.getByRole("combobox", { name: "Target for GitHub" });
-    expect(select).toHaveValue("both");
-    await user.click(screen.getByRole("button", { name: "Connect GitHub" }));
-    expect(onConnectTool).toHaveBeenCalledWith("github", "both");
-    await waitFor(() =>
-      expect(screen.getByTestId("dot-mac-github")).toHaveAccessibleName(
-        "Mac connected",
-      ),
-    );
-    expect(screen.getByTestId("dot-home-github")).toHaveAccessibleName(
-      "Home needs attention",
-    );
-    expect(screen.getByTestId("dot-mac-vercel")).toHaveAccessibleName(
-      "Mac not connected",
-    );
-  });
-
-  it("falls back to Local when no Home is connected", async () => {
-    const onConnectTool = vi.fn().mockResolvedValue({ mac: "connected" });
+  it("falls back to Local when no Home is connected and marks typed failures", async () => {
+    const connect = vi.fn().mockRejectedValue({
+      code: "preview_unavailable",
+      message: "Not in preview.",
+      hint: null,
+      retryable: false,
+    });
     const user = userEvent.setup();
     render(
       <CliMcpConnectPanel
+        mode="cli"
         homeConnected={false}
-        onConnectTool={onConnectTool}
+        tools={surface({ connect })}
       />,
     );
     expect(
       screen.getByRole("combobox", { name: "Target for GitHub" }),
     ).toHaveValue("local");
     await user.click(screen.getByRole("button", { name: "Connect GitHub" }));
-    expect(onConnectTool).toHaveBeenCalledWith("github", "local");
+    expect(connect).toHaveBeenCalledWith({ id: "github", target: "local" });
+    expect(await screen.findByTestId("connect-error-github")).toHaveTextContent(
+      "preview_unavailable",
+    );
+    expect(screen.getByTestId("dot-mac-github")).toHaveAccessibleName(
+      "Mac not connected",
+    );
   });
 
-  it("marks failures as needing attention", async () => {
-    const onConnectTool = vi.fn().mockRejectedValue(new Error("nope"));
+  it("refuses a secret in a custom MCP draft and saves a clean one through the bridge", async () => {
+    const saveCustom = vi.fn().mockResolvedValue({});
     const user = userEvent.setup();
     render(
       <CliMcpConnectPanel
-        homeConnected={false}
-        onConnectTool={onConnectTool}
+        mode="mcp"
+        homeConnected
+        tools={surface({ saveCustom })}
       />,
     );
-    await user.click(screen.getByRole("button", { name: "Connect Docker" }));
-    await waitFor(() =>
-      expect(screen.getByTestId("dot-mac-docker")).toHaveAccessibleName(
-        "Mac needs attention",
-      ),
-    );
-  });
-
-  it("adds a custom MCP and refuses a secret", async () => {
-    const onSaveCustom = vi.fn().mockImplementation((d) => ({
-      id: "mine",
-      name: d.name,
-      category: "custom",
-      description: "",
-      mcp: d.transport,
-      custom: true,
-    }));
-    const user = userEvent.setup();
-    render(<CliMcpConnectPanel homeConnected onSaveCustom={onSaveCustom} />);
-    await user.click(
-      screen.getByRole("button", { name: "+ Add custom CLI / MCP" }),
-    );
+    await user.click(screen.getByRole("button", { name: "+ Add custom MCP" }));
     const form = screen.getByTestId("custom-tool-form");
-    await user.selectOptions(
-      within(form).getByLabelText("Custom tool kind"),
-      "mcp",
-    );
     await user.selectOptions(
       within(form).getByLabelText("MCP transport"),
       "http",
@@ -217,16 +218,20 @@ describe("CliMcpConnectPanel", () => {
     );
     await user.click(within(form).getByRole("button", { name: "Save tool" }));
     expect(screen.getByRole("alert")).toHaveTextContent(/secret/i);
-    expect(onSaveCustom).not.toHaveBeenCalled();
+    expect(saveCustom).not.toHaveBeenCalled();
     await user.clear(within(form).getByLabelText("URL"));
     await user.type(
       within(form).getByLabelText("URL"),
       "https://x.example.com/mcp",
     );
     await user.click(within(form).getByRole("button", { name: "Save tool" }));
-    await waitFor(() =>
-      expect(screen.getByTestId("tool-mine")).toBeInTheDocument(),
-    );
-    expect(onSaveCustom).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(saveCustom).toHaveBeenCalledTimes(1));
+    expect(saveCustom.mock.calls[0]![0]).toMatchObject({
+      id: "mine",
+      category: "custom",
+      builtin: false,
+      cli: null,
+      mcp: { transport: "http", url: "https://x.example.com/mcp" },
+    });
   });
 });

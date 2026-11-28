@@ -7,7 +7,7 @@ import {
   useSelectedHostId,
 } from "../state/fleetStore";
 import { AccountSettings } from "./AccountSettings";
-import { CliMcpConnect } from "./CliMcpConnect";
+import { CliMcpConnectPanel } from "./CliMcpConnectPanel";
 import { GeneralSettings } from "./GeneralSettings";
 import { HarnessesPanel } from "./HarnessesPanel";
 import { ServerMachinesSettings } from "./ServerMachinesSettings";
@@ -165,19 +165,19 @@ export function SettingsView({
             </div>
           )
         ) : null}
-        {section === "cli-mcp" ? (
+        {section === "cli" || section === "mcp" ? (
           bridge ? (
-            <CliMcpConnect
-              bridge={bridge}
+            <CliMcpConnectPanel
+              key={section}
+              mode={section}
+              tools={bridge.tools}
               homeConnected={connected}
               homeLabel={homeLabel}
-              onRequestConnectServer={requestConnectServer}
-              onOpenAccount={() => setSection("account")}
             />
           ) : (
-            <div className="nx-settings__card" data-testid="cli-mcp-unavailable">
-              <h3>CLI &amp; MCP Connect</h3>
-              <p>The connect panel appears once the app bridge is ready.</p>
+            <div className="nx-settings__card" data-testid={`${section}-unavailable`}>
+              <h3>{section === "cli" ? "CLI Tools" : "MCP"}</h3>
+              <p>This panel appears once the app bridge is ready.</p>
             </div>
           )
         ) : null}

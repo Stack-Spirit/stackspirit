@@ -1,4 +1,12 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+
+import { toSpiritError, type SpiritError } from "../bridge/errors";
+import type {
+  StackspiritMcpClient,
+  ToolsEntry,
+  ToolsSurface,
+  ToolsView,
+} from "../bridge/SpiritBridge";
 
 export type ToolCategoryId =
   | "deploy_cloud"
@@ -296,25 +304,42 @@ export function validateDraft(draft: CustomToolDraft): string | null {
   return null;
 }
 
+export type CliMcpPanelMode = "cli" | "mcp";
+
 export interface CliMcpConnectPanelProps {
+  /** Which rail entry this panel renders: CLI Tools or MCP. */
+  mode: CliMcpPanelMode;
   homeConnected: boolean;
   homeLabel?: string;
-  /** Extra entries, such as saved custom tools from spirit-core. */
-  customTools?: ReadonlyArray<ToolCatalogEntry>;
-  /** Installs StackSpirit's MCP entry into a client. Omitted when the host cannot. */
-  onInstallClient?: (
-    client: McpClientId,
-    mode: McpMode,
-  ) => Promise<void> | void;
-  /** Connects a tool on the chosen target. Resolves with the per-side result. */
-  onConnectTool?: (
-    id: string,
-    target: ToolTargetChoice,
-  ) => Promise<Partial<ToolSideStatus>>;
-  /** Saves a custom entry. Omitted when the host cannot persist it. */
-  onSaveCustom?: (
-    draft: CustomToolDraft,
-  ) => Promise<ToolCatalogEntry> | ToolCatalogEntry;
+  /**
+   * The real `SpiritBridge.tools` surface. Absent on the read-only Web bridge, where
+   * the catalog is shown but every action stays visibly unavailable.
+   */
+  tools?: ToolsSurface;
+}
+
+const CLIENT_WIRE: Record<McpClientId, StackspiritMcpClient> = {
+  "claude-desktop": "claude_desktop",
+  "claude-code": "claude_code",
+  antigravity: "antigravity",
+  cursor: "cursor",
+  opencode: "opencode",
+};
+
+function entryFromView(view: ToolsView): ToolCatalogEntry {
+  return {
+    id: view.id,
+    name: view.name,
+    category: view.category,
+    description: view.description,
+    cli: view.cli?.binary,
+    mcp: view.mcp?.transport,
+    custom: !view.builtin,
+  };
+}
+
+function sideState(state: ToolsView["status"]["mac"]): ToolSideState {
+  return state;
 }
 
 const DOT_LABEL: Record<ToolSideState, string> = {
@@ -332,34 +357,84 @@ const EMPTY_DRAFT: CustomToolDraft = {
   url: "",
 };
 
-/** Settings → CLI & MCP Connect: external-app install plus a searchable tools hub. */
+const COPY: Record<CliMcpPanelMode, { title: string; lead: string; list: string }> = {
+  cli: {
+    title: "CLI Tools",
+    lead: "Install and sign in to command-line tools on this Mac, your Home, or both.",
+    list: "CLI tools",
+  },
+  mcp: {
+    title: "MCP",
+    lead: "Connect MCP servers on this Mac, your Home, or both, and add StackSpirit's own MCP to your apps.",
+    list: "MCP servers",
+  },
+};
+
+/**
+ * Settings -> CLI Tools / MCP: a searchable catalog with target selection, live Mac and
+ * Home status and Connect, all through `SpiritBridge.tools`. Nothing is marked connected
+ * unless the bridge reports it; an unavailable action shows the bridge's typed error.
+ */
 export function CliMcpConnectPanel({
+  mode,
   homeConnected,
   homeLabel = "Always-On Home",
-  customTools = [],
-  onInstallClient,
-  onConnectTool,
-  onSaveCustom,
+  tools,
 }: CliMcpConnectPanelProps) {
-  const [mode, setMode] = useState<McpMode>("local");
+  const copy_ = COPY[mode];
+  const [mcpMode, setMcpMode] = useState<McpMode>("local");
   const [copied, setCopied] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<ToolCategoryId | null>(null);
   const [targets, setTargets] = useState<Record<string, ToolTargetChoice>>({});
   const [statuses, setStatuses] = useState<Record<string, ToolSideStatus>>({});
-  const [added, setAdded] = useState<ToolCatalogEntry[]>([]);
+  const [errors, setErrors] = useState<Record<string, SpiritError>>({});
+  const [notes, setNotes] = useState<Record<string, string[]>>({});
+  const [views, setViews] = useState<ToolsView[] | null>(null);
+  const [warnings, setWarnings] = useState<string[]>([]);
+  const [listError, setListError] = useState<SpiritError | null>(null);
   const [formOpen, setFormOpen] = useState(false);
-  const [draft, setDraft] = useState<CustomToolDraft>(EMPTY_DRAFT);
+  const [draft, setDraft] = useState<CustomToolDraft>({ ...EMPTY_DRAFT, kind: mode });
   const [formError, setFormError] = useState<string | null>(null);
+  const alive = useRef(true);
 
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+
+  function reload() {
+    if (!tools) return;
+    tools
+      .list()
+      .then((view) => {
+        if (!alive.current) return;
+        setViews(view.tools);
+        setWarnings(view.warnings);
+        setListError(null);
+      })
+      .catch((caught) => {
+        if (alive.current) setListError(toSpiritError(caught));
+      });
+  }
+
+  useEffect(reload, [tools]);
+
+  const live = views !== null && views.length > 0;
   const all = useMemo(
-    () => [...BUILTIN_TOOLS, ...customTools, ...added],
-    [customTools, added],
+    () => (live ? views.map(entryFromView) : [...BUILTIN_TOOLS]),
+    [live, views],
+  );
+  const inMode = useMemo(
+    () => all.filter((tool) => (mode === "cli" ? tool.cli : tool.mcp)),
+    [all, mode],
   );
   const visible = useMemo(
-    () => filterTools(all, query, category),
-    [all, query, category],
+    () => filterTools(inMode, query, category),
+    [inMode, query, category],
   );
 
   async function copy(text: string, label: string) {
@@ -373,31 +448,42 @@ export function CliMcpConnectPanel({
   }
 
   async function install(client: McpClientId, label: string) {
-    if (!onInstallClient) return;
+    if (!tools) return;
     try {
-      await onInstallClient(client, mode);
-      setMessage(`Installed StackSpirit MCP into ${label}.`);
+      const result = await tools.installStackspiritMcp({
+        client: CLIENT_WIRE[client],
+        mode: mcpMode,
+      });
+      setMessage(result.message || `Checked StackSpirit MCP for ${label}.`);
     } catch (caught) {
-      setMessage(
-        caught instanceof Error
-          ? caught.message
-          : `Could not install into ${label}.`,
-      );
+      const error = toSpiritError(caught);
+      setMessage(`Could not install into ${label}: ${error.message} (${error.code})`);
     }
   }
 
+  function viewOf(id: string): ToolsView | undefined {
+    return views?.find((view) => view.id === id);
+  }
+
+  function statusOf(id: string): ToolSideStatus {
+    const local = statuses[id];
+    if (local) return local;
+    const view = viewOf(id);
+    return view
+      ? { mac: sideState(view.status.mac), home: sideState(view.status.home) }
+      : { mac: "not_connected", home: "not_connected" };
+  }
+
   function targetOf(id: string): ToolTargetChoice {
-    const chosen = targets[id] ?? "both";
+    const chosen = targets[id] ?? viewOf(id)?.target ?? "both";
     return !homeConnected && chosen !== "local" ? "local" : chosen;
   }
 
   async function connect(tool: ToolCatalogEntry) {
-    if (!onConnectTool) return;
+    if (!tools) return;
     const target = targetOf(tool.id);
-    const prior = statuses[tool.id] ?? {
-      mac: "not_connected",
-      home: "not_connected",
-    };
+    const prior = statusOf(tool.id);
+    setErrors((e) => Object.fromEntries(Object.entries(e).filter(([id]) => id !== tool.id)));
     setStatuses((s) => ({
       ...s,
       [tool.id]: {
@@ -406,123 +492,151 @@ export function CliMcpConnectPanel({
       },
     }));
     try {
-      const result = await onConnectTool(tool.id, target);
-      setStatuses((s) => ({ ...s, [tool.id]: { ...prior, ...result } }));
-    } catch {
+      const result = await tools.connect({ id: tool.id, target });
+      if (!alive.current) return;
       setStatuses((s) => ({
         ...s,
-        [tool.id]: {
-          mac: target !== "home" ? "needs_attention" : prior.mac,
-          home: target !== "local" ? "needs_attention" : prior.home,
-        },
+        [tool.id]: { mac: result.status.mac, home: result.status.home },
       }));
+      setNotes((n) => ({ ...n, [tool.id]: result.messages }));
+    } catch (caught) {
+      if (!alive.current) return;
+      setStatuses((s) => ({ ...s, [tool.id]: prior }));
+      setErrors((e) => ({ ...e, [tool.id]: toSpiritError(caught) }));
     }
   }
 
   async function saveCustom() {
-    const problem = validateDraft(draft);
+    const problem = validateDraft({ ...draft, kind: mode });
     if (problem) return setFormError(problem);
-    if (!onSaveCustom)
-      return setFormError("Saving custom tools needs the desktop app.");
+    if (!tools) return setFormError("Saving custom tools needs the desktop app.");
+    const isCli = mode === "cli";
+    const id = draft.name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "");
+    const entry: ToolsEntry = {
+      id,
+      name: draft.name.trim(),
+      category: "custom",
+      description: "Custom tool.",
+      cli: isCli
+        ? { binary: draft.command.trim(), install_cmd: "", auth_cmd: "" }
+        : null,
+      mcp: isCli
+        ? null
+        : {
+            transport: draft.transport,
+            command: draft.transport === "stdio" ? draft.command.trim() : "",
+            args: [],
+            url: draft.transport === "stdio" ? "" : draft.url.trim(),
+          },
+      builtin: false,
+    };
     try {
-      const saved = await onSaveCustom(draft);
-      setAdded((list) => [...list, saved]);
-      setDraft(EMPTY_DRAFT);
+      await tools.saveCustom(entry);
+      setDraft({ ...EMPTY_DRAFT, kind: mode });
       setFormOpen(false);
       setFormError(null);
+      reload();
     } catch (caught) {
-      setFormError(
-        caught instanceof Error ? caught.message : "Could not save the tool.",
-      );
+      const error = toSpiritError(caught);
+      setFormError(`${error.message} (${error.code})`);
     }
   }
 
   return (
-    <div className="nx-settings-section" data-testid="cli-mcp-panel">
+    <div
+      className="nx-settings-section"
+      data-testid={`settings-${mode}-panel`}
+    >
       <header className="nx-settings-section__head">
-        <h3>CLI &amp; MCP Connect</h3>
+        <h3>{copy_.title}</h3>
+        <p>{copy_.lead}</p>
       </header>
 
-      <section className="nx-settings__card" aria-labelledby="ext-apps-heading">
-        <h4 id="ext-apps-heading">
-          Control StackSpirit from external apps (StackSpirit MCP)
-        </h4>
-        <div
-          className="nx-cli-targets"
-          role="group"
-          aria-label="StackSpirit MCP mode"
-        >
-          <button
-            type="button"
-            className="nx-cli-target"
-            aria-pressed={mode === "local"}
-            onClick={() => setMode("local")}
-            data-testid="mcp-mode-local"
+      {mode === "mcp" ? (
+        <section className="nx-settings__card" aria-labelledby="ext-apps-heading">
+          <h4 id="ext-apps-heading">
+            Control StackSpirit from external apps (StackSpirit MCP)
+          </h4>
+          <div
+            className="nx-cli-targets"
+            role="group"
+            aria-label="StackSpirit MCP mode"
           >
-            Local (account-free)
-            <small>
-              <code>stackspirit mcp</code> over stdio
-            </small>
-          </button>
-          <button
-            type="button"
-            className="nx-cli-target"
-            aria-pressed={mode === "remote"}
-            onClick={() => setMode("remote")}
-            data-testid="mcp-mode-remote"
-          >
-            Remote (Account OAuth)
-            <small>
-              <code>{REMOTE_MCP_URL}</code>
-            </small>
-          </button>
-        </div>
-        <ul className="nx-cli-tools" aria-label="External apps">
-          {MCP_CLIENTS.map((client) => (
-            <li
-              key={client.id}
-              className="nx-cli-tool"
-              data-testid={`mcp-client-${client.id}`}
+            <button
+              type="button"
+              className="nx-cli-target"
+              aria-pressed={mcpMode === "local"}
+              onClick={() => setMcpMode("local")}
+              data-testid="mcp-mode-local"
             >
-              <strong>{client.label}</strong>
-              <button
-                type="button"
-                className="nx-btn nx-btn--sm"
-                disabled={!onInstallClient}
-                title={
-                  onInstallClient
-                    ? undefined
-                    : "One-click install needs the desktop app. Copy the config instead."
-                }
-                aria-label={`Install into ${client.label}`}
-                onClick={() => void install(client.id, client.label)}
+              Local (stdio)
+              <small>
+                <code>stackspirit mcp</code>, no account needed
+              </small>
+            </button>
+            <button
+              type="button"
+              className="nx-cli-target"
+              aria-pressed={mcpMode === "remote"}
+              onClick={() => setMcpMode("remote")}
+              data-testid="mcp-mode-remote"
+            >
+              Account OAuth
+              <small>
+                <code>{REMOTE_MCP_URL}</code>
+              </small>
+            </button>
+          </div>
+          <ul className="nx-cli-tools" aria-label="External apps">
+            {MCP_CLIENTS.map((client) => (
+              <li
+                key={client.id}
+                className="nx-cli-tool"
+                data-testid={`mcp-client-${client.id}`}
               >
-                Install
-              </button>
-              <button
-                type="button"
-                className="nx-btn nx-btn--quiet nx-btn--sm"
-                aria-label={`Copy config for ${client.label}`}
-                onClick={() =>
-                  void copy(clientConfig(client.id, mode), client.label)
-                }
-              >
-                {copied === client.label ? "Copied" : "Copy config"}
-              </button>
-            </li>
-          ))}
-        </ul>
-        <p className="nx-form__hint">
-          No token is in these configs. Remote clients sign in with their own
-          OAuth flow.
-        </p>
-      </section>
+                <strong>{client.label}</strong>
+                <button
+                  type="button"
+                  className="nx-btn nx-btn--sm"
+                  disabled={!tools}
+                  title={
+                    tools
+                      ? undefined
+                      : "One-click install needs the desktop app. Copy the config instead."
+                  }
+                  aria-label={`Install into ${client.label}`}
+                  onClick={() => void install(client.id, client.label)}
+                >
+                  Install
+                </button>
+                <button
+                  type="button"
+                  className="nx-btn nx-btn--quiet nx-btn--sm"
+                  aria-label={`Copy config for ${client.label}`}
+                  onClick={() =>
+                    void copy(clientConfig(client.id, mcpMode), client.label)
+                  }
+                >
+                  {copied === client.label ? "Copied" : "Copy config"}
+                </button>
+              </li>
+            ))}
+          </ul>
+          <p className="nx-form__hint">
+            No token is in these configs. Account OAuth clients sign in with their
+            own OAuth flow.
+          </p>
+        </section>
+      ) : null}
 
       <section
         className="nx-settings__card"
-        aria-labelledby="tools-hub-heading"
+        aria-labelledby={`tools-hub-heading-${mode}`}
       >
-        <h4 id="tools-hub-heading">CLI &amp; MCP tools</h4>
+        <h4 id={`tools-hub-heading-${mode}`}>{copy_.list}</h4>
         <input
           type="search"
           className="nx-input"
@@ -554,17 +668,33 @@ export function CliMcpConnectPanel({
           ))}
         </div>
 
+        {!tools ? (
+          <p className="nx-form__hint" role="status" data-testid="tools-unavailable">
+            This app does not expose tool status or Connect, so nothing here can be
+            marked connected.
+          </p>
+        ) : null}
+        {listError ? (
+          <p className="nx-form__error" role="alert" data-testid="tools-list-error">
+            Could not read tool status: {listError.message} ({listError.code})
+          </p>
+        ) : null}
+        {tools && !live && !listError && views !== null ? (
+          <p className="nx-form__hint" role="status" data-testid="tools-not-live">
+            {warnings[0] ?? "Live tool status is unavailable."} Status stays unknown.
+          </p>
+        ) : null}
+
         <ul
           className="nx-cli-tools"
           aria-label="Tools"
           style={{ maxHeight: 420, overflowY: "auto" }}
         >
           {visible.map((tool) => {
-            const status = statuses[tool.id] ?? {
-              mac: "not_connected",
-              home: "not_connected",
-            };
+            const status = statusOf(tool.id);
             const target = targetOf(tool.id);
+            const error = errors[tool.id];
+            const note = notes[tool.id];
             return (
               <li
                 key={tool.id}
@@ -574,14 +704,29 @@ export function CliMcpConnectPanel({
                 <div className="nx-cli-tool__name">
                   <strong>{tool.name}</strong>
                   <span className="nx-provider__meta">
-                    {[
-                      tool.cli ? `CLI ${tool.cli}` : null,
-                      tool.mcp ? `MCP ${tool.mcp}` : null,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}{" "}
+                    {mode === "cli"
+                      ? `CLI ${tool.cli}`
+                      : `MCP ${tool.mcp}`}{" "}
                     · {tool.description}
                   </span>
+                  {error ? (
+                    <span
+                      className="nx-form__error"
+                      role="alert"
+                      data-testid={`connect-error-${tool.id}`}
+                    >
+                      Connect failed: {error.message} ({error.code})
+                    </span>
+                  ) : null}
+                  {note && note.length > 0 ? (
+                    <span
+                      className="nx-form__hint"
+                      role="status"
+                      data-testid={`connect-note-${tool.id}`}
+                    >
+                      {note.join(" ")}
+                    </span>
+                  ) : null}
                 </div>
                 <select
                   aria-label={`Target for ${tool.name}`}
@@ -617,13 +762,11 @@ export function CliMcpConnectPanel({
                   type="button"
                   className="nx-btn nx-btn--sm"
                   disabled={
-                    !onConnectTool ||
+                    !tools ||
                     status.mac === "connecting" ||
                     status.home === "connecting"
                   }
-                  title={
-                    onConnectTool ? undefined : "Connect needs the desktop app."
-                  }
+                  title={tools ? undefined : "Connect needs the desktop app."}
                   aria-label={`Connect ${tool.name}`}
                   onClick={() => void connect(tool)}
                 >
@@ -639,7 +782,7 @@ export function CliMcpConnectPanel({
           </p>
         ) : null}
         {!homeConnected ? (
-          <p className="nx-form__hint">
+          <p className="nx-form__hint" data-testid="home-unavailable">
             No Always-On Home is connected, so tools connect on this Mac only.
           </p>
         ) : null}
@@ -650,7 +793,7 @@ export function CliMcpConnectPanel({
           onClick={() => setFormOpen((open) => !open)}
           aria-expanded={formOpen}
         >
-          + Add custom CLI / MCP
+          {mode === "cli" ? "+ Add custom CLI" : "+ Add custom MCP"}
         </button>
         {formOpen ? (
           <form
@@ -660,23 +803,13 @@ export function CliMcpConnectPanel({
               void saveCustom();
             }}
           >
-            <select
-              aria-label="Custom tool kind"
-              value={draft.kind}
-              onChange={(e) =>
-                setDraft({ ...draft, kind: e.target.value as "cli" | "mcp" })
-              }
-            >
-              <option value="cli">Custom CLI</option>
-              <option value="mcp">Custom MCP</option>
-            </select>
             <input
               aria-label="Custom tool name"
               placeholder="Name"
               value={draft.name}
               onChange={(e) => setDraft({ ...draft, name: e.target.value })}
             />
-            {draft.kind === "mcp" ? (
+            {mode === "mcp" ? (
               <select
                 aria-label="MCP transport"
                 value={draft.transport}
@@ -692,13 +825,11 @@ export function CliMcpConnectPanel({
                 <option value="sse">SSE</option>
               </select>
             ) : null}
-            {draft.kind === "cli" || draft.transport === "stdio" ? (
+            {mode === "cli" || draft.transport === "stdio" ? (
               <input
                 aria-label="Command"
                 placeholder={
-                  draft.kind === "cli"
-                    ? "Binary, e.g. mytool"
-                    : "Command, e.g. npx"
+                  mode === "cli" ? "Binary, e.g. mytool" : "Command, e.g. npx"
                 }
                 value={draft.command}
                 onChange={(e) =>
