@@ -24,6 +24,7 @@ use std::path::PathBuf;
 use std::process::Stdio;
 use std::time::Duration;
 
+use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
@@ -329,14 +330,21 @@ impl AcpPermissionDecision {
 ///
 /// The default permission answer is [`AcpPermissionDecision::Cancel`]: the client never
 /// auto-approves a tool call.
-pub trait AcpObserver {
+///
+/// `on_permission` is asynchronous: the prompt read loop awaits exactly one decision per
+/// request without blocking the runtime. While it is pending the client still reads
+/// frames, but only to answer a second permission request `cancelled` at once, to hold
+/// `session/update` frames (delivered in order after the decision; they never answer or
+/// widen the request) and to notice that the turn ended.
+#[async_trait]
+pub trait AcpObserver: Send {
     /// Receives one `session/update` in arrival order.
     fn on_update(&mut self, update: AcpSessionUpdate) {
         let _ = update;
     }
 
     /// Chooses an answer for one permission request.
-    fn on_permission(&mut self, request: &AcpPermissionRequest) -> AcpPermissionDecision {
+    async fn on_permission(&mut self, request: &AcpPermissionRequest) -> AcpPermissionDecision {
         let _ = request;
         AcpPermissionDecision::Cancel
     }
@@ -345,6 +353,7 @@ pub trait AcpObserver {
 #[derive(Debug, Clone, Copy, Default)]
 struct NoopObserver;
 
+#[async_trait]
 impl AcpObserver for NoopObserver {}
 
 /// A collector for tests and simple callers.
@@ -361,12 +370,13 @@ pub struct CollectingObserver {
     pub decisions: Vec<AcpPermissionDecision>,
 }
 
+#[async_trait]
 impl AcpObserver for CollectingObserver {
     fn on_update(&mut self, update: AcpSessionUpdate) {
         self.updates.push(update);
     }
 
-    fn on_permission(&mut self, request: &AcpPermissionRequest) -> AcpPermissionDecision {
+    async fn on_permission(&mut self, request: &AcpPermissionRequest) -> AcpPermissionDecision {
         self.permission_requests.push(request.clone());
         self.decisions.push(self.decision);
         self.decision
@@ -400,6 +410,8 @@ pub struct AcpPromptOutcome {
 /// notifications and permission requests are handled inside that request's read loop.
 pub struct AcpClient {
     reader: BufReader<Box<dyn AsyncRead + Send + Unpin>>,
+    /// Bytes of a line read so far; survives a cancelled read.
+    partial: Vec<u8>,
     writer: Box<dyn AsyncWrite + Send + Unpin>,
     child: Option<Child>,
     next_id: u64,
@@ -429,6 +441,7 @@ impl AcpClient {
     {
         Self {
             reader: BufReader::new(Box::new(reader)),
+            partial: Vec::new(),
             writer: Box::new(writer),
             child: None,
             next_id: 1,
@@ -472,6 +485,7 @@ impl AcpClient {
         })?;
         Ok(Self {
             reader: BufReader::new(Box::new(stdout)),
+            partial: Vec::new(),
             writer: Box::new(stdin),
             child: Some(child),
             next_id: 1,
@@ -642,10 +656,12 @@ impl AcpClient {
                                 serde_json::from_value::<AcpPermissionRequest>(params.clone());
                             match parsed {
                                 Ok(request) => {
-                                    let decision = observer.on_permission(&request);
-                                    let response =
-                                        permission_response(request_id, &request, decision);
-                                    self.write_value(&response).await?;
+                                    let pending = self
+                                        .await_permission(&request, request_id, &expected, observer)
+                                        .await?;
+                                    if let Some(result) = pending {
+                                        return result;
+                                    }
                                 }
                                 Err(error) => {
                                     // Never leave the agent waiting on a malformed request.
@@ -692,6 +708,110 @@ impl AcpClient {
         }
     }
 
+    /// Awaits one observer decision for `request`, answers it, then replays held updates.
+    ///
+    /// While the decision is pending only these frames are processed: a second
+    /// `session/request_permission` is answered `cancelled` immediately (never queued or
+    /// merged); `session/update` frames are held and replayed in order after the answer;
+    /// other agent requests get `method not found`; and the prompt's own response ends
+    /// the wait with `cancelled`. Returns `Some(result)` when that response arrived.
+    async fn await_permission<O: AcpObserver + ?Sized>(
+        &mut self,
+        request: &AcpPermissionRequest,
+        request_id: Value,
+        expected: &Value,
+        observer: &mut O,
+    ) -> Result<Option<Result<Value, SpiritError>>, SpiritError> {
+        enum Wait {
+            Decided(AcpPermissionDecision),
+            Ended(Result<Value, SpiritError>),
+            Failed(SpiritError),
+        }
+        let mut held: Vec<AcpSessionUpdate> = Vec::new();
+        let wait = {
+            let decision = observer.on_permission(request);
+            tokio::pin!(decision);
+            // A partially read line lives in `self.partial`, so a read cancelled by the
+            // decision winning the race loses no bytes. There is no read timeout here because the
+            // agent is waiting for us; the broker's own deadline and the prompt timeout
+            // bound the wait.
+
+            loop {
+                let frame = tokio::select! {
+                    biased;
+                    decided = &mut decision => break Wait::Decided(decided),
+                    frame = read_frame(&mut self.reader, &mut self.partial, None), if held.len() < MAX_HELD_UPDATES => frame,
+                };
+                let value = match frame {
+                    Ok(value) => value,
+                    Err(error) => break Wait::Failed(error),
+                };
+                if let Some(method) = value.get("method").and_then(Value::as_str) {
+                    let id = value.get("id").cloned();
+                    let params = value.get("params").cloned().unwrap_or(Value::Null);
+                    match (method, id) {
+                        ("session/update", _) => {
+                            match serde_json::from_value::<AcpSessionUpdate>(params) {
+                                Ok(update) => held.push(update),
+                                Err(error) => {
+                                    break Wait::Failed(acp_protocol_error(
+                                        "session/update",
+                                        error,
+                                    ));
+                                }
+                            }
+                        }
+                        ("session/request_permission", Some(id)) => {
+                            if let Err(error) =
+                                write_frame(&mut self.writer, &cancelled_response(id)).await
+                            {
+                                break Wait::Failed(error);
+                            }
+                        }
+                        (_, Some(id)) => {
+                            let response = json!({
+                                "jsonrpc": "2.0",
+                                "id": id,
+                                "error": { "code": -32601, "message": "method not found" },
+                            });
+                            if let Err(error) = write_frame(&mut self.writer, &response).await {
+                                break Wait::Failed(error);
+                            }
+                        }
+                        (_, None) => {}
+                    }
+                } else if value.get("id") == Some(expected) {
+                    break Wait::Ended(match value.get("error") {
+                        Some(error) => Err(jsonrpc_error("session/prompt", error)),
+                        None => Ok(value.get("result").cloned().unwrap_or(Value::Null)),
+                    });
+                }
+            }
+        };
+        match wait {
+            Wait::Decided(decision) => {
+                let response = permission_response(request_id, request, decision);
+                write_frame(&mut self.writer, &response).await?;
+                for update in held {
+                    observer.on_update(update);
+                }
+                Ok(None)
+            }
+            Wait::Ended(result) => {
+                // The decision future was dropped, which resolves the request as cancel.
+                let _ = write_frame(&mut self.writer, &cancelled_response(request_id)).await;
+                for update in held {
+                    observer.on_update(update);
+                }
+                Ok(Some(result))
+            }
+            Wait::Failed(error) => {
+                let _ = write_frame(&mut self.writer, &cancelled_response(request_id)).await;
+                Err(error)
+            }
+        }
+    }
+
     async fn notify(&mut self, method: &str, params: Value) -> Result<(), SpiritError> {
         self.write_value(&json!({
             "jsonrpc": "2.0",
@@ -702,49 +822,11 @@ impl AcpClient {
     }
 
     async fn write_value(&mut self, value: &Value) -> Result<(), SpiritError> {
-        let mut bytes = serde_json::to_vec(value).map_err(|error| {
-            SpiritError::new(
-                SpiritErrorCode::Internal,
-                format!("ACP: could not encode a JSON-RPC message: {error}"),
-            )
-        })?;
-        if bytes.len() > ACP_MAX_LINE_BYTES {
-            return Err(SpiritError::output_too_large(ACP_MAX_LINE_BYTES));
-        }
-        bytes.push(b'\n');
-        self.writer
-            .write_all(&bytes)
-            .await
-            .map_err(|error| SpiritError::io("writing ACP stdin", &error))?;
-        self.writer
-            .flush()
-            .await
-            .map_err(|error| SpiritError::io("flushing ACP stdin", &error))
+        write_frame(&mut self.writer, value).await
     }
 
     async fn read_value(&mut self) -> Result<Value, SpiritError> {
-        let line = timeout(
-            self.read_timeout,
-            read_line_bounded(&mut self.reader, ACP_MAX_LINE_BYTES),
-        )
-        .await
-        .map_err(|_| {
-            SpiritError::new(
-                SpiritErrorCode::RemoteTimeout,
-                format!(
-                    "ACP: the harness did not answer within {}s",
-                    self.read_timeout.as_secs()
-                ),
-            )
-            .retryable()
-        })??;
-        let Some(line) = line else {
-            return Err(SpiritError::new(
-                SpiritErrorCode::Io,
-                "ACP: the harness closed stdout",
-            ));
-        };
-        serde_json::from_str(&line).map_err(|error| acp_protocol_error("stdout", error))
+        read_frame(&mut self.reader, &mut self.partial, Some(self.read_timeout)).await
     }
 }
 
@@ -794,6 +876,74 @@ impl AcpInitializeResult {
     }
 }
 
+/// Most `session/update` frames held while one permission decision is pending. At the cap
+/// the client stops reading until the decision resolves.
+const MAX_HELD_UPDATES: usize = 1024;
+
+fn cancelled_response(request_id: Value) -> Value {
+    json!({
+        "jsonrpc": "2.0",
+        "id": request_id,
+        "result": { "outcome": { "outcome": "cancelled" } },
+    })
+}
+
+async fn write_frame(
+    writer: &mut (dyn AsyncWrite + Send + Unpin),
+    value: &Value,
+) -> Result<(), SpiritError> {
+    let mut bytes = serde_json::to_vec(value).map_err(|error| {
+        SpiritError::new(
+            SpiritErrorCode::Internal,
+            format!("ACP: could not encode a JSON-RPC message: {error}"),
+        )
+    })?;
+    if bytes.len() > ACP_MAX_LINE_BYTES {
+        return Err(SpiritError::output_too_large(ACP_MAX_LINE_BYTES));
+    }
+    bytes.push(b'\n');
+    writer
+        .write_all(&bytes)
+        .await
+        .map_err(|error| SpiritError::io("writing ACP stdin", &error))?;
+    writer
+        .flush()
+        .await
+        .map_err(|error| SpiritError::io("flushing ACP stdin", &error))
+}
+
+async fn read_frame(
+    reader: &mut BufReader<Box<dyn AsyncRead + Send + Unpin>>,
+    partial: &mut Vec<u8>,
+    read_timeout: Option<Duration>,
+) -> Result<Value, SpiritError> {
+    let line = match read_timeout {
+        Some(limit) => timeout(
+            limit,
+            read_line_bounded(reader, ACP_MAX_LINE_BYTES, partial),
+        )
+        .await
+        .map_err(|_| {
+            SpiritError::new(
+                SpiritErrorCode::RemoteTimeout,
+                format!(
+                    "ACP: the harness did not answer within {}s",
+                    limit.as_secs()
+                ),
+            )
+            .retryable()
+        })??,
+        None => read_line_bounded(reader, ACP_MAX_LINE_BYTES, partial).await?,
+    };
+    let Some(line) = line else {
+        return Err(SpiritError::new(
+            SpiritErrorCode::Io,
+            "ACP: the harness closed stdout",
+        ));
+    };
+    serde_json::from_str(&line).map_err(|error| acp_protocol_error("stdout", error))
+}
+
 fn permission_response(
     request_id: Value,
     request: &AcpPermissionRequest,
@@ -840,16 +990,21 @@ fn validate_launch_spec(spec: &AcpLaunchSpec) -> Result<(), SpiritError> {
     Ok(())
 }
 
+/// Reads one bounded line. Bytes read so far stay in `line`, so dropping the future
+/// between polls never loses part of a frame.
 async fn read_line_bounded<R: AsyncBufRead + Unpin>(
     reader: &mut R,
     cap: usize,
+    line: &mut Vec<u8>,
 ) -> Result<Option<String>, SpiritError> {
-    let mut line = Vec::new();
     loop {
-        let available = reader
-            .fill_buf()
-            .await
-            .map_err(|error| SpiritError::io("reading ACP stdout", &error))?;
+        let available = match reader.fill_buf().await {
+            Ok(available) => available,
+            Err(error) => {
+                line.clear();
+                return Err(SpiritError::io("reading ACP stdout", &error));
+            }
+        };
         if available.is_empty() {
             if line.is_empty() {
                 return Ok(None);
@@ -858,6 +1013,7 @@ async fn read_line_bounded<R: AsyncBufRead + Unpin>(
         }
         if let Some(position) = available.iter().position(|byte| *byte == b'\n') {
             if line.len() + position > cap {
+                line.clear();
                 return Err(SpiritError::output_too_large(cap));
             }
             line.extend_from_slice(&available[..position]);
@@ -865,13 +1021,15 @@ async fn read_line_bounded<R: AsyncBufRead + Unpin>(
             break;
         }
         if line.len() + available.len() > cap {
+            line.clear();
             return Err(SpiritError::output_too_large(cap));
         }
         line.extend_from_slice(available);
         let consumed = available.len();
         reader.consume(consumed);
     }
-    let text = String::from_utf8(line)
+    let bytes = std::mem::take(line);
+    let text = String::from_utf8(bytes)
         .map_err(|_| acp_protocol_error("stdout", "line is not valid UTF-8"))?;
     Ok(Some(text))
 }
@@ -1193,5 +1351,77 @@ mod tests {
             .unwrap();
         assert_eq!(result.stop_reason, "cancelled");
         server.await.unwrap();
+    }
+
+    struct SlowObserver {
+        seen: Vec<&'static str>,
+    }
+
+    #[async_trait]
+    impl AcpObserver for SlowObserver {
+        fn on_update(&mut self, _update: AcpSessionUpdate) {
+            self.seen.push("update");
+        }
+
+        async fn on_permission(
+            &mut self,
+            _request: &AcpPermissionRequest,
+        ) -> AcpPermissionDecision {
+            tokio::time::sleep(Duration::from_millis(150)).await;
+            self.seen.push("decision");
+            AcpPermissionDecision::AllowOnce
+        }
+    }
+
+    #[tokio::test]
+    async fn a_pending_permission_cancels_a_second_request_and_holds_updates_in_order() {
+        let (mut client, mut reader, mut writer) = pair();
+        client.session_id = Some("sess-1".to_owned());
+        let server = tokio::spawn(async move {
+            let prompt = read_json(&mut reader).await;
+            let options = json!([{ "optionId": "a", "name": "A", "kind": "allow_once" }]);
+            for id in [10, 11] {
+                write_json(
+                    &mut writer,
+                    json!({ "jsonrpc": "2.0", "id": id, "method": "session/request_permission",
+                        "params": { "sessionId": "sess-1", "toolCall": {}, "options": options } }),
+                )
+                .await;
+            }
+            // A frame split across two writes must survive the pending read.
+            let update = json!({ "jsonrpc": "2.0", "method": "session/update",
+                "params": { "sessionId": "sess-1",
+                    "update": { "sessionUpdate": "agent_message_chunk",
+                        "content": { "type": "text", "text": "x" } } } })
+            .to_string();
+            let (head, tail) = update.split_at(20);
+            writer.write_all(head.as_bytes()).await.unwrap();
+            writer.flush().await.unwrap();
+            tokio::time::sleep(Duration::from_millis(30)).await;
+            writer
+                .write_all(format!("{tail}\n").as_bytes())
+                .await
+                .unwrap();
+            let second = read_json(&mut reader).await;
+            let first = read_json(&mut reader).await;
+            write_json(
+                &mut writer,
+                json!({ "jsonrpc": "2.0", "id": prompt["id"], "result": { "stopReason": "end_turn" } }),
+            )
+            .await;
+            (second, first)
+        });
+        let mut observer = SlowObserver { seen: Vec::new() };
+        let result = client
+            .prompt_with_observer("hi", &mut observer)
+            .await
+            .unwrap();
+        assert_eq!(result.stop_reason, "end_turn");
+        let (second, first) = server.await.unwrap();
+        assert_eq!(second["id"], 11);
+        assert_eq!(second["result"]["outcome"]["outcome"], "cancelled");
+        assert_eq!(first["id"], 10);
+        assert_eq!(first["result"]["outcome"]["optionId"], "a");
+        assert_eq!(observer.seen, vec!["decision", "update"]);
     }
 }

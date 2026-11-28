@@ -9,10 +9,12 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use async_trait::async_trait;
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream, duplex};
 use tokio::sync::{Notify, mpsc};
 
+use spirit_core::engine::chat::adapter::HarnessPermissionBroker;
 use spirit_core::engine::chat::{
     AcpChatAdapter, ChatToolStatus, HarnessChatAdapter, HarnessEvent, HarnessNativeId,
     HarnessPermissionDecision, HarnessPermissionPolicy, HarnessPermissionRequest, HarnessSession,
@@ -39,8 +41,9 @@ impl RecordingPolicy {
     }
 }
 
+#[async_trait]
 impl HarnessPermissionPolicy for RecordingPolicy {
-    fn decide(&self, request: &HarnessPermissionRequest) -> HarnessPermissionDecision {
+    async fn decide(&self, request: &HarnessPermissionRequest) -> HarnessPermissionDecision {
         self.requests
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -260,7 +263,7 @@ async fn one_turn_maps_text_tool_permission_and_done_without_leaking_native_ids(
 
     let policy = Arc::new(RecordingPolicy::default());
     let adapter =
-        AcpChatAdapter::from_client("goose", client).with_permission_policy(policy.clone());
+        AcpChatAdapter::from_client("goose", client).with_permission_broker(policy.clone());
 
     let gate = adapter.preflight().await.unwrap();
     assert_eq!(gate.reason(), "harness_not_wired");
@@ -786,4 +789,369 @@ fn core_only_values_redact_native_ids_and_workspaces() {
     assert!(!format!("{start:?}").contains("private-workspace-186"));
     let turn = HarnessTurn::new("private conversation text");
     assert!(!format!("{turn:?}").contains("private conversation text"));
+}
+
+// ---- ss-202: asynchronous permission broker ----------------------------------------
+
+const SECRET: &str = "sk-fake-ss202-planted-secret";
+
+/// A broker that answers from a script and records what it was asked.
+struct ScriptedBroker {
+    decision: Option<HarnessPermissionDecision>,
+    gate: Option<Arc<Notify>>,
+    requests: Mutex<Vec<HarnessPermissionRequest>>,
+}
+
+impl ScriptedBroker {
+    fn new(decision: Option<HarnessPermissionDecision>) -> Arc<Self> {
+        Arc::new(Self {
+            decision,
+            gate: None,
+            requests: Mutex::new(Vec::new()),
+        })
+    }
+
+    fn gated(decision: HarnessPermissionDecision, gate: Arc<Notify>) -> Arc<Self> {
+        Arc::new(Self {
+            decision: Some(decision),
+            gate: Some(gate),
+            requests: Mutex::new(Vec::new()),
+        })
+    }
+
+    fn count(&self) -> usize {
+        self.requests
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .len()
+    }
+}
+
+#[async_trait]
+impl HarnessPermissionBroker for ScriptedBroker {
+    async fn decide(&self, request: &HarnessPermissionRequest) -> HarnessPermissionDecision {
+        self.requests
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(request.clone());
+        if let Some(gate) = &self.gate {
+            gate.notified().await;
+        }
+        match self.decision {
+            Some(decision) => decision,
+            // No answer: stay pending until the adapter's deadline.
+            None => std::future::pending().await,
+        }
+    }
+}
+
+fn all_options() -> Value {
+    json!([
+        { "optionId": "opt-allow-once", "name": "Allow once", "kind": "allow_once" },
+        { "optionId": "opt-allow-always", "name": "Always", "kind": "allow_always" },
+        { "optionId": "opt-reject-once", "name": "Reject", "kind": "reject_once" },
+        { "optionId": "opt-reject-always", "name": "Never", "kind": "reject_always" }
+    ])
+}
+
+fn permission_frame(id: u64, session: &str, options: &Value) -> Value {
+    json!({
+        "jsonrpc": "2.0",
+        "id": id,
+        "method": "session/request_permission",
+        "params": {
+            "sessionId": session,
+            "toolCall": {
+                "toolCallId": "tool-x",
+                "title": "Run the tests",
+                "kind": "shell",
+                "rawInput": { "command": SECRET },
+                "rawOutput": SECRET
+            },
+            "options": options
+        }
+    })
+}
+
+/// Runs one turn in which the fake server sends one permission request, and returns the
+/// server's view of the answer plus every adapter event.
+async fn one_request(
+    broker: Arc<ScriptedBroker>,
+    timeout: Option<Duration>,
+    session: &'static str,
+    options: Value,
+) -> (Value, Vec<HarnessEvent>, Arc<ScriptedBroker>) {
+    let (client, mut reader, mut writer) = pair();
+    let server = tokio::spawn(async move {
+        initialize_and_new_session(&mut reader, &mut writer, WORKSPACE).await;
+        let prompt = read_json(&mut reader).await;
+        write_json(&mut writer, permission_frame(7, session, &options)).await;
+        let answer = read_json(&mut reader).await;
+        write_json(
+            &mut writer,
+            json!({ "jsonrpc": "2.0", "id": prompt["id"], "result": { "stopReason": "end_turn" } }),
+        )
+        .await;
+        answer
+    });
+    let mut adapter =
+        AcpChatAdapter::from_client("goose", client).with_permission_broker(broker.clone());
+    if let Some(timeout) = timeout {
+        adapter = adapter.with_permission_timeout(timeout);
+    }
+    let session = adapter.start(HarnessStart::new(WORKSPACE)).await.unwrap();
+    let (tx, mut rx) = mpsc::channel(256);
+    adapter
+        .send_turn(&session, HarnessTurn::new("go"), tx)
+        .await
+        .unwrap();
+    let events = collect_until_terminal(&mut rx).await;
+    let answer = server.await.unwrap();
+    adapter.close(&session).await.unwrap();
+    (answer, events, broker)
+}
+
+fn assert_selected(answer: &Value, option_id: &str) {
+    assert_eq!(answer["id"], 7);
+    assert_eq!(answer["result"]["outcome"]["outcome"], "selected");
+    assert_eq!(answer["result"]["outcome"]["optionId"], option_id);
+}
+
+fn assert_cancelled(answer: &Value) {
+    assert_eq!(answer["result"]["outcome"]["outcome"], "cancelled");
+    assert!(answer["result"]["outcome"].get("optionId").is_none());
+}
+
+fn assert_no_leaks(events: &[HarnessEvent]) {
+    for event in events {
+        let debug = format!("{event:?}");
+        for needle in [
+            SECRET,
+            NATIVE_ID,
+            "opt-allow-once",
+            "opt-allow-always",
+            "opt-reject-once",
+            "opt-reject-always",
+            "rawInput",
+            "jsonrpc",
+        ] {
+            assert!(!debug.contains(needle), "{needle} leaked: {debug}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_scripted_broker_maps_each_decision_to_the_offered_option() {
+    use HarnessPermissionDecision as D;
+    let cases = [
+        (D::AllowOnce, Some("opt-allow-once")),
+        (D::AllowAlways, Some("opt-allow-always")),
+        (D::RejectOnce, Some("opt-reject-once")),
+        (D::RejectAlways, Some("opt-reject-always")),
+        (D::Cancel, None),
+    ];
+    for (decision, expected) in cases {
+        let (answer, events, broker) = one_request(
+            ScriptedBroker::new(Some(decision)),
+            None,
+            NATIVE_ID,
+            all_options(),
+        )
+        .await;
+        match expected {
+            Some(id) => assert_selected(&answer, id),
+            None => assert_cancelled(&answer),
+        }
+        assert_eq!(broker.count(), 1);
+        assert!(matches!(events.last(), Some(HarnessEvent::Done { .. })));
+        assert_eq!(
+            events
+                .iter()
+                .filter(|e| event_kind(e) == "permission")
+                .count(),
+            1
+        );
+        assert_no_leaks(&events);
+    }
+}
+
+#[tokio::test]
+async fn no_answer_before_the_deadline_cancels() {
+    let (answer, events, _) = one_request(
+        ScriptedBroker::new(None),
+        Some(Duration::from_millis(50)),
+        NATIVE_ID,
+        all_options(),
+    )
+    .await;
+    assert_cancelled(&answer);
+    assert!(matches!(events.last(), Some(HarnessEvent::Done { .. })));
+    assert_no_leaks(&events);
+}
+
+#[tokio::test]
+async fn the_default_broker_denies() {
+    let (client, mut reader, mut writer) = pair();
+    let server = tokio::spawn(async move {
+        initialize_and_new_session(&mut reader, &mut writer, WORKSPACE).await;
+        let prompt = read_json(&mut reader).await;
+        write_json(&mut writer, permission_frame(7, NATIVE_ID, &all_options())).await;
+        let answer = read_json(&mut reader).await;
+        write_json(
+            &mut writer,
+            json!({ "jsonrpc": "2.0", "id": prompt["id"], "result": { "stopReason": "end_turn" } }),
+        )
+        .await;
+        answer
+    });
+    let adapter = AcpChatAdapter::from_client("goose", client);
+    let session = adapter.start(HarnessStart::new(WORKSPACE)).await.unwrap();
+    let (tx, mut rx) = mpsc::channel(256);
+    adapter
+        .send_turn(&session, HarnessTurn::new("go"), tx)
+        .await
+        .unwrap();
+    collect_until_terminal(&mut rx).await;
+    assert_cancelled(&server.await.unwrap());
+    adapter.close(&session).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_request_for_another_native_session_cancels_without_an_event() {
+    let (answer, events, broker) = one_request(
+        ScriptedBroker::new(Some(HarnessPermissionDecision::AllowOnce)),
+        None,
+        "some-other-native-session",
+        all_options(),
+    )
+    .await;
+    assert_cancelled(&answer);
+    assert_eq!(broker.count(), 0);
+    assert!(events.iter().all(|e| event_kind(e) != "permission"));
+    assert_no_leaks(&events);
+}
+
+#[tokio::test]
+async fn an_unoffered_option_never_becomes_a_different_allow() {
+    use HarnessPermissionDecision as D;
+    let only = |kinds: &[(&str, &str)]| -> Value {
+        Value::Array(
+            kinds
+                .iter()
+                .map(|(id, kind)| json!({ "optionId": id, "name": "x", "kind": kind }))
+                .collect(),
+        )
+    };
+    // Allow always, but only allow-once and reject-always are offered: reject, not allow.
+    let (answer, _, _) = one_request(
+        ScriptedBroker::new(Some(D::AllowAlways)),
+        None,
+        NATIVE_ID,
+        only(&[("a", "allow_once"), ("r", "reject_always")]),
+    )
+    .await;
+    assert_selected(&answer, "r");
+    // Allow once with no reject offered at all: cancel.
+    let (answer, _, _) = one_request(
+        ScriptedBroker::new(Some(D::AllowOnce)),
+        None,
+        NATIVE_ID,
+        only(&[("a", "allow_always")]),
+    )
+    .await;
+    assert_cancelled(&answer);
+    // Reject always narrows to reject once; reject once never widens.
+    let (answer, _, _) = one_request(
+        ScriptedBroker::new(Some(D::RejectAlways)),
+        None,
+        NATIVE_ID,
+        only(&[("r", "reject_once")]),
+    )
+    .await;
+    assert_selected(&answer, "r");
+    let (answer, _, _) = one_request(
+        ScriptedBroker::new(Some(D::RejectOnce)),
+        None,
+        NATIVE_ID,
+        only(&[("r", "reject_always")]),
+    )
+    .await;
+    assert_cancelled(&answer);
+}
+
+#[tokio::test]
+async fn a_second_request_while_pending_is_cancelled_and_the_first_is_unaffected() {
+    let gate = Arc::new(Notify::new());
+    let broker = ScriptedBroker::gated(HarnessPermissionDecision::AllowOnce, gate.clone());
+    let (client, mut reader, mut writer) = pair();
+    let server = tokio::spawn(async move {
+        initialize_and_new_session(&mut reader, &mut writer, WORKSPACE).await;
+        let prompt = read_json(&mut reader).await;
+        write_json(&mut writer, permission_frame(7, NATIVE_ID, &all_options())).await;
+        // A session/update while pending must not answer or widen the request.
+        send_update(
+            &mut writer,
+            json!({
+                "sessionUpdate": "agent_message_chunk",
+                "content": { "type": "text", "text": "late text" }
+            }),
+        )
+        .await;
+        write_json(&mut writer, permission_frame(8, NATIVE_ID, &all_options())).await;
+        // The second request is answered at once, while the first is still pending.
+        let second = read_json(&mut reader).await;
+        write_json(
+            &mut writer,
+            json!({ "jsonrpc": "2.0", "id": 9, "method": "fs/read_text_file", "params": {} }),
+        )
+        .await;
+        let unsupported = read_json(&mut reader).await;
+        let first = read_json(&mut reader).await;
+        write_json(
+            &mut writer,
+            json!({ "jsonrpc": "2.0", "id": prompt["id"], "result": { "stopReason": "end_turn" } }),
+        )
+        .await;
+        (second, unsupported, first)
+    });
+    let adapter = Arc::new(
+        AcpChatAdapter::from_client("goose", client).with_permission_broker(broker.clone()),
+    );
+    let session = adapter.start(HarnessStart::new(WORKSPACE)).await.unwrap();
+    let (tx, mut rx) = mpsc::channel(256);
+    adapter
+        .send_turn(&session, HarnessTurn::new("go"), tx)
+        .await
+        .unwrap();
+
+    // Wait for the first prompt event, then let the second request be cancelled before
+    // the broker is released.
+    loop {
+        if matches!(next_event(&mut rx).await, HarnessEvent::Permission { .. }) {
+            break;
+        }
+    }
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    gate.notify_one();
+    let events = collect_until_terminal(&mut rx).await;
+    let (second, unsupported, first) = server.await.unwrap();
+    assert_eq!(second["id"], 8);
+    assert_cancelled(&second);
+    assert_eq!(unsupported["id"], 9);
+    assert_eq!(unsupported["error"]["code"], -32601);
+    assert_eq!(first["id"], 7);
+    assert_selected(&first, "opt-allow-once");
+    assert_eq!(
+        broker.count(),
+        1,
+        "the second request must never reach the broker"
+    );
+    assert!(events.iter().all(|e| event_kind(e) != "permission"));
+    // The held update is replayed after the decision, in order.
+    assert_eq!(
+        events.iter().map(event_kind).collect::<Vec<_>>(),
+        vec!["text_delta", "done"]
+    );
+    assert_no_leaks(&events);
+    adapter.close(&session).await.unwrap();
 }

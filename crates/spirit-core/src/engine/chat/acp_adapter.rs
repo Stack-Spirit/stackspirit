@@ -7,8 +7,10 @@
 //! the prompt response was not observed; `close` shuts the client down idempotently.
 //!
 //! The adapter never exposes a raw JSON-RPC frame, a native session id or a launch
-//! argument. Permission requests go through a synchronous [`HarnessPermissionPolicy`]
-//! whose default cancels; nothing auto-approves.
+//! argument. Permission requests go through an asynchronous [`HarnessPermissionBroker`]
+//! whose default cancels; nothing auto-approves. One permission may be pending per
+//! session; a second is answered `Cancel` at once, and no answer within
+//! [`HARNESS_PERMISSION_TIMEOUT`] is `Cancel`.
 
 use std::collections::HashMap;
 use std::fmt;
@@ -23,9 +25,9 @@ use tokio::time::timeout;
 use ulid::Ulid;
 
 use crate::engine::chat::adapter::{
-    DenyPermissionPolicy, HarnessAbort, HarnessAccepted, HarnessChatAdapter, HarnessEvent,
-    HarnessNativeId, HarnessPermissionDecision, HarnessPermissionPolicy, HarnessPermissionRequest,
-    HarnessSession, HarnessStart, HarnessTurn,
+    DenyPermissionBroker, HARNESS_PERMISSION_TIMEOUT, HarnessAbort, HarnessAccepted,
+    HarnessChatAdapter, HarnessEvent, HarnessNativeId, HarnessPermissionBroker,
+    HarnessPermissionDecision, HarnessPermissionRequest, HarnessSession, HarnessStart, HarnessTurn,
 };
 use crate::engine::chat::harness::HarnessChatGate;
 use crate::engine::chat::model::{
@@ -85,7 +87,9 @@ struct AcpAdapterInner {
 /// can drive the complete lifecycle over `tokio::io::duplex` without a binary.
 pub struct AcpChatAdapter {
     inner: Arc<AcpAdapterInner>,
-    permission_policy: Arc<dyn HarnessPermissionPolicy>,
+    permission_broker: Arc<dyn HarnessPermissionBroker>,
+    permission_timeout: Duration,
+    permission_pending: Arc<AtomicBool>,
 }
 
 impl AcpChatAdapter {
@@ -103,10 +107,19 @@ impl AcpChatAdapter {
         Self::build(harness_id.into(), None, Some(client))
     }
 
-    /// Replaces the default deny/cancel policy.
+    /// Replaces the default deny/cancel broker.
     #[must_use]
-    pub fn with_permission_policy(mut self, policy: Arc<dyn HarnessPermissionPolicy>) -> Self {
-        self.permission_policy = policy;
+    pub fn with_permission_broker(mut self, broker: Arc<dyn HarnessPermissionBroker>) -> Self {
+        self.permission_broker = broker;
+        self
+    }
+
+    /// Overrides the permission deadline ([`HARNESS_PERMISSION_TIMEOUT`] by default).
+    ///
+    /// Intended for hermetic tests; a timeout resolves `Cancel`.
+    #[must_use]
+    pub const fn with_permission_timeout(mut self, timeout: Duration) -> Self {
+        self.permission_timeout = timeout;
         self
     }
 
@@ -128,7 +141,9 @@ impl AcpChatAdapter {
                     closed: false,
                 }),
             }),
-            permission_policy: Arc::new(DenyPermissionPolicy),
+            permission_broker: Arc::new(DenyPermissionBroker),
+            permission_timeout: HARNESS_PERMISSION_TIMEOUT,
+            permission_pending: Arc::new(AtomicBool::new(false)),
         }
     }
 }
@@ -267,7 +282,9 @@ impl HarnessChatAdapter for AcpChatAdapter {
             text,
             events,
             message_id: message_id.clone(),
-            policy: Arc::clone(&self.permission_policy),
+            broker: Arc::clone(&self.permission_broker),
+            permission_timeout: self.permission_timeout,
+            permission_pending: Arc::clone(&self.permission_pending),
         };
         tokio::spawn(task.run());
         Ok(HarnessAccepted { message_id })
@@ -350,7 +367,9 @@ struct TurnTask {
     text: String,
     events: mpsc::Sender<HarnessEvent>,
     message_id: String,
-    policy: Arc<dyn HarnessPermissionPolicy>,
+    broker: Arc<dyn HarnessPermissionBroker>,
+    permission_timeout: Duration,
+    permission_pending: Arc<AtomicBool>,
 }
 
 enum TurnOutcome {
@@ -367,7 +386,9 @@ impl TurnTask {
             self.events.clone(),
             self.message_id.clone(),
             self.native_id.clone(),
-            Arc::clone(&self.policy),
+            Arc::clone(&self.broker),
+            self.permission_timeout,
+            Arc::clone(&self.permission_pending),
         );
         let outcome = {
             let prompt = self.client.prompt_with_observer(&self.text, &mut observer);
@@ -447,13 +468,15 @@ impl TurnTask {
     }
 }
 
-/// The synchronous ACP observer: maps updates, tool rows and permissions to bounded
+/// The ACP observer: maps updates, tool rows and permissions to bounded
 /// [`HarnessEvent`] values. It never keeps or forwards a raw frame.
 struct AcpEventObserver {
     events: mpsc::Sender<HarnessEvent>,
     message_id: String,
     native_id: String,
-    policy: Arc<dyn HarnessPermissionPolicy>,
+    broker: Arc<dyn HarnessPermissionBroker>,
+    permission_timeout: Duration,
+    permission_pending: Arc<AtomicBool>,
     text_chars: usize,
     truncated: bool,
     tool_rows: usize,
@@ -474,13 +497,17 @@ impl AcpEventObserver {
         events: mpsc::Sender<HarnessEvent>,
         message_id: String,
         native_id: String,
-        policy: Arc<dyn HarnessPermissionPolicy>,
+        broker: Arc<dyn HarnessPermissionBroker>,
+        permission_timeout: Duration,
+        permission_pending: Arc<AtomicBool>,
     ) -> Self {
         Self {
             events,
             message_id,
             native_id,
-            policy,
+            broker,
+            permission_timeout,
+            permission_pending,
             text_chars: 0,
             truncated: false,
             tool_rows: 0,
@@ -500,8 +527,8 @@ impl AcpEventObserver {
     }
 
     fn send(&self, event: HarnessEvent) {
-        // The observer is synchronous inside the JSON-RPC read loop. The provider owns
-        // the channel and drains it; a full channel never blocks protocol reads.
+        // The provider owns the channel and drains it; a full channel never blocks
+        // protocol reads.
         let _ = self.events.try_send(event);
     }
 
@@ -605,7 +632,12 @@ impl AcpEventObserver {
         }
     }
 
-    fn permission(&mut self, request: &AcpPermissionRequest) -> AcpPermissionDecision {
+    async fn permission(&mut self, request: &AcpPermissionRequest) -> AcpPermissionDecision {
+        // One pending permission per session; a second never overwrites the first.
+        if self.permission_pending.swap(true, Ordering::SeqCst) {
+            return AcpPermissionDecision::Cancel;
+        }
+        let _pending = PendingGuard(Arc::clone(&self.permission_pending));
         let permission = tool_call_field(&request.tool_call, "kind")
             .or_else(|| tool_call_field(&request.tool_call, "title"))
             .map_or_else(|| "tool".to_owned(), |value| display_snippet(&value));
@@ -617,14 +649,27 @@ impl AcpEventObserver {
             created_at: Timestamp::now(),
         };
         self.send(HarnessEvent::Permission { prompt });
-        let decision = self.policy.decide(&HarnessPermissionRequest {
+        let safe = HarnessPermissionRequest {
             permission,
             patterns,
-        });
-        map_permission_decision(decision)
+        };
+        let decision = timeout(self.permission_timeout, self.broker.decide(&safe))
+            .await
+            .unwrap_or(HarnessPermissionDecision::Cancel);
+        offered_decision(map_permission_decision(decision), &request.options)
     }
 }
 
+/// Clears the session's pending flag when the permission wait ends, however it ends.
+struct PendingGuard(Arc<AtomicBool>);
+
+impl Drop for PendingGuard {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
+}
+
+#[async_trait]
 impl AcpObserver for AcpEventObserver {
     fn on_update(&mut self, update: AcpSessionUpdate) {
         // Only this adapter's native session may contribute events. The envelope's id is
@@ -659,12 +704,12 @@ impl AcpObserver for AcpEventObserver {
         }
     }
 
-    fn on_permission(&mut self, request: &AcpPermissionRequest) -> AcpPermissionDecision {
+    async fn on_permission(&mut self, request: &AcpPermissionRequest) -> AcpPermissionDecision {
         if !request.session_id.is_empty() && request.session_id != self.native_id {
             // Never answer a permission prompt for another native session.
             return AcpPermissionDecision::Cancel;
         }
-        self.permission(request)
+        self.permission(request).await
     }
 }
 
@@ -751,6 +796,40 @@ fn map_permission_decision(decision: HarnessPermissionDecision) -> AcpPermission
         HarnessPermissionDecision::RejectAlways => AcpPermissionDecision::RejectAlways,
         HarnessPermissionDecision::Cancel => AcpPermissionDecision::Cancel,
     }
+}
+
+/// Maps a decision onto an option the harness actually offered (`§4.10.4`).
+///
+/// An unoffered allow degrades to the safest offered reject, else `Cancel`; an unoffered
+/// `reject_always` narrows to `reject_once`; an unoffered `reject_once` is `Cancel`.
+/// An allow never maps to a different allow.
+fn offered_decision(
+    decision: AcpPermissionDecision,
+    options: &[crate::harnesses::AcpPermissionOption],
+) -> AcpPermissionDecision {
+    let offered = |wanted: AcpPermissionDecision| {
+        wanted
+            .option_kind()
+            .is_some_and(|kind| options.iter().any(|option| option.kind == kind))
+    };
+    let order: &[AcpPermissionDecision] = match decision {
+        AcpPermissionDecision::AllowOnce | AcpPermissionDecision::AllowAlways => &[
+            decision,
+            AcpPermissionDecision::RejectOnce,
+            AcpPermissionDecision::RejectAlways,
+        ],
+        AcpPermissionDecision::RejectAlways => &[
+            AcpPermissionDecision::RejectAlways,
+            AcpPermissionDecision::RejectOnce,
+        ],
+        AcpPermissionDecision::RejectOnce => &[AcpPermissionDecision::RejectOnce],
+        AcpPermissionDecision::Cancel => &[],
+    };
+    order
+        .iter()
+        .copied()
+        .find(|candidate| offered(*candidate))
+        .unwrap_or(AcpPermissionDecision::Cancel)
 }
 
 async fn shutdown_client(client: &mut AcpClient) {

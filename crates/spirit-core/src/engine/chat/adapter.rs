@@ -13,6 +13,7 @@
 
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use async_trait::async_trait;
 use tokio::sync::mpsc;
@@ -283,7 +284,7 @@ pub enum HarnessEvent {
     },
 }
 
-/// A safe permission request for the synchronous policy seam.
+/// A safe permission request for the asynchronous broker seam.
 ///
 /// It carries only the redacted tool class and display patterns. Raw tool input, output,
 /// error text, protocol frames and native session ids never cross this boundary.
@@ -311,23 +312,40 @@ pub enum HarnessPermissionDecision {
     Cancel,
 }
 
-/// A synchronous permission policy seam.
+/// The longest an adapter waits for one permission decision before answering `Cancel`.
+///
+/// The adapter applies this deadline, not the router. A timeout and an owner cancel are
+/// indistinguishable to the harness.
+pub const HARNESS_PERMISSION_TIMEOUT: Duration = Duration::from_secs(120);
+
+/// An asynchronous permission broker seam.
 ///
 /// The default denies: it returns [`HarnessPermissionDecision::Cancel`]. An adapter must
-/// never auto-approve a tool call and must not perform I/O from this method.
-pub trait HarnessPermissionPolicy: Send + Sync {
-    /// Decides one request.
-    fn decide(&self, request: &HarnessPermissionRequest) -> HarnessPermissionDecision {
+/// never auto-approve a tool call; the only input that yields an allow is an explicit
+/// owner decision delivered through a broker. A broker that errors, drops its responder
+/// or answers too late resolves to `Cancel`.
+#[async_trait]
+pub trait HarnessPermissionBroker: Send + Sync {
+    /// Decides one request. Must not block the runtime.
+    async fn decide(&self, request: &HarnessPermissionRequest) -> HarnessPermissionDecision {
         let _ = request;
         HarnessPermissionDecision::Cancel
     }
 }
 
-/// The default policy: cancel every request.
+/// The default broker: cancel every request.
 #[derive(Debug, Clone, Copy, Default)]
-pub struct DenyPermissionPolicy;
+pub struct DenyPermissionBroker;
 
-impl HarnessPermissionPolicy for DenyPermissionPolicy {}
+impl HarnessPermissionBroker for DenyPermissionBroker {}
+
+/// Compatibility name for the replaced synchronous policy seam.
+///
+/// `engine::chat` re-exports these names; the re-export moves to the broker names in the
+/// router slice.
+pub use HarnessPermissionBroker as HarnessPermissionPolicy;
+/// Compatibility name for [`DenyPermissionBroker`].
+pub type DenyPermissionPolicy = DenyPermissionBroker;
 
 /// One adapter bound to one harness id and protocol.
 ///
