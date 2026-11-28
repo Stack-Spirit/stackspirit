@@ -2423,13 +2423,14 @@ function PermissionCard({
   onReply: (decision: ChatPermissionDecision) => void;
 }) {
   const titleId = useId();
-  const cardRef = useRef<HTMLElement>(null);
-  // Focus the card when it appears so Enter / Escape work without a click. Only steal
-  // focus from the page body or the composer, never from another control the owner chose.
+  const rejectRef = useRef<HTMLButtonElement>(null);
+  // Focus the safe choice (Reject) when the card appears so Escape works without a click
+  // and a stray Enter / Space can never approve. Only steal focus from the page body or the
+  // composer, never from another control the owner chose.
   useEffect(() => {
     const active = document.activeElement;
     if (!active || active === document.body || active.tagName === "TEXTAREA") {
-      cardRef.current?.focus({ preventScroll: true });
+      rejectRef.current?.focus({ preventScroll: true });
     }
   }, []);
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
@@ -2437,18 +2438,10 @@ function PermissionCard({
     if (event.key === "Escape") {
       event.preventDefault();
       onReply("reject");
-    } else if (event.key === "Enter") {
-      if ((event.target as HTMLElement).closest("button, a[href], input, textarea, select")) {
-        return;
-      }
-      event.preventDefault();
-      onReply("once");
     }
   };
   return (
     <section
-      ref={cardRef}
-      tabIndex={-1}
       onKeyDown={onKeyDown}
       className="nx-perm nx-permission-card"
       aria-labelledby={titleId}
@@ -2488,6 +2481,7 @@ function PermissionCard({
       ) : null}
       <div className="nx-perm__actions">
         <button
+          ref={rejectRef}
           type="button"
           className="nx-btn nx-btn--quiet nx-btn--sm nx-perm__reject"
           disabled={locked}

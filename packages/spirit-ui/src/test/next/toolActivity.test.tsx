@@ -109,7 +109,7 @@ describe("inline permission card", () => {
     expect(bridge.permissionAnswers).toEqual([{ id: "per_preview_1", decision: "once" }]);
   });
 
-  it("docks the card above the composer and answers Enter (allow once) and Escape (reject)", async () => {
+  it("docks the card above the composer and never answers on Enter", async () => {
     const { user, bridge } = await openSetup(
       new MockBridge({ scenario: "chat-permission", hosts: [] }),
     );
@@ -121,18 +121,25 @@ describe("inline permission card", () => {
     expect(
       dock.compareDocumentPosition(composer) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-    await waitFor(() => expect(card).toHaveFocus());
+    await waitFor(() =>
+      expect(within(card).getByRole("button", { name: "Reject" })).toHaveFocus(),
+    );
+    // Enter on the card body (focus off any button) must not approve or send any reply.
+    await user.click(within(card).getByText("Permission needed", { selector: "h2" }));
     await user.keyboard("{Enter}");
-    await waitFor(() => expect(screen.queryByTestId("permission-card")).not.toBeInTheDocument());
-    expect(bridge.permissionAnswers).toEqual([{ id: "per_preview_1", decision: "once" }]);
+    expect(screen.getByTestId("permission-card")).toBeInTheDocument();
+    expect(bridge.permissionAnswers).toEqual([]);
   });
 
-  it("Escape rejects the focused permission card", async () => {
+  it("Escape rejects while Reject (not the card) holds focus", async () => {
     const { user, bridge } = await openSetup(
       new MockBridge({ scenario: "chat-permission", hosts: [] }),
     );
     const card = await screen.findByTestId("permission-card");
-    await waitFor(() => expect(card).toHaveFocus());
+    await waitFor(() =>
+      expect(within(card).getByRole("button", { name: "Reject" })).toHaveFocus(),
+    );
+    expect(card).not.toHaveFocus();
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByTestId("permission-card")).not.toBeInTheDocument());
     expect(bridge.permissionAnswers).toEqual([{ id: "per_preview_1", decision: "reject" }]);
