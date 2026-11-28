@@ -186,13 +186,29 @@ the Web/read-only bridge omits `SpiritBridge.harnesses`. No harness key, token o
 password value is read or stored by this feature. See [`HARNESSES.md`](HARNESSES.md) for
 the registry, custom manifest format, probe/connect plan, loopback forward and limits.
 
-Chat has three surfaces (see §5 step 4): **setup chat** on the bundled engine (below);
-**Local `global`/`project`** through `vowp agent orchestrator endpoint`, real when the
-installed VOWP reports a local orchestrator and `chat_not_configured` otherwise
-(endpoint-verified on the owner's Mac; not live on this Linux host's VOWP `0.4.0`, which
-has no local orchestrator record); and **Server `global`/`project`**, gated (`chat_gated`,
-decision A). The shell opens `global`/`project` on Local (`a62c6e8`); Server remains the
-gated path.
+Chat has four surfaces (see §5 step 4): **setup chat** on the bundled engine (below;
+OpenCode only); the app-owned **Local chat** entry, which runs on the selected harness
+(OpenCode or ACP; `ss-196`, `ss-197`); **VOWP Local `global`/`project`** through `vowp
+agent orchestrator endpoint` (OpenCode), real when the installed VOWP reports a local
+orchestrator and `chat_not_configured` otherwise (endpoint-verified on the owner's Mac;
+not live on this Linux host's VOWP `0.4.0`, which has no local orchestrator record); and
+**Server `global`/`project`**, gated (`chat_gated`, decision A). The shell opens
+`global`/`project` on Local (`a62c6e8`); Server remains the gated path.
+
+**Setup versus Local chat.** Setup never moves to a harness: the setup assistant always
+uses the bundled OpenCode engine, and VOWP sessions stay OpenCode too. The Settings
+**Chat transport** default applies to *new* Local chats only; it does not change Setup,
+existing chats or VOWP sessions.
+
+**Harness-backed Local chat (status, `ss-179`–`ss-206`).** OpenCode is the default
+harness; ACP comes first among the alternatives (owner decision B). The code exists for
+`HarnessChatProvider`, `AcpChatAdapter`, the ChatView harness chip, the shared
+permission gate and the explicit approval card (Reject is focused; there is no
+Enter-to-allow). Local chat is a separate entry from Setup and from the VOWP sessions.
+**The owner-run real ACP turn and permission check is outstanding**
+([`HARNESS-CHAT.md`](HARNESS-CHAT.md) §7.5), so no real ACP harness turn has been run and
+ACP chat is **not live and not claimed**. Contracts: [`HARNESS-CHAT.md`](HARNESS-CHAT.md)
+and [`HARNESSES.md`](HARNESSES.md).
 
 Session ownership is **real but gated**. The ownership chip and the calm read-only notice
 above the composer are real, and the separate Take over/Release action is real but appears
@@ -311,7 +327,7 @@ separate chat **Host** control moves the session's orchestrator explicitly with
 project** is live, not preview: it runs `vowp project add` (`ss-99`, `6fc6d8d`; `ss-100`,
 `18ff640`).
 
-## 5. Next steps (suggested order, updated 2026-11-19)
+## 5. Next steps (suggested order, updated 2026-11-28)
 
 1. **Web app alignment** (`apps/spirit-web`) — **landed (`ss-27`, `a0619ae`).** Read-only
    Web cockpit now uses the Meadow tokens and components; classic cockpit hover contrast
@@ -334,7 +350,8 @@ project** is live, not preview: it runs `vowp project add` (`ss-99`, `6fc6d8d`; 
    reports `agent_version: 0.3.0`, and the gate therefore stays `Waiting` with D6
    actions disabled.
 4. **Live orchestrator chat via the paired OpenCode engine (`opencode serve`) — three
-   surfaces (`ss-39`, `8980bd9`; `ss-40`, `07dbd2d`; probe `ss-41`, `4785839`; live probe
+   OpenCode surfaces, plus the app-owned Local chat on the selected harness (see the
+   chat paragraph in §4) (`ss-39`, `8980bd9`; `ss-40`, `07dbd2d`; probe `ss-41`, `4785839`; live probe
    `ss-43`; facts `ss-44`, `ff89ea6`; setup core `ss-42`, `cc83371`; host/bridge `ss-45`,
    `fe6d6e5`; view `ss-46`, `c1e2402`; owner verification script `ss-47`, `76b48ac`;
    Local endpoint `ss-61`, `66563cd`; newest-session continuity `ss-62`, `0237770`,
