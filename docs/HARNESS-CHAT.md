@@ -49,8 +49,10 @@ overrides it.
   (`crates/spirit-core/src/harnesses/acp.rs`). Consumer-OAuth CLIs such as Claude Code
   and Gemini CLI are workers-only and are never wrapped in embedded chat. Connect still
   only installs and signs in. A chat-transport default and gate now exist (`ss-185`)
-  and an `AcpChatAdapter` exists (`ss-186`); ACP Setup sessions now route to it
-  (`ss-188`, `ss-191`), but no real turn has been run, so it is not claimed live.
+  and an `AcpChatAdapter` exists (`ss-186`); ACP Setup sessions route to it today
+  (`ss-188`, `ss-191`), but that routing is superseded by the Decision below (Setup
+  stays on OpenCode) and will be removed; no real turn has been run, so it is not
+  claimed live.
 - **Decision:** Setup stays on OpenCode. ACP chat targets a separate app-owned
   **Local chat** entry, which is not built yet.
 - **Recommendation:** one **global default** for new **Local chats** (not the Setup
@@ -177,7 +179,7 @@ This is the part that keeps the design honest.
 | Session kind | Who owns the durable log | Harness-backed now? | Why |
 |---|---|---|---|
 | `setup` | The app (bundled engine, private workspace) | **No**; OpenCode only. The setup prompt never moves to a harness | ACP `session/new` carries only `cwd` and `mcpServers`, so it cannot carry the app-owned `SETUP_SYSTEM_PROMPT`; Setup is never relabeled as a generic harness chat (owner decision, 2026-11-28). |
-| `local` (Local chat) | The app | **Yes**, ACP-eligible, when the selected adapter is ready | Separate app-owned entry, the only harness target. **Absent until the companion job lands.** |
+| `local` (Local chat) | The app | **No, not yet**; the entry is absent until the companion job lands. Then ACP-eligible when the selected adapter is ready | Separate app-owned entry, the only harness target. **Absent until the companion job lands.** |
 | `global` | VOWP (home) | **No**; stays OpenCode | The endpoint resolver requires `app: "opencode"`; a local harness cannot mirror turns into the VOWP session log. |
 | `project:<name>` with a VOWP orchestrator | VOWP (home) | **No**; stays OpenCode | Same reason. The owner decision is that the session log always lives on the server. |
 | `project:<name>` one-click fallback | The app, but keyed as a VOWP project session | **No** in Phases 1–4; stays OpenCode | The fallback is explicitly upgradeable to the real VOWP orchestrator. Binding it to a CLI harness would remove that upgrade path. A future explicit “local-only project chat” is a separate product decision. |
@@ -926,10 +928,9 @@ A successful ACP turn is not claimed until the owner-run check passes. Worker-on
 harnesses, including Claude Code and Gemini CLI, stay in the terminal worker view and
 are never wrapped in embedded chat.
 
-Target: the first adapter must back an app-owned local conversation. Prefer the setup
-assistant only if ACP proves a channel for the app-owned `SETUP_SYSTEM_PROMPT`;
-otherwise add a minimal app-owned "Local chat" entry in a companion job. Never drop the
-setup prompt silently and never label a generic harness chat as the setup assistant.
+Target: the only harness target is a minimal app-owned "Local chat" entry, added in a
+companion job. Setup stays on OpenCode; never route the setup prompt to a harness and
+never label a generic harness chat as the setup assistant.
 
 Common: the fake CLI, fixtures, the contract suite and the real owner-run check. No
 VOWP session changes, no `cli-pty`.
