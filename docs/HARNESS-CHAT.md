@@ -76,8 +76,8 @@ overrides it.
 - Phase 1 ships selection, gates and a transport-less dry run. Phase 2 adds the first
   adapter, **ACP (the owner's choice)**; the reusable `acp.rs` client and the
   `AcpChatAdapter` with hermetic tests have landed and the router and desktop state are
-  wired, but the shared contract suite, the ChatView chip/permission UX and the
-  owner-run check have not. Phase 3 adds the
+  wired, and `ss-200` landed the ChatView chip while `ss-202`/`ss-203`/`ss-205` landed the
+  permission UX; the shared contract suite and the owner-run check have not. Phase 3 adds the
   next. Phase 4 adds model/usage parity. Every phase has a one-line acceptance test and
   a suggested `owns`.
 
@@ -730,8 +730,10 @@ Status: **implemented, not proven on a real harness.** Designed in `ss-201` and 
 Reject first and Enter never allows). The rules below describe the shipped behavior and
 stay binding: the default is Cancel, one request is pending per session, the timeout is
 120 s and nothing auto-approves. No real ACP turn or permission has been run; the
-owner-run check in §7.5 is the only evidence that counts. The OpenCode permission path
-(the OpenCode permission card, `ChatPermissionDecision`) is **unchanged**; the same
+owner-run check in §7.5 is the only evidence that counts. The OpenCode permission routing and
+`ChatPermissionDecision` are **unchanged**, but the shared permission card's Reject-first
+behavior (ss-205) changed for both transports, since OpenCode prompts render the same
+card; the same
 `chat_reply_permission` command routes an ACP-backed Local session to the harness
 responder and every other session to the OpenCode path.
 
@@ -786,9 +788,10 @@ responder and every other session to the OpenCode path.
 |---|---|---|
 | Allow once | `allow_once` option | This request only |
 | Allow always | `allow_always` option | Same session **and** same tool class only; never persisted, never global, never across sessions |
-| Reject once | `reject_once` option | This request only |
-| Reject always | `reject_always` option | Same session and same tool class; refuses without asking again |
-| Cancel | cancelled outcome (no option) | Ends the permission wait; the turn reports as cancelled |
+| Reject | `reject_once` option | This request only |
+| Cancel (timeout, abort, close; no owner control) | cancelled outcome (no option) | Ends the permission wait; the turn reports as cancelled |
+
+The shipped `ChatPermissionDecision` enum is `once` / `always` / `reject`.
 
 - If the harness did not offer the option kind the owner chose, the answer degrades to
   the safest offered option of the opposite direction, or `Cancel`; it never maps an
@@ -805,11 +808,10 @@ responder and every other session to the OpenCode path.
 #### 4.10.5 UI card
 
 - ChatView renders the pending prompt with the OpenCode permission card pattern: the
-  tool class, the bounded patterns and the controls Allow once, Allow always (this
-  session and tool class), Reject, Reject always and Cancel.
-- No implicit approval: no control is focused on mount, Enter/Space on the card body or
-  composer does nothing, and the first-focus target is the safe Reject control or the
-  card heading. Allow controls require an explicit click or activation.
+  tool class, the bounded patterns and the controls Reject, Always allow (this
+  session and tool class) and Allow once, in that order.
+- No implicit approval: Reject is focused on mount, Enter on the card never
+  allows, and Allow controls are never the first-focus target. Allow controls require an explicit click or activation.
 - The turn resumes only after an answer. While pending, the composer send is disabled
   and the card is announced to assistive tech (`role="alertdialog"` or equivalent).
 - The transcript records the decision safely: tool class, bounded patterns, decision

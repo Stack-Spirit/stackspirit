@@ -207,6 +207,7 @@ function runStaticChecks() {
   checkFiles("Local pending_permissions", [
     { file: `${CHAT}/model.rs`, required: ["pub pending_permissions: Option<Vec<ChatPermissionPrompt>>"] },
     { file: `${CHAT}/local.rs`, required: ["pending_permissions: Vec<ChatPermissionPrompt>", "record.pending_permissions.clear()"] },
+    { file: `${CHAT}/router.rs`, required: ["r.view.pending_permissions = Some(vec![prompt])", "fn abort_permission"] },
   ]);
 
   checkFiles("desktop chat_reply_permission Local branch and shared gate", [
