@@ -23,9 +23,12 @@ in §6. This document changes no runtime.
 **Setup / Local chat decision (owner, 2026-11-28, question
 `01M8H7KBFG1BFDS4J9YAWX2TJ6`: option A).** In this design the Setup Assistant is
 permanently OpenCode and its app-owned setup prompt never moves to a harness. ACP chat
-targets a separate app-owned **Local chat** entry. That entry is the remaining
-companion slice: it does not exist yet, and the earlier `ss-188` routing of ACP
-Setup sessions is superseded by this decision (the companion job reconciles it).
+targets a separate app-owned **Local chat** entry. That entry has **landed**: `ss-196`
+added the core `ChatSessionId::Local` (wire `"local"`), a generic Local chat on OpenCode
+and Setup-always-OpenCode routing, and `ss-197` added the visible Local chat entry,
+route and Settings copy. `ChatSessionId::Local` is the harness target. `Setup` never
+reaches an adapter, and the setup prompt is never sent to one. ACP Local chat remains
+**wired, owner-run unproven**; the default permission policy still denies tool requests.
 
 Scope: how a harness selected in the Universal Harness Registry could back
 StackSpirit's own embedded chat without weakening the current OpenCode path, the
@@ -50,11 +53,12 @@ overrides it.
   and Gemini CLI are workers-only and are never wrapped in embedded chat. Connect still
   only installs and signs in. A chat-transport default and gate now exist (`ss-185`)
   and an `AcpChatAdapter` exists (`ss-186`); ACP Setup sessions route to it today
-  (`ss-188`, `ss-191`), but that routing is superseded by the Decision below (Setup
-  stays on OpenCode) and will be removed; no real turn has been run, so it is not
-  claimed live.
+  (`ss-188`, `ss-191`), but `ss-196` superseded that routing per the Decision below
+  (Setup stays on OpenCode and never reaches an adapter); only the Local chat is
+  ACP-eligible. No real turn has been run, so it is not claimed live.
 - **Decision:** Setup stays on OpenCode. ACP chat targets a separate app-owned
-  **Local chat** entry, which is not built yet.
+  **Local chat** entry, which has landed (`ss-196` core, `ss-197` UI); ACP on it is
+  owner-run unproven.
 - **Recommendation:** one **global default** for new **Local chats** (not the Setup
   assistant), captured by each session at creation. Existing sessions never move when the default
   changes. A per-session picker is deferred until there is more than one eligible
@@ -179,7 +183,7 @@ This is the part that keeps the design honest.
 | Session kind | Who owns the durable log | Harness-backed now? | Why |
 |---|---|---|---|
 | `setup` | The app (bundled engine, private workspace) | **No**; OpenCode only. The setup prompt never moves to a harness | ACP `session/new` carries only `cwd` and `mcpServers`, so it cannot carry the app-owned `SETUP_SYSTEM_PROMPT`; Setup is never relabeled as a generic harness chat (owner decision, 2026-11-28). |
-| `local` (Local chat) | The app | **No, not yet**; the entry is absent until the companion job lands. Then ACP-eligible when the selected adapter is ready | Separate app-owned entry, the only harness target. **Absent until the companion job lands.** |
+| `local` (Local chat) | The app | **Entry landed** (`ss-196` core, `ss-197` UI); ACP-eligible when the selected adapter is ready. ACP turn: wired, owner-run unproven | Separate app-owned entry, the only harness target (`ChatSessionId::Local`, wire `"local"`). Without a ready ACP selection it runs on OpenCode. |
 | `global` | VOWP (home) | **No**; stays OpenCode | The endpoint resolver requires `app: "opencode"`; a local harness cannot mirror turns into the VOWP session log. |
 | `project:<name>` with a VOWP orchestrator | VOWP (home) | **No**; stays OpenCode | Same reason. The owner decision is that the session log always lives on the server. |
 | `project:<name>` one-click fallback | The app, but keyed as a VOWP project session | **No** in Phases 1–4; stays OpenCode | The fallback is explicitly upgradeable to the real VOWP orchestrator. Binding it to a CLI harness would remove that upgrade path. A future explicit “local-only project chat” is a separate product decision. |
@@ -293,7 +297,7 @@ derived from the session record, never from a renderer toggle.
 | Session | Header chips | Composer |
 |---|---|---|
 | Setup on OpenCode | `Local · this Mac` + `Harness · OpenCode` + state | Unchanged. Model picker/usage from the bundled engine. |
-| Local chat on an ACP orchestrator (not built yet) | `Local · this Mac` + `Harness · <name>` + state | Enabled when the gate is ready. If the adapter cannot prove a model list, the picker says “Model chosen by <name>” and is not a fake list. |
+| Local chat on an ACP orchestrator (entry landed; ACP owner-run unproven) | `Local · this Mac` + `Harness · <name>` + state | Enabled when the gate is ready. If the adapter cannot prove a model list, the picker says “Model chosen by <name>” and is not a fake list. |
 | `global`/`project` VOWP | `Local · this Mac` or `Server · name` + `VOWP · OpenCode` + ownership chip | Unchanged. No harness selector. |
 | Bound harness missing | `Local · this Mac` + `Harness · <name>` + `Needs attention` | Disabled. Gate card shows Install / Connect / “Use OpenCode”. |
 | Preview | Existing preview badge and copy | No harness selection; every real action is `preview_unavailable`. |
@@ -840,12 +844,12 @@ copy/evidence labels, never a path, URL, port, token or native id.
 | Phase | Status | Evidence / what remains |
 |---|---|---|
 | **1** selection, gates, dry run | **Landed** | Core `selection.rs`/`harness.rs` gate, `chat.json` store, desktop state/command wiring and the Settings "Chat transport" UI (`ss-180`, `ss-183`, `ss-184`, `ss-185`). |
-| **2** ACP adapter | **Wired, owner-run unproven** | `acp.rs` client (`ss-179`); `HarnessChatAdapter` + `AcpChatAdapter` (`ss-186`); ACP Setup sessions through the router (`ss-188`, superseded by the Setup decision below); `chat_argv` (`ss-190`); desktop adapter/event forwarding (`ss-191`); custom launch-argv form (`ss-192`). Remaining: the separate Local chat entry (companion slice), ChatView harness chip and gate card, permission UX (the default policy denies tool requests), the shared fake contract suite (§7.1) if not already covered, and the real-harness owner check (§7.5). **Not live; not claimed.** |
+| **2** ACP adapter | **Wired, owner-run unproven** | `acp.rs` client (`ss-179`); `HarnessChatAdapter` + `AcpChatAdapter` (`ss-186`); ACP Setup sessions through the router (`ss-188`, superseded by `ss-196`: Setup is always OpenCode); app-owned Local chat core (`ss-196`) and UI entry (`ss-197`); `chat_argv` (`ss-190`); desktop adapter/event forwarding (`ss-191`); custom launch-argv form (`ss-192`). Remaining: ChatView harness chip and gate card, permission UX (the default policy denies tool requests), the shared fake contract suite (§7.1) if not already covered, and the real-harness owner check (§7.5). **Not live; not claimed.** |
 | **3** next adapter | Not started | Waits on Phase 2 acceptance. |
 | **4** model/usage parity | Not started | Waits on Phase 2 acceptance. |
 
-Setup stays OpenCode (owner decision, 2026-11-28); the Local chat entry is the remaining
-companion slice and is not built. No ACP chat is claimed.
+Setup stays OpenCode (owner decision, 2026-11-28); the Local chat entry has landed
+(`ss-196` core, `ss-197` UI). No ACP chat is claimed; it is wired, owner-run unproven.
 
 Built-in harnesses with a known `chat_argv` (such as `goose` and `cursor-cli`) can
 report Ready; an empty or unknown `chat_argv` and worker-only harnesses still gate. The
@@ -928,8 +932,8 @@ A successful ACP turn is not claimed until the owner-run check passes. Worker-on
 harnesses, including Claude Code and Gemini CLI, stay in the terminal worker view and
 are never wrapped in embedded chat.
 
-Target: the only harness target is a minimal app-owned "Local chat" entry, added in a
-companion job. Setup stays on OpenCode; never route the setup prompt to a harness and
+Target: the only harness target is the app-owned "Local chat" entry
+(`ChatSessionId::Local`; landed in `ss-196`/`ss-197`). Setup stays on OpenCode; never route the setup prompt to a harness and
 never label a generic harness chat as the setup assistant.
 
 Common: the fake CLI, fixtures, the contract suite and the real owner-run check. No

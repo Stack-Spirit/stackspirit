@@ -12,7 +12,8 @@
 // Passing --check is not owner evidence. It only proves the shipped pieces are present
 // in this checkout. No real ACP turn is claimed. The default permission policy denies
 // tool requests until the owner configures one. There is no ChatView harness chip or
-// permission card yet.
+// permission card yet. The app-owned Local chat (`ChatSessionId::Local`, wire "local") is
+// the harness target; Setup is always OpenCode.
 //
 // Usage:
 //   node scripts/verify-harness-chat.mjs --check
@@ -37,7 +38,8 @@ const USAGE = `StackSpirit harness chat verification (docs/HARNESS-CHAT.md §7.5
 
 usage:
   node scripts/verify-harness-chat.mjs --check
-      Check that the shipped selection/gate modules, HarnessChatProvider and ACP adapter,
+      Check that the shipped selection/gate modules, the Local chat session id and
+      Setup/ACP split, the renderer Local chat entry, HarnessChatProvider and ACP adapter,
       chat_argv manifest field and built-in goose/cursor-cli argv, desktop wiring, the
       Settings Chat transport and custom-argv form, and the core/UI tests are present.
       Then print the fixed §7.5 owner checklist. It reads repository files only.
@@ -112,6 +114,29 @@ function runStaticChecks() {
     { file: `${CHAT}/mod.rs`, required: ["pub use acp_adapter::AcpChatAdapter", "pub use router::HarnessChatProvider"] },
   ]);
 
+  checkFiles("Local chat session id, Local path and Setup/ACP split", [
+    { file: `${CHAT}/model.rs`, required: ["Local", '"local" => Ok(Self::Local)', 'Self::Local => "local".to_owned()'] },
+    { file: `${CHAT}/local.rs`, required: ["ChatSessionId::Setup | ChatSessionId::Local", "ChatSessionId::Local"] },
+    {
+      file: `${CHAT}/router.rs`,
+      required: [
+        "!matches!(session, ChatSessionId::Local)",
+        "!matches!(&input.session, ChatSessionId::Local)",
+        "Route::Delegate",
+        "Route::Acp",
+      ],
+    },
+  ]);
+
+  checkFiles("renderer Local chat entry and session union", [
+    { file: "packages/spirit-ui/src/bridge/wire.ts", required: ['"setup" | "local" | "global"'] },
+    {
+      file: "packages/spirit-ui/src/next/Sidebar.tsx",
+      required: ['data-testid="nav-local-chat"', 'session: "local"', "Local chat"],
+    },
+    { file: "packages/spirit-ui/src/test/next/localChatEntry.test.tsx" },
+  ]);
+
   checkFiles("chat_argv in the manifest and built-in argv", [
     {
       file: MANIFEST,
@@ -166,6 +191,7 @@ This is an OWNER-RUN checklist. This script printed it; it did not run any step,
 harness, spawn VOWP or the app, open a socket or read a secret. These checks remain unrun.
 ${POLICY}
 There is no ChatView harness chip or permission card yet; record what the UI shows.
+The Local chat is the target of this checklist; Setup is OpenCode and is not tested here.
 
 Redaction rule: never put a key, token, URL, port, native session id, real hostname or
 absolute path in the owner report. Use an angle-bracket placeholder instead.
@@ -175,7 +201,8 @@ absolute path in the owner report. Use an angle-bracket placeholder instead.
    Record: binary found <YES_NO>; auth state <STATE>; version <VERSION>.
 
 2. One real turn
-   Check: select the harness as the chat default, start a Setup chat, send one short turn.
+   Check: select the harness as the chat default, open the Local chat (the harness target;
+   Setup is always OpenCode and never reaches a harness), send one short turn.
    Record: text streamed <YES_NO>; done event once <YES_NO>; other harness processes <NONE>.
 
 3. Permission allow/reject
