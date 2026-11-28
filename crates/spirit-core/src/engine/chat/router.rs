@@ -36,7 +36,7 @@ use crate::engine::chat::model::{
     ChatStartInput, ChatToolActivity, validate_user_text,
 };
 use crate::engine::chat::pump::ChatEventBus;
-use crate::engine::chat::selection::{ChatHarnessCapture, ChatPreferencesSource};
+use crate::engine::chat::selection::{ChatHarnessCapture, ChatHarnessView, ChatPreferencesSource};
 use crate::error::{SpiritError, SpiritErrorCode};
 use crate::harnesses::{DEFAULT_HARNESS_ID, HarnessProtocol, HarnessRegistry};
 use crate::time::Timestamp;
@@ -214,6 +214,12 @@ impl HarnessChatProvider {
     #[must_use]
     pub fn capture(&self, session: &ChatSessionId) -> Option<ChatHarnessCapture> {
         lock(&self.captures).get(session).cloned()
+    }
+
+    /// Returns the renderer-safe view of the capture recorded for `session`, if any.
+    #[must_use]
+    pub fn capture_view(&self, session: &ChatSessionId) -> Option<ChatHarnessView> {
+        self.capture(session).as_ref().map(ChatHarnessView::from)
     }
 
     fn store_capture(&self, session: ChatSessionId, capture: ChatHarnessCapture) {

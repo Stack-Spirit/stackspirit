@@ -29,6 +29,7 @@ import type {
   CapacityView,
   ChatEvent,
   ChatHarnessSettingsView,
+  ChatHarnessView,
   ChatLogPage,
   ChatLogQuery,
   ChatMessage,
@@ -2129,6 +2130,11 @@ export class MockBridge implements SpiritBridge {
       default_harness_id: null,
       gate: { state: "ready", harness_id: "opencode", protocol: "opencode-http" },
     }),
+    harnessCapture: async (session: SessionId): Promise<ChatHarnessView | null> =>
+      // Preview never invents a Goose capture; only the OpenCode default for Local.
+      session === "local"
+        ? { harness_id: "opencode", protocol: "opencode-http" }
+        : null,
     setDefaultHarness: async (
       harnessId: string,
     ): Promise<ChatHarnessSettingsView> => {

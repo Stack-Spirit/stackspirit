@@ -21,6 +21,7 @@ import type {
   OrchestratorMoveTarget,
   OrchestratorView,
   SessionOwnerView,
+  ChatHarnessView,
 } from "../bridge/wire";
 import { modelProviderLabel } from "../domain/engine";
 import { useFleet, useFleetStore } from "../state/fleetStore";
@@ -46,6 +47,11 @@ export interface ChatViewProps {
   onOpenWorkers?: (project: string) => void;
   /** Opens Settings → Engine for the honest zero-model state. */
   onOpenEngineSettings?: () => void;
+}
+
+/** The panel has no registry lookup here, so show the safe id (OpenCode keeps its brand casing). */
+function harnessName(harnessId: string): string {
+  return harnessId === "opencode" ? "OpenCode" : harnessId;
 }
 
 function sessionTitle(session: SessionId): string {
@@ -1230,6 +1236,12 @@ export function ChatView({
   const state = view?.state ?? "idle";
   const retry = view?.retry ?? null;
   const [now, setNow] = useState(() => Date.now());
+  const [harnessCapture, setHarnessCapture] = useState<{
+    session: SessionId;
+    capture: ChatHarnessView;
+  } | null>(null);
+  const readHarnessCapture = bridge?.chat?.harnessCapture;
+  const attached = view !== null;
   const [modelPickerRequest, setModelPickerRequest] = useState(0);
   const [stopping, setStopping] = useState(false);
   const [confirmingTakeOver, setConfirmingTakeOver] = useState(false);
@@ -1239,6 +1251,22 @@ export function ChatView({
   const takeOverRef = useRef<HTMLButtonElement>(null);
   const releaseRef = useRef<HTMLButtonElement>(null);
   const focusAfterWriterAction = useRef<"takeOver" | "release" | null>(null);
+
+  // The harness chip comes from the session record. A failed read just hides the chip.
+  useEffect(() => {
+    if (session !== "local" || !readHarnessCapture || !attached) return;
+    let cancelled = false;
+    readHarnessCapture(session)
+      .then((capture) => {
+        if (!cancelled) setHarnessCapture(capture ? { session, capture } : null);
+      })
+      .catch(() => {
+        if (!cancelled) setHarnessCapture(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [session, readHarnessCapture, attached]);
 
   useEffect(() => {
     void open(session, project, "local");
@@ -1547,6 +1575,15 @@ export function ChatView({
           </span>
           {chipLabel}
         </span>
+        {session === "local" && harnessCapture?.session === session ? (
+          <span
+            className="nx-chip nx-chip--muted"
+            data-testid="session-harness"
+            title={`This conversation is bound to ${harnessName(harnessCapture.capture.harness_id)}. Changing the default affects new Local chats only.`}
+          >
+            {`Harness · ${harnessName(harnessCapture.capture.harness_id)}`}
+          </span>
+        ) : null}
         {ownership && !writerHeld ? (
           <span
             className="nx-chip nx-chip--owner"

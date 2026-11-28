@@ -14,6 +14,7 @@
 //! settings commands expose only a registry id and the typed gate.
 
 use serde::{Deserialize, Serialize};
+use spirit_core::engine::chat::selection::ChatHarnessView;
 use spirit_core::engine::chat::{
     CHAT_PREFERENCES_VERSION, ChatLogPage, ChatLogQuery, ChatPermissionDecision, ChatPreferences,
     ChatSendInput, ChatSendReceipt, ChatSessionId, ChatSessionLocation, ChatSessionView,
@@ -169,6 +170,15 @@ pub async fn chat_attach(
 ) -> CommandResult<ChatSessionView> {
     let chat = state.chat_harness();
     chat.attach(&session).await
+}
+
+/// Reads the safe harness binding captured by a session (registry id and protocol only).
+#[tauri::command]
+pub fn chat_harness_capture(
+    state: State<'_, AppState>,
+    session: ChatSessionId,
+) -> CommandResult<Option<ChatHarnessView>> {
+    Ok(state.chat_harness().capture_view(&session))
 }
 
 /// Accepts one user turn and returns the immediate receipt. Assistant text arrives on

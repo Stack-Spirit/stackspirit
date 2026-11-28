@@ -15,6 +15,7 @@ import type {
   CapacityView,
   ChatEvent,
   ChatHarnessSettingsView,
+  ChatHarnessView,
   ChatLogPage,
   ChatLogQuery,
   ChatPermissionDecision,
@@ -127,6 +128,14 @@ export interface ChatBridgeSurface {
    * bridge may omit it, and absence keeps the documented OpenCode default.
    */
   harnessSettings?(): Promise<ChatHarnessSettingsView>;
+  /**
+   * Reads the harness binding captured by a session, or `null` when it holds none.
+   *
+   * Derived from the session record, never from a renderer toggle. Only the registry id
+   * and protocol. Optional: an older bridge may omit it, and the chat then shows no
+   * harness chip.
+   */
+  harnessCapture?(session: SessionId): Promise<ChatHarnessView | null>;
   /**
    * Saves the default harness for new app-owned chats and returns the refreshed view.
    *

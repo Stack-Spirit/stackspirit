@@ -266,6 +266,27 @@ impl ChatHarnessCapture {
     }
 }
 
+/// The renderer-safe view of a [`ChatHarnessCapture`].
+///
+/// Only the registry id and protocol; never a native session id, endpoint, port, path,
+/// workspace or credential.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChatHarnessView {
+    /// The registry id, such as `opencode` or `goose`.
+    pub harness_id: String,
+    /// The protocol captured with the id.
+    pub protocol: HarnessProtocol,
+}
+
+impl From<&ChatHarnessCapture> for ChatHarnessView {
+    fn from(capture: &ChatHarnessCapture) -> Self {
+        Self {
+            harness_id: capture.harness_id().to_owned(),
+            protocol: capture.protocol(),
+        }
+    }
+}
+
 fn write_private(path: &Path, bytes: &[u8]) -> Result<(), SpiritError> {
     let mut options = fs::OpenOptions::new();
     options.write(true).create(true).truncate(true);

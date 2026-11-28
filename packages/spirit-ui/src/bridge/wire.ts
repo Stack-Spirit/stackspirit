@@ -1848,6 +1848,15 @@ export interface ChatHarnessSettingsView {
   gate: ChatHarnessGateView;
 }
 
+/**
+ * The safe harness binding captured by one app-owned chat session. Only the registry id
+ * and protocol; never a native session id, endpoint, port, path or credential.
+ */
+export interface ChatHarnessView {
+  harness_id: string;
+  protocol: string;
+}
+
 /** One image/file attached to a user turn; `url` is a `data:` URI. */
 export interface ChatAttachment {
   filename: string;

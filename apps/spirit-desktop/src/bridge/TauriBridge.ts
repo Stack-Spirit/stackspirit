@@ -21,6 +21,7 @@ import type {
   CapacityView,
   ChatEvent,
   ChatHarnessSettingsView,
+  ChatHarnessView,
   ChatLogPage,
   ChatLogQuery,
   ChatPermissionDecision,
@@ -335,6 +336,8 @@ export class TauriBridge implements SpiritBridge {
       call("chat_attach", { session }),
     harnessSettings: (): Promise<ChatHarnessSettingsView> =>
       call("chat_harness_settings"),
+    harnessCapture: (session: SessionId): Promise<ChatHarnessView | null> =>
+      call("chat_harness_capture", { session }),
     setDefaultHarness: (harnessId: string): Promise<ChatHarnessSettingsView> =>
       call("chat_set_default_harness", { input: { harness_id: harnessId } }),
     provisionOrchestrator: (project: string): Promise<ChatSessionView> =>

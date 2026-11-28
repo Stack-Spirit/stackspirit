@@ -87,6 +87,7 @@ describe("TauriBridge command contract", () => {
       "tools_delete_custom",
       "tools_install_stackspirit_mcp",
       "chat_harness_settings",
+      "chat_harness_capture",
       "chat_set_default_harness",
       "engine_status",
       "engine_models",
