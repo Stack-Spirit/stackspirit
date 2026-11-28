@@ -13,10 +13,11 @@
 
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 
 use crate::engine::chat::harness::HarnessChatGate;
 use crate::engine::chat::model::{
@@ -327,8 +328,15 @@ pub const HARNESS_PERMISSION_TIMEOUT: Duration = Duration::from_secs(120);
 #[async_trait]
 pub trait HarnessPermissionBroker: Send + Sync {
     /// Decides one request. Must not block the runtime.
-    async fn decide(&self, request: &HarnessPermissionRequest) -> HarnessPermissionDecision {
-        let _ = request;
+    ///
+    /// `prompt` is the safe card the router shows (its id is the responder key);
+    /// `request` is the same redacted tool class and patterns.
+    async fn decide(
+        &self,
+        prompt: &ChatPermissionPrompt,
+        request: &HarnessPermissionRequest,
+    ) -> HarnessPermissionDecision {
+        let _ = (prompt, request);
         HarnessPermissionDecision::Cancel
     }
 }
@@ -338,6 +346,150 @@ pub trait HarnessPermissionBroker: Send + Sync {
 pub struct DenyPermissionBroker;
 
 impl HarnessPermissionBroker for DenyPermissionBroker {}
+
+struct PendingDecision {
+    id: String,
+    responder: oneshot::Sender<HarnessPermissionDecision>,
+}
+
+/// The responder-keyed broker behind the owner's explicit decision.
+///
+/// One decision is pending at a time. [`HarnessPermissionBroker::decide`] registers a
+/// `oneshot` responder under the safe prompt id and waits; [`Self::respond`] resolves it
+/// exactly once; a timeout, [`Self::cancel_pending`], a dropped waiter or a second
+/// concurrent request resolves to [`HarnessPermissionDecision::Cancel`]. It never
+/// approves anything on its own and holds no raw tool data, option id or native id.
+#[derive(Clone)]
+pub struct HarnessPermissionGate {
+    pending: Arc<Mutex<Option<PendingDecision>>>,
+    timeout: Duration,
+}
+
+impl Default for HarnessPermissionGate {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl fmt::Debug for HarnessPermissionGate {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("HarnessPermissionGate")
+            .field("pending", &self.has_pending())
+            .field("timeout", &self.timeout)
+            .finish()
+    }
+}
+
+impl HarnessPermissionGate {
+    /// Builds a gate with the 120 s [`HARNESS_PERMISSION_TIMEOUT`].
+    #[must_use]
+    pub fn new() -> Self {
+        Self::with_timeout(HARNESS_PERMISSION_TIMEOUT)
+    }
+
+    /// Builds a gate with a custom wait deadline.
+    #[must_use]
+    pub fn with_timeout(timeout: Duration) -> Self {
+        Self {
+            pending: Arc::new(Mutex::new(None)),
+            timeout,
+        }
+    }
+
+    /// The deadline after which a pending decision resolves to `Cancel`.
+    #[must_use]
+    pub const fn timeout(&self) -> Duration {
+        self.timeout
+    }
+
+    fn slot(&self) -> std::sync::MutexGuard<'_, Option<PendingDecision>> {
+        self.pending
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// True while a decision is registered.
+    #[must_use]
+    pub fn has_pending(&self) -> bool {
+        self.slot().is_some()
+    }
+
+    /// True while a decision is registered under `prompt_id`.
+    #[must_use]
+    pub fn is_pending(&self, prompt_id: &str) -> bool {
+        self.slot().as_ref().is_some_and(|p| p.id == prompt_id)
+    }
+
+    /// Resolves the pending decision exactly once.
+    ///
+    /// Returns `false` (and changes nothing) for an unknown, already-resolved or
+    /// mismatched id.
+    pub fn respond(&self, prompt_id: &str, decision: HarnessPermissionDecision) -> bool {
+        let mut slot = self.slot();
+        if !slot.as_ref().is_some_and(|p| p.id == prompt_id) {
+            return false;
+        }
+        let Some(pending) = slot.take() else {
+            return false;
+        };
+        drop(slot);
+        pending.responder.send(decision).is_ok()
+    }
+
+    /// Drops the pending responder; the waiter resolves to `Cancel`.
+    pub fn cancel_pending(&self) {
+        drop(self.slot().take());
+    }
+
+    /// Drops the pending responder only when it is registered under `prompt_id`.
+    pub fn cancel_prompt(&self, prompt_id: &str) {
+        let mut slot = self.slot();
+        if slot.as_ref().is_some_and(|p| p.id == prompt_id) {
+            drop(slot.take());
+        }
+    }
+}
+
+/// Clears the registered responder when the waiting future ends or is dropped.
+struct GateClear<'a> {
+    gate: &'a HarnessPermissionGate,
+    id: String,
+}
+
+impl Drop for GateClear<'_> {
+    fn drop(&mut self) {
+        self.gate.cancel_prompt(&self.id);
+    }
+}
+
+#[async_trait]
+impl HarnessPermissionBroker for HarnessPermissionGate {
+    async fn decide(
+        &self,
+        prompt: &ChatPermissionPrompt,
+        _request: &HarnessPermissionRequest,
+    ) -> HarnessPermissionDecision {
+        let (tx, rx) = oneshot::channel();
+        {
+            let mut slot = self.slot();
+            if slot.is_some() {
+                return HarnessPermissionDecision::Cancel;
+            }
+            *slot = Some(PendingDecision {
+                id: prompt.id.clone(),
+                responder: tx,
+            });
+        }
+        let _clear = GateClear {
+            gate: self,
+            id: prompt.id.clone(),
+        };
+        match tokio::time::timeout(self.timeout, rx).await {
+            Ok(Ok(decision)) => decision,
+            _ => HarnessPermissionDecision::Cancel,
+        }
+    }
+}
 
 /// Compatibility name for the replaced synchronous policy seam.
 ///

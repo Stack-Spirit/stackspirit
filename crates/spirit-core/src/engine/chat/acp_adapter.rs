@@ -648,12 +648,14 @@ impl AcpEventObserver {
             patterns: patterns.clone(),
             created_at: Timestamp::now(),
         };
-        self.send(HarnessEvent::Permission { prompt });
+        self.send(HarnessEvent::Permission {
+            prompt: prompt.clone(),
+        });
         let safe = HarnessPermissionRequest {
             permission,
             patterns,
         };
-        let decision = timeout(self.permission_timeout, self.broker.decide(&safe))
+        let decision = timeout(self.permission_timeout, self.broker.decide(&prompt, &safe))
             .await
             .unwrap_or(HarnessPermissionDecision::Cancel);
         offered_decision(map_permission_decision(decision), &request.options)

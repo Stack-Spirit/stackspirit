@@ -26,14 +26,16 @@ use tokio::sync::mpsc;
 use ulid::Ulid;
 
 use crate::engine::chat::adapter::{
-    HarnessChatAdapter, HarnessEvent, HarnessNativeId, HarnessSession, HarnessStart, HarnessTurn,
+    HarnessChatAdapter, HarnessEvent, HarnessNativeId, HarnessPermissionDecision,
+    HarnessPermissionGate, HarnessSession, HarnessStart, HarnessTurn,
 };
 use crate::engine::chat::harness::{HarnessChatGate, preflight_with};
 use crate::engine::chat::local::ChatTransport;
 use crate::engine::chat::model::{
     ChatAccess, ChatAttachment, ChatCloseReason, ChatLogPage, ChatLogQuery, ChatMessage,
-    ChatSendReceipt, ChatSessionId, ChatSessionLocation, ChatSessionState, ChatSessionView,
-    ChatStartInput, ChatToolActivity, validate_user_text,
+    ChatPermissionDecision, ChatPermissionPrompt, ChatSendReceipt, ChatSessionId,
+    ChatSessionLocation, ChatSessionState, ChatSessionView, ChatStartInput, ChatToolActivity,
+    validate_user_text,
 };
 use crate::engine::chat::pump::ChatEventBus;
 use crate::engine::chat::selection::{ChatHarnessCapture, ChatHarnessView, ChatPreferencesSource};
@@ -58,6 +60,17 @@ struct AcpRecord {
     current: Option<(String, String)>,
     turn: u64,
     accepted: bool,
+    /// Core-only timer that clears an unanswered prompt at the gate deadline.
+    permission_timer: Option<tokio::task::JoinHandle<()>>,
+}
+
+/// What [`HarnessChatProvider::respond_permission_outcome`] did with a reply.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HarnessPermissionOutcome {
+    /// The pending prompt was resolved with the owner's decision.
+    Resolved,
+    /// Nothing was pending under that id (`permission_not_pending`); nothing changed.
+    NotPending,
 }
 
 type SharedRecord = Arc<Mutex<AcpRecord>>;
@@ -87,6 +100,7 @@ pub struct HarnessChatProvider {
     records: Mutex<HashMap<ChatSessionId, SharedRecord>>,
     bus: Arc<ChatEventBus>,
     start_lock: tokio::sync::Mutex<()>,
+    gate: HarnessPermissionGate,
 }
 
 impl HarnessChatProvider {
@@ -107,7 +121,95 @@ impl HarnessChatProvider {
             records: Mutex::new(HashMap::new()),
             bus: Arc::new(ChatEventBus::default()),
             start_lock: tokio::sync::Mutex::new(()),
+            gate: HarnessPermissionGate::new(),
         }
+    }
+
+    /// Replaces the permission gate's deadline. Call before building the adapter.
+    #[must_use]
+    pub fn with_permission_timeout(mut self, timeout: Duration) -> Self {
+        self.gate = HarnessPermissionGate::with_timeout(timeout);
+        self
+    }
+
+    /// The one permission gate the router answers through. Build the ACP adapter with
+    /// `with_permission_broker(Arc::new(router.permission_gate()))` so both share it.
+    #[must_use]
+    pub fn permission_gate(&self) -> HarnessPermissionGate {
+        self.gate.clone()
+    }
+
+    /// True when `session` is an ACP-backed session whose permissions this router owns.
+    #[must_use]
+    pub fn owns_permission(&self, session: &ChatSessionId) -> bool {
+        matches!(self.route(session), Route::Acp(_))
+    }
+
+    /// Answers the pending ACP permission prompt and returns the current view.
+    ///
+    /// An unknown, duplicate or wrong-session id is a typed no-op: the view is returned
+    /// unchanged and no other request is touched. See
+    /// [`Self::respond_permission_outcome`] to tell the two apart. A session with no
+    /// ACP record yields a typed `permission_not_pending` error.
+    pub async fn respond_permission(
+        &self,
+        session: &ChatSessionId,
+        prompt_id: &str,
+        decision: ChatPermissionDecision,
+    ) -> Result<ChatSessionView, SpiritError> {
+        self.respond_permission_outcome(session, prompt_id, decision)
+            .await
+            .map(|(_, view)| view)
+    }
+
+    /// Like [`Self::respond_permission`], also reporting whether anything resolved.
+    pub async fn respond_permission_outcome(
+        &self,
+        session: &ChatSessionId,
+        prompt_id: &str,
+        decision: ChatPermissionDecision,
+    ) -> Result<(HarnessPermissionOutcome, ChatSessionView), SpiritError> {
+        let Route::Acp(record) = self.route(session) else {
+            return Err(permission_not_pending_error());
+        };
+        let shown = |record: &SharedRecord| {
+            lock(record)
+                .view
+                .pending_permissions
+                .as_ref()
+                .is_some_and(|p| p.iter().any(|p| p.id == prompt_id))
+        };
+        if !shown(&record) {
+            return Ok((
+                HarnessPermissionOutcome::NotPending,
+                lock(&record).view.clone(),
+            ));
+        }
+        let mapped = match decision {
+            ChatPermissionDecision::Once => HarnessPermissionDecision::AllowOnce,
+            ChatPermissionDecision::Always => HarnessPermissionDecision::AllowAlways,
+            ChatPermissionDecision::Reject => HarnessPermissionDecision::RejectOnce,
+        };
+        // The adapter publishes the card just before it registers the responder; wait a
+        // moment for that registration rather than dropping a fast owner click.
+        let mut resolved = self.gate.respond(prompt_id, mapped);
+        for _ in 0..50 {
+            if resolved || !shown(&record) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+            resolved = self.gate.respond(prompt_id, mapped);
+        }
+        let mut r = lock(&record);
+        if resolved {
+            clear_permission(&mut r, &self.bus, prompt_id);
+        }
+        let outcome = if resolved {
+            HarnessPermissionOutcome::Resolved
+        } else {
+            HarnessPermissionOutcome::NotPending
+        };
+        Ok((outcome, r.view.clone()))
     }
 
     /// Registers a harness adapter and the workspace it starts in.
@@ -157,6 +259,7 @@ impl HarnessChatProvider {
     /// Closes every ACP adapter session, bounded per session. Idempotent.
     pub async fn shutdown(&self) {
         let drained: Vec<(ChatSessionId, SharedRecord)> = lock(&self.records).drain().collect();
+        self.gate.cancel_pending();
         let adapter = self.adapter();
         for (id, record) in drained {
             let session = {
@@ -164,6 +267,7 @@ impl HarnessChatProvider {
                 r.turn += 1;
                 r.view.state = ChatSessionState::Stopped;
                 r.view.attached = false;
+                abort_permission(&mut r);
                 r.session.clone()
             };
             if let Some(adapter) = &adapter {
@@ -287,6 +391,7 @@ impl HarnessChatProvider {
             current: None,
             turn: 0,
             accepted: false,
+            permission_timer: None,
         }));
         self.store_capture(ChatSessionId::Local, capture);
         lock(&self.records).insert(ChatSessionId::Local, record);
@@ -322,6 +427,7 @@ impl HarnessChatProvider {
             r.turn += 1;
             r.accepted = false;
             r.current = None;
+            abort_permission(&mut r);
             r.view.state = ChatSessionState::Streaming;
             r.view.error = None;
             let now = Timestamp::now();
@@ -338,6 +444,7 @@ impl HarnessChatProvider {
         let pump = tokio::spawn(pump_turn(
             Arc::clone(&record),
             Arc::clone(&self.bus),
+            self.gate.clone(),
             session.clone(),
             turn,
             rx,
@@ -389,6 +496,14 @@ impl HarnessChatProvider {
             }
             (r.session.clone(), r.turn)
         };
+        // Cancel a waiting prompt first: the harness cannot confirm a stop while its
+        // prompt loop is parked on the owner's decision.
+        {
+            let mut r = lock(&record);
+            abort_permission(&mut r);
+            self.gate.cancel_pending();
+            let _ = self.bus.publish(self.bus.session(r.view.clone()));
+        }
         let abort = adapter.abort(&harness_session).await?;
         let mut r = lock(&record);
         if r.turn != turn || r.view.state != ChatSessionState::Streaming {
@@ -419,6 +534,28 @@ impl HarnessChatProvider {
     }
 }
 
+/// Drops the pending card and its timer from the view without publishing.
+fn abort_permission(record: &mut AcpRecord) {
+    record.view.pending_permissions = None;
+    if let Some(timer) = record.permission_timer.take() {
+        timer.abort();
+    }
+}
+
+/// Clears `prompt_id` from the view when it is still the shown prompt, and publishes.
+fn clear_permission(record: &mut AcpRecord, bus: &ChatEventBus, prompt_id: &str) {
+    let shown = record
+        .view
+        .pending_permissions
+        .as_ref()
+        .is_some_and(|p| p.iter().any(|p| p.id == prompt_id));
+    if shown {
+        abort_permission(record);
+        record.view.last_event_at = Some(Timestamp::now());
+        let _ = bus.publish(bus.session(record.view.clone()));
+    }
+}
+
 /// Marks the streaming assistant message complete and returns its id (or empty).
 fn finish_current(record: &mut AcpRecord) -> String {
     let Some((id, _)) = record.current.take() else {
@@ -437,6 +574,7 @@ fn fail_turn(
     error: SpiritError,
 ) {
     finish_current(record);
+    abort_permission(record);
     record.view.state = ChatSessionState::Error;
     record.view.error = Some(error.clone());
     record.view.last_event_at = Some(Timestamp::now());
@@ -472,6 +610,7 @@ fn set_assistant_text(record: &mut AcpRecord, id: &str, text: &str) {
 async fn pump_turn(
     record: SharedRecord,
     bus: Arc<ChatEventBus>,
+    gate: HarnessPermissionGate,
     session: ChatSessionId,
     turn: u64,
     mut rx: mpsc::Receiver<HarnessEvent>,
@@ -531,9 +670,12 @@ async fn pump_turn(
                     let _ = bus.publish(bus.message(session.clone(), message));
                 }
             }
-            // The adapter's policy already resolved this (default: cancel). The router
-            // never approves a tool call and shows no card in this slice.
-            HarnessEvent::Permission { .. } => {}
+            // Show the one pending prompt and keep the gate waiting. The router never
+            // answers it; only an explicit owner decision, the timeout or a
+            // stop/close resolves it.
+            HarnessEvent::Permission { prompt } => {
+                show_permission(&mut r, &record, &bus, &gate, turn, prompt);
+            }
             HarnessEvent::Usage { usage } => {
                 r.view.usage = Some(usage);
             }
@@ -543,6 +685,8 @@ async fn pump_turn(
             } => {
                 ensure_assistant(&mut r, &message_id);
                 finish_current(&mut r);
+                abort_permission(&mut r);
+                gate.cancel_pending();
                 r.view.state = ChatSessionState::Ready;
                 r.view.error = None;
                 let _ = bus.publish(bus.done(session.clone(), message_id, truncated));
@@ -550,6 +694,7 @@ async fn pump_turn(
                 return;
             }
             HarnessEvent::Error { error } => {
+                gate.cancel_pending();
                 fail_turn(&mut r, &bus, &session, error);
                 return;
             }
@@ -559,6 +704,35 @@ async fn pump_turn(
     if r.turn == turn && r.accepted && r.view.state == ChatSessionState::Streaming {
         fail_turn(&mut r, &bus, &session, stream_lost_error());
     }
+}
+
+fn show_permission(
+    r: &mut AcpRecord,
+    record: &SharedRecord,
+    bus: &Arc<ChatEventBus>,
+    gate: &HarnessPermissionGate,
+    turn: u64,
+    prompt: ChatPermissionPrompt,
+) {
+    abort_permission(r);
+    let id = prompt.id.clone();
+    r.view.pending_permissions = Some(vec![prompt]);
+    // Clear an unanswered prompt at the gate deadline even if the harness is slow to
+    // end the turn.
+    let weak = Arc::downgrade(record);
+    let timer_bus = Arc::clone(bus);
+    let gate = gate.clone();
+    r.permission_timer = Some(tokio::spawn(async move {
+        tokio::time::sleep(gate.timeout()).await;
+        gate.cancel_prompt(&id);
+        if let Some(record) = weak.upgrade() {
+            let mut r = lock(&record);
+            if r.turn == turn {
+                clear_permission(&mut r, &timer_bus, &id);
+            }
+        }
+    }));
+    let _ = bus.publish(bus.session(r.view.clone()));
 }
 
 fn upsert_tool(message: &mut ChatMessage, activity: ChatToolActivity) {
@@ -737,6 +911,13 @@ fn session_lost_error() -> SpiritError {
         "harness_session_lost: the harness session is not running",
     )
     .with_hint("Start the conversation again.")
+}
+
+fn permission_not_pending_error() -> SpiritError {
+    SpiritError::new(
+        SpiritErrorCode::NotFound,
+        "permission_not_pending: that request is no longer pending",
+    )
 }
 
 fn chat_busy_error() -> SpiritError {

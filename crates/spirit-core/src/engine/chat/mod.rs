@@ -20,8 +20,8 @@ pub mod writer;
 pub use acp_adapter::AcpChatAdapter;
 pub use adapter::{
     DenyPermissionPolicy, HarnessAbort, HarnessAccepted, HarnessChatAdapter, HarnessEvent,
-    HarnessNativeId, HarnessPermissionDecision, HarnessPermissionPolicy, HarnessPermissionRequest,
-    HarnessSession, HarnessStart, HarnessTurn,
+    HarnessNativeId, HarnessPermissionBroker, HarnessPermissionDecision, HarnessPermissionGate,
+    HarnessPermissionPolicy, HarnessPermissionRequest, HarnessSession, HarnessStart, HarnessTurn,
 };
 pub use endpoint::{ChatEndpointResolver, ResolvedEndpoint, VowpEndpointResolver};
 pub use harness::{HarnessChatGate, dry_run, gate_for_manifest, preflight, preflight_with};
@@ -43,7 +43,7 @@ pub use model::{
 pub use pump::{
     ApplyOutcome, ChatEventApplier, ChatEventBus, Mapped, SseEventMapper, retry_status,
 };
-pub use router::HarnessChatProvider;
+pub use router::{HarnessChatProvider, HarnessPermissionOutcome};
 pub use selection::{
     CHAT_PREFERENCES_VERSION, ChatHarnessCapture, ChatPreferences, ChatPreferencesSource,
     ChatPreferencesStore, ChatSettingsError, JsonChatPreferences,

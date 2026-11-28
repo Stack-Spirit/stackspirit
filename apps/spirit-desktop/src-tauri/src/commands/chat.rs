@@ -232,7 +232,7 @@ pub async fn chat_log(
     chat.log(&session, &query).await
 }
 
-/// Answers one pending OpenCode permission request from an owner click.
+/// Answers one pending permission request from an owner click (OpenCode or ACP).
 ///
 /// Core refuses ids it does not know and never approves anything on its own.
 #[tauri::command]
@@ -242,6 +242,14 @@ pub async fn chat_reply_permission(
     permission_id: String,
     decision: ChatPermissionDecision,
 ) -> CommandResult<ChatSessionView> {
+    // An ACP-backed Local session answers through the harness responder; every other
+    // session keeps the OpenCode reply path.
+    let harness = state.chat_harness();
+    if matches!(session, ChatSessionId::Local) && harness.owns_permission(&session) {
+        return harness
+            .respond_permission(&session, &permission_id, decision)
+            .await;
+    }
     let chat = state.chat();
     chat.reply_permission(&session, &permission_id, decision)
         .await

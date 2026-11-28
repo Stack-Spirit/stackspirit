@@ -677,7 +677,10 @@ impl AppState {
             });
         match spec {
             Some((manifest, spec)) => {
-                let adapter = Arc::new(AcpChatAdapter::new(manifest.id, spec));
+                let adapter = Arc::new(
+                    AcpChatAdapter::new(manifest.id, spec)
+                        .with_permission_broker(Arc::new(self.chat_harness.permission_gate())),
+                );
                 self.chat_harness
                     .set_adapter(adapter, self.setup_workspace.clone());
             }

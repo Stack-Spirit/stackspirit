@@ -554,3 +554,386 @@ async fn setup_never_consults_the_default_and_local_resolves_it() {
     assert_eq!(error.message, "harness_not_wired");
     assert_calls(&delegate, &["start:setup"]);
 }
+
+// ---- ACP permission round-trip (ss-203) ------------------------------------------------
+
+mod permission {
+    use super::*;
+    use std::time::Duration;
+
+    use spirit_core::engine::chat::{
+        ChatEvent, ChatPermissionDecision, ChatPermissionPrompt, HarnessAbort, HarnessAccepted,
+        HarnessChatAdapter, HarnessEvent, HarnessNativeId, HarnessPermissionBroker,
+        HarnessPermissionDecision, HarnessPermissionOutcome, HarnessPermissionRequest,
+        HarnessSession, HarnessStart, HarnessTurn,
+    };
+    use tokio::sync::mpsc;
+
+    const NATIVE: &str = "native-203-secret";
+    const RAW: &str = "raw-tool-input-203";
+
+    /// Emits a permission event, then waits on the shared gate like the ACP adapter does.
+    struct PermAdapter {
+        gate: spirit_core::engine::chat::HarnessPermissionGate,
+        /// Also issue a second concurrent request, as a harness could.
+        second: bool,
+        results: Arc<Mutex<Vec<HarnessPermissionDecision>>>,
+    }
+
+    #[async_trait]
+    impl HarnessChatAdapter for PermAdapter {
+        fn harness_id(&self) -> &str {
+            "goose"
+        }
+        fn protocol(&self) -> HarnessProtocol {
+            HarnessProtocol::Acp
+        }
+        async fn preflight(&self) -> Result<HarnessChatGate, SpiritError> {
+            Ok(HarnessChatGate::Ready {
+                harness_id: "goose".to_owned(),
+                protocol: HarnessProtocol::Acp,
+            })
+        }
+        async fn start(&self, _input: HarnessStart) -> Result<HarnessSession, SpiritError> {
+            Ok(HarnessSession::new(
+                "goose",
+                HarnessProtocol::Acp,
+                Some(HarnessNativeId::new(NATIVE)),
+            ))
+        }
+        async fn send_turn(
+            &self,
+            _session: &HarnessSession,
+            _turn: HarnessTurn,
+            events: mpsc::Sender<HarnessEvent>,
+        ) -> Result<HarnessAccepted, SpiritError> {
+            let gate = self.gate.clone();
+            let second = self.second;
+            let results = Arc::clone(&self.results);
+            tokio::spawn(async move {
+                let id = "msg_a".to_owned();
+                let _ = events
+                    .send(HarnessEvent::MessageStart {
+                        message_id: id.clone(),
+                    })
+                    .await;
+                let prompt = ChatPermissionPrompt {
+                    id: "perm_TESTPROMPT".to_owned(),
+                    permission: "shell".to_owned(),
+                    patterns: vec!["cargo test".to_owned()],
+                    created_at: Timestamp::epoch(),
+                };
+                let request = HarnessPermissionRequest {
+                    permission: "shell".to_owned(),
+                    patterns: vec!["cargo test".to_owned()],
+                };
+                let _ = events
+                    .send(HarnessEvent::Permission {
+                        prompt: prompt.clone(),
+                    })
+                    .await;
+                let extra = second.then(|| {
+                    let gate = gate.clone();
+                    let request = request.clone();
+                    tokio::spawn(async move {
+                        tokio::time::sleep(Duration::from_millis(50)).await;
+                        let other = ChatPermissionPrompt {
+                            id: "perm_SECOND".to_owned(),
+                            ..ChatPermissionPrompt {
+                                id: String::new(),
+                                permission: "shell".to_owned(),
+                                patterns: Vec::new(),
+                                created_at: Timestamp::epoch(),
+                            }
+                        };
+                        gate.decide(&other, &request).await
+                    })
+                });
+                let decision = gate.decide(&prompt, &request).await;
+                if let Some(extra) = extra {
+                    assert_eq!(extra.await.unwrap(), HarnessPermissionDecision::Cancel);
+                }
+                results.lock().unwrap().push(decision);
+                match decision {
+                    HarnessPermissionDecision::AllowOnce
+                    | HarnessPermissionDecision::AllowAlways => {
+                        let _ = events
+                            .send(HarnessEvent::TextDelta {
+                                message_id: id.clone(),
+                                part_id: None,
+                                text: "ran".to_owned(),
+                            })
+                            .await;
+                        let _ = events
+                            .send(HarnessEvent::Done {
+                                message_id: id,
+                                truncated: false,
+                            })
+                            .await;
+                    }
+                    _ => {
+                        let _ = events
+                            .send(HarnessEvent::Error {
+                                error: SpiritError::new(
+                                    SpiritErrorCode::Conflict,
+                                    "harness_permission_cancelled: the request was not allowed",
+                                ),
+                            })
+                            .await;
+                    }
+                }
+            });
+            Ok(HarnessAccepted {
+                message_id: "msg_a".to_owned(),
+            })
+        }
+        async fn abort(&self, _session: &HarnessSession) -> Result<HarnessAbort, SpiritError> {
+            Ok(HarnessAbort::stopped())
+        }
+        async fn close(&self, _session: &HarnessSession) -> Result<(), SpiritError> {
+            Ok(())
+        }
+    }
+
+    struct Rig {
+        provider: Arc<HarnessChatProvider>,
+        results: Arc<Mutex<Vec<HarnessPermissionDecision>>>,
+        _dir: tempfile::TempDir,
+    }
+
+    async fn rig(timeout: Option<Duration>, second: bool) -> Rig {
+        let dir = tempfile::tempdir().unwrap();
+        let registry = Arc::new(HarnessRegistry::new(dir.path().join("harnesses")));
+        let delegate = Arc::new(FakeTransport::new());
+        let mut provider =
+            HarnessChatProvider::new(delegate, Arc::new(preferences(Some("goose"))), registry);
+        if let Some(timeout) = timeout {
+            provider = provider.with_permission_timeout(timeout);
+        }
+        let results = Arc::new(Mutex::new(Vec::new()));
+        let adapter = Arc::new(PermAdapter {
+            gate: provider.permission_gate(),
+            second,
+            results: Arc::clone(&results),
+        });
+        provider.set_adapter(adapter, "/tmp/ss-203-private-workspace");
+        let provider = Arc::new(provider);
+        provider.start(local_input()).await.unwrap();
+        Rig {
+            provider,
+            results,
+            _dir: dir,
+        }
+    }
+
+    async fn wait_for<F: Fn(&ChatSessionView) -> bool>(rig: &Rig, f: F) -> ChatSessionView {
+        for _ in 0..300 {
+            let view = rig.provider.attach(&ChatSessionId::Local).await.unwrap();
+            if f(&view) {
+                return view;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("condition not reached");
+    }
+
+    fn pending_id(view: &ChatSessionView) -> Option<String> {
+        view.pending_permissions
+            .as_ref()
+            .and_then(|p| p.first())
+            .map(|p| p.id.clone())
+    }
+
+    async fn pending(rig: &Rig) -> (String, ChatSessionView) {
+        rig.provider
+            .send(&ChatSessionId::Local, "go")
+            .await
+            .unwrap();
+        let view = wait_for(rig, |v| v.pending_permissions.is_some()).await;
+        (pending_id(&view).unwrap(), view)
+    }
+
+    #[tokio::test]
+    async fn pending_prompt_shows_and_allow_once_reaches_done() {
+        let rig = rig(None, false).await;
+        let mut events = rig.provider.subscribe();
+        let (id, view) = pending(&rig).await;
+        assert_eq!(view.state, ChatSessionState::Streaming);
+        assert_eq!(view.pending_permissions.as_ref().unwrap().len(), 1);
+        // Nothing auto-answers while the owner has not decided.
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert!(rig.results.lock().unwrap().is_empty());
+        assert!(rig.provider.permission_gate().is_pending(&id));
+
+        let (outcome, after) = rig
+            .provider
+            .respond_permission_outcome(&ChatSessionId::Local, &id, ChatPermissionDecision::Once)
+            .await
+            .unwrap();
+        assert_eq!(outcome, HarnessPermissionOutcome::Resolved);
+        assert!(after.pending_permissions.is_none());
+        let done = wait_for(&rig, |v| v.state == ChatSessionState::Ready).await;
+        assert!(done.pending_permissions.is_none());
+        assert_eq!(
+            *rig.results.lock().unwrap(),
+            vec![HarnessPermissionDecision::AllowOnce]
+        );
+        // A session event carried the prompt and nothing leaked.
+        let mut saw_prompt = false;
+        while let Ok(event) = events.try_recv() {
+            let text = format!("{event:?}");
+            for needle in [NATIVE, RAW, "ss-203-private"] {
+                assert!(!text.contains(needle), "{needle} leaked");
+            }
+            if let ChatEvent::Session { session, .. } = &event {
+                saw_prompt |= session.pending_permissions.is_some();
+            }
+        }
+        assert!(saw_prompt);
+    }
+
+    #[tokio::test]
+    async fn reject_resolves_and_the_turn_errors_honestly() {
+        let rig = rig(None, false).await;
+        let (id, _) = pending(&rig).await;
+        rig.provider
+            .respond_permission(&ChatSessionId::Local, &id, ChatPermissionDecision::Reject)
+            .await
+            .unwrap();
+        let view = wait_for(&rig, |v| v.state == ChatSessionState::Error).await;
+        assert!(view.pending_permissions.is_none());
+        assert!(
+            view.error
+                .unwrap()
+                .message
+                .starts_with("harness_permission_cancelled")
+        );
+        assert_eq!(
+            *rig.results.lock().unwrap(),
+            vec![HarnessPermissionDecision::RejectOnce]
+        );
+    }
+
+    #[tokio::test]
+    async fn timeout_cancels_and_clears_the_prompt() {
+        let rig = rig(Some(Duration::from_millis(150)), false).await;
+        let _ = pending(&rig).await;
+        let view = wait_for(&rig, |v| v.pending_permissions.is_none()).await;
+        assert!(view.pending_permissions.is_none());
+        wait_for(&rig, |v| v.state == ChatSessionState::Error).await;
+        assert_eq!(
+            *rig.results.lock().unwrap(),
+            vec![HarnessPermissionDecision::Cancel]
+        );
+        assert!(!rig.provider.permission_gate().has_pending());
+    }
+
+    #[tokio::test]
+    async fn unknown_or_duplicate_ids_are_a_typed_no_op() {
+        let rig = rig(None, false).await;
+        let (id, before) = pending(&rig).await;
+        for wrong in ["perm_OTHER", "", "per_opencode"] {
+            let (outcome, view) = rig
+                .provider
+                .respond_permission_outcome(
+                    &ChatSessionId::Local,
+                    wrong,
+                    ChatPermissionDecision::Once,
+                )
+                .await
+                .unwrap();
+            assert_eq!(outcome, HarnessPermissionOutcome::NotPending);
+            assert_eq!(pending_id(&view), Some(id.clone()));
+            assert_eq!(view.state, before.state);
+        }
+        assert!(rig.results.lock().unwrap().is_empty());
+        // First valid answer wins; the duplicate is a no-op.
+        rig.provider
+            .respond_permission(&ChatSessionId::Local, &id, ChatPermissionDecision::Once)
+            .await
+            .unwrap();
+        let (outcome, _) = rig
+            .provider
+            .respond_permission_outcome(&ChatSessionId::Local, &id, ChatPermissionDecision::Reject)
+            .await
+            .unwrap();
+        assert_eq!(outcome, HarnessPermissionOutcome::NotPending);
+        wait_for(&rig, |v| v.state == ChatSessionState::Ready).await;
+        assert_eq!(
+            *rig.results.lock().unwrap(),
+            vec![HarnessPermissionDecision::AllowOnce]
+        );
+        // Other sessions never reach the harness gate.
+        assert!(!rig.provider.owns_permission(&ChatSessionId::Global));
+        let error = rig
+            .provider
+            .respond_permission(&ChatSessionId::Global, &id, ChatPermissionDecision::Once)
+            .await
+            .unwrap_err();
+        assert!(error.message.starts_with("permission_not_pending"));
+    }
+
+    #[tokio::test]
+    async fn a_second_request_while_pending_is_cancelled_and_the_first_is_unaffected() {
+        let rig = rig(None, true).await;
+        let (id, _) = pending(&rig).await;
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        // The second request was cancelled at once; the first is still the shown prompt.
+        let view = rig.provider.attach(&ChatSessionId::Local).await.unwrap();
+        assert_eq!(pending_id(&view), Some(id.clone()));
+        rig.provider
+            .respond_permission(&ChatSessionId::Local, &id, ChatPermissionDecision::Once)
+            .await
+            .unwrap();
+        wait_for(&rig, |v| v.state == ChatSessionState::Ready).await;
+        assert_eq!(
+            *rig.results.lock().unwrap(),
+            vec![HarnessPermissionDecision::AllowOnce]
+        );
+    }
+
+    #[tokio::test]
+    async fn stop_clears_the_prompt_and_cancels() {
+        let rig = rig(None, false).await;
+        let _ = pending(&rig).await;
+        let view = rig.provider.stop(&ChatSessionId::Local).await.unwrap();
+        assert!(view.pending_permissions.is_none());
+        assert_eq!(view.state, ChatSessionState::Stopped);
+        for _ in 0..100 {
+            if !rig.results.lock().unwrap().is_empty() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert_eq!(
+            *rig.results.lock().unwrap(),
+            vec![HarnessPermissionDecision::Cancel]
+        );
+        assert!(!rig.provider.permission_gate().has_pending());
+    }
+
+    #[tokio::test]
+    async fn shutdown_clears_the_prompt_and_cancels() {
+        let rig = rig(None, false).await;
+        let (id, _) = pending(&rig).await;
+        rig.provider.shutdown().await;
+        assert!(!rig.provider.permission_gate().is_pending(&id));
+        for _ in 0..100 {
+            if !rig.results.lock().unwrap().is_empty() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert_eq!(
+            *rig.results.lock().unwrap(),
+            vec![HarnessPermissionDecision::Cancel]
+        );
+        // The session is gone: a late reply is a typed no-op error.
+        let error = rig
+            .provider
+            .respond_permission(&ChatSessionId::Local, &id, ChatPermissionDecision::Once)
+            .await
+            .unwrap_err();
+        assert!(error.message.starts_with("permission_not_pending"));
+    }
+}
