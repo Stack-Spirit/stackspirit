@@ -955,9 +955,9 @@ function ChatTransportControl({
         <div>
           <h3 style={{ margin: 0, fontSize: 14 }}>Chat transport</h3>
           <p className="nx-form__hint" data-testid="harness-chat-transport-scope">
-            Applies to new app-owned local conversations only. VOWP{" "}
-            <code>global</code>/<code>project</code> chats stay OpenCode, and existing
-            sessions do not move.
+            Applies to new <strong>Local chats</strong> only. The Setup Assistant stays
+            OpenCode and is not moved by this default. VOWP <code>global</code>/
+            <code>project</code> chats stay OpenCode, and existing sessions do not move.
           </p>
         </div>
         {gateCopy ? (

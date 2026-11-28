@@ -101,6 +101,20 @@ export function Sidebar({
             </button>
           )}
 
+          <button
+            type="button"
+            className="nx-row-item"
+            aria-current={current("local")}
+            onClick={() => onNavigate({ kind: "session", session: "local" })}
+            data-testid="nav-local-chat"
+          >
+            <span className="nx-row-item__icon" aria-hidden="true">
+              <LocalChatIcon />
+            </span>
+            <span className="nx-row-item__text">Local chat</span>
+            <span className="nx-chip nx-chip--local nx-chip--tiny">Local</span>
+          </button>
+
           {connected ? (
             <button
               type="button"
@@ -661,6 +675,15 @@ function OrchestratorIcon() {
   return (
     <Icon>
       <path d="M3 3.5h10c.6 0 1 .4 1 1v6c0 .6-.4 1-1 1H8.5L5.5 14v-2.5H3c-.6 0-1-.4-1-1v-6c0-.6.4-1 1-1Z" />
+    </Icon>
+  );
+}
+
+function LocalChatIcon() {
+  return (
+    <Icon>
+      <rect x="2" y="3" width="12" height="8" rx="1" />
+      <path d="M5.5 13.5h5M8 11v2.5" />
     </Icon>
   );
 }

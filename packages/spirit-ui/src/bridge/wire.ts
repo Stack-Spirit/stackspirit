@@ -1521,8 +1521,8 @@ export type StateEvent =
 /** Where an orchestrator session runs, as reported by the transport. */
 export type SessionLocation = "local" | "server";
 
-/** "setup" is the local first-run assistant; "global" and projects are orchestrators. */
-export type SessionId = "setup" | "global" | `project:${string}`;
+/** "setup" is the local first-run assistant; "local" is the app-owned Local chat; "global" and projects are orchestrators. */
+export type SessionId = "setup" | "local" | "global" | `project:${string}`;
 
 export type ChatMessageRole = "user" | "assistant";
 export type ChatMessageOrigin = "user" | "model" | "app" | "preview";

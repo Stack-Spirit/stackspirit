@@ -250,7 +250,7 @@ export function NextShell({ bridge }: { bridge: SpiritBridge }) {
     );
   } else if (view.kind === "workers" && serverLabel) {
     main = <WorkersPage key={`workers:${view.project}`} project={view.project} onOpenSession={() => openSession(view.project)} />;
-  } else if (view.kind === "session" && (connected || view.session === "setup")) {
+  } else if (view.kind === "session" && (connected || view.session === "setup" || view.session === "local")) {
     main = (
       <ChatView
         key={`chat:${view.session}`}

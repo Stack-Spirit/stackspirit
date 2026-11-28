@@ -50,6 +50,7 @@ export interface ChatViewProps {
 
 function sessionTitle(session: SessionId): string {
   if (session === "setup") return "Setup assistant";
+  if (session === "local") return "Local chat";
   if (session === "global") return "Global orchestrator";
   return session.slice("project:".length);
 }
@@ -270,7 +271,9 @@ function composerPlaceholder(
     case "connecting":
       return session === "setup"
         ? "Starting the setup assistant…"
-        : "Connecting to the orchestrator…";
+        : session === "local"
+          ? "Starting the local chat…"
+          : "Connecting to the orchestrator…";
     case "streaming":
       return "Waiting for the reply… Stop to cancel";
     case "stopped":
@@ -282,7 +285,9 @@ function composerPlaceholder(
     case "ready":
       return session === "setup"
         ? "Tell me about your server, or ask anything"
-        : `Message the ${session === "global" ? "global" : "project"} orchestrator`;
+        : session === "local"
+          ? "Message the local chat"
+          : `Message the ${session === "global" ? "global" : "project"} orchestrator`;
   }
 }
 
@@ -373,7 +378,7 @@ function foreignOwner(
   fleet: FleetView | null,
   session: SessionId,
 ): { sessionId: string; owner: SessionOwnerView } | null {
-  if (!fleet || session === "setup") return null;
+  if (!fleet || session === "setup" || session === "local") return null;
   const project = session.startsWith("project:")
     ? session.slice("project:".length)
     : null;
@@ -1031,7 +1036,7 @@ function HostControl({
 
   const project = session.startsWith("project:") ? session.slice("project:".length) : null;
   const orchestrator =
-    session === "setup" || !fleet
+    session === "setup" || session === "local" || !fleet
       ? null
       : selectProjectOrchestrator(fleet.orchestrators, project);
   const local = bridge?.localOrchestrators;
@@ -1283,6 +1288,7 @@ export function ChatView({
   }, [writerBusy, view?.writer?.state]);
 
   const isSetup = session === "setup";
+  const isLocal = session === "local";
   const models: ChatModelView[] | undefined = view?.available_models;
   // The model link is honest: it appears only when the engine reports zero usable
   // models, not when an older bridge simply cannot list them.
@@ -1307,6 +1313,7 @@ export function ChatView({
         : (writer?.state ?? null);
   const takeoverOffered =
     !isSetup &&
+    !isLocal &&
     writerBusy === null &&
     Boolean(bridge?.chat?.takeOver) &&
     writer !== null &&
@@ -1483,7 +1490,7 @@ export function ChatView({
   // The chip is derived from the transport view, never from a requested label.
   // Setup is always local. A gate is not a connected location, even though the view
   // carries the requested hint; show "Not connected" until a real transport attaches.
-  const chipLocation = isSetup
+  const chipLocation = isSetup || isLocal
     ? view
       ? "local"
       : null
@@ -1495,7 +1502,7 @@ export function ChatView({
       ? "Local · this Mac"
       : chipLocation === "server"
         ? `Server · ${serverLabel ?? "server"}`
-        : isSetup
+        : isSetup || isLocal
           ? view
             ? "Local · this Mac"
             : "Starting…"
@@ -1504,7 +1511,9 @@ export function ChatView({
             : "Not connected";
   const chipTitle =
     chipLocation === "local"
-      ? isSetup
+      ? isLocal
+        ? "Runs on this Mac; the local chat transcript is local to this app."
+        : isSetup
         ? "Runs on this Mac; the setup transcript is local to this app."
         : "Runs on this Mac and mirrors turns to the home log."
       : chipLocation === "server"
@@ -1568,14 +1577,14 @@ export function ChatView({
         ) : null}
       </PageHeader>
 
-      {session !== "setup" ? (
+      {session !== "setup" && session !== "local" ? (
         <HostControl
           session={session}
           attached={view != null}
           onReconnect={() => void restart(session)}
         />
       ) : null}
-      {session !== "setup" ? (
+      {session !== "setup" && session !== "local" ? (
         <WriterControl
           writer={writer}
           state={writerState}
@@ -1589,7 +1598,7 @@ export function ChatView({
           onRelease={requestRelease}
         />
       ) : null}
-      {session !== "setup" ? (
+      {session !== "setup" && session !== "local" ? (
         <OwnershipBanner
           session={session}
           hideTakeOver={takeoverOffered || writerHeld}
@@ -1935,6 +1944,12 @@ function heroCopy(
         "I want to use a computer at home",
         "What is an always-on server?",
       ],
+    };
+  }
+  if (session === "local") {
+    return {
+      lede: "A chat that runs on this Mac, separate from the setup assistant and from any server.",
+      suggestions: ["What can you help me with here?", "Summarize what I am working on"],
     };
   }
   if (session === "global") {

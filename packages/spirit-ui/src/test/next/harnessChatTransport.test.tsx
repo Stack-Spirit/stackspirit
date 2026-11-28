@@ -187,7 +187,8 @@ describe("HarnessesPanel chat transport", () => {
     );
 
     const scope = within(block).getByTestId("harness-chat-transport-scope");
-    expect(scope).toHaveTextContent(/new app-owned local conversations only/i);
+    expect(scope).toHaveTextContent(/new Local chats only/i);
+    expect(scope).toHaveTextContent(/Setup Assistant stays OpenCode and is not moved/i);
     expect(scope).toHaveTextContent(/global/);
     expect(scope).toHaveTextContent(/project/);
     expect(scope).toHaveTextContent(/global\/project chats stay OpenCode/);
