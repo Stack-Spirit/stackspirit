@@ -11,8 +11,8 @@
 //
 // Passing --check is not owner evidence. It only proves the shipped pieces are present
 // in this checkout. No real ACP turn is claimed. The default permission policy denies
-// tool requests until the owner configures one. There is no ChatView harness chip or
-// permission card yet. The app-owned Local chat (`ChatSessionId::Local`, wire "local") is
+// tool requests until the owner configures one. The interactive permission round-trip is
+// implemented, but allow/reject on a real harness is an owner-run check. The app-owned Local chat (`ChatSessionId::Local`, wire "local") is
 // the harness target; Setup is always OpenCode.
 //
 // Usage:
@@ -31,8 +31,9 @@ import { fileURLToPath } from "node:url";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
-const POLICY = `Passing --check is not owner evidence. No real ACP turn is claimed. The default
-permission policy denies tool requests until the owner configures one.`;
+const POLICY = `Passing --check is not owner evidence. No real ACP turn is claimed. Permission
+allow/reject is an owner-run check; without an owner answer a request cancels and nothing
+auto-approves.`;
 
 const USAGE = `StackSpirit harness chat verification (docs/HARNESS-CHAT.md §7.5)
 
@@ -41,7 +42,9 @@ usage:
       Check that the shipped selection/gate modules, the Local chat session id and
       Setup/ACP split, the renderer Local chat entry, HarnessChatProvider and ACP adapter,
       chat_argv manifest field and built-in goose/cursor-cli argv, desktop wiring, the
-      Settings Chat transport and custom-argv form, and the core/UI tests are present.
+      Settings Chat transport and custom-argv form, the async permission broker/gate, router
+      response, Local pending_permissions, desktop chat_reply_permission Local branch,
+      explicit-approval card, and the core/UI tests are present.
       Then print the fixed §7.5 owner checklist. It reads repository files only.
 
   node scripts/verify-harness-chat.mjs --checklist
@@ -105,13 +108,13 @@ function runStaticChecks() {
   ]);
 
   checkFiles("provider, router and ACP adapter", [
-    { file: `${CHAT}/adapter.rs`, required: ["pub trait HarnessChatAdapter", "pub struct DenyPermissionPolicy"] },
+    { file: `${CHAT}/adapter.rs`, required: ["pub trait HarnessChatAdapter", "pub type DenyPermissionPolicy = DenyPermissionBroker"] },
     { file: `${CHAT}/acp_adapter.rs`, required: ["pub struct AcpChatAdapter"] },
     {
       file: `${CHAT}/router.rs`,
       required: ["pub struct HarnessChatProvider", "pub fn set_adapter", "pub fn clear_adapter", "pub fn subscribe"],
     },
-    { file: `${CHAT}/mod.rs`, required: ["pub use acp_adapter::AcpChatAdapter", "pub use router::HarnessChatProvider"] },
+    { file: `${CHAT}/mod.rs`, required: ["pub use acp_adapter::AcpChatAdapter", "pub use router::{HarnessChatProvider, HarnessPermissionOutcome}"] },
   ]);
 
   checkFiles("Local chat session id, Local path and Setup/ACP split", [
@@ -173,6 +176,60 @@ function runStaticChecks() {
     },
   ]);
 
+  checkFiles("async ACP permission observer and broker with timeout", [
+    { file: "crates/spirit-core/src/harnesses/acp.rs", required: ["pub trait AcpObserver", "async fn on_permission"] },
+    {
+      file: `${CHAT}/adapter.rs`,
+      required: [
+        "pub const HARNESS_PERMISSION_TIMEOUT: Duration = Duration::from_secs(120)",
+        "pub trait HarnessPermissionBroker",
+        "pub struct DenyPermissionBroker",
+      ],
+    },
+    { file: `${CHAT}/acp_adapter.rs`, required: ["async fn on_permission", "HARNESS_PERMISSION_TIMEOUT"] },
+  ]);
+
+  checkFiles("shared permission gate and router response", [
+    {
+      file: `${CHAT}/adapter.rs`,
+      required: [
+        "pub struct HarnessPermissionGate",
+        "impl HarnessPermissionBroker for HarnessPermissionGate",
+        "HarnessPermissionDecision::Cancel",
+      ],
+    },
+    {
+      file: `${CHAT}/router.rs`,
+      required: ["pub fn permission_gate", "HarnessPermissionOutcome::NotPending", "permission_not_pending_error"],
+    },
+  ]);
+
+  checkFiles("Local pending_permissions", [
+    { file: `${CHAT}/model.rs`, required: ["pub pending_permissions: Option<Vec<ChatPermissionPrompt>>"] },
+    { file: `${CHAT}/local.rs`, required: ["pending_permissions: Vec<ChatPermissionPrompt>", "record.pending_permissions.clear()"] },
+  ]);
+
+  checkFiles("desktop chat_reply_permission Local branch and shared gate", [
+    {
+      file: "apps/spirit-desktop/src-tauri/src/commands/chat.rs",
+      required: [
+        "pub async fn chat_reply_permission",
+        "matches!(session, ChatSessionId::Local) && harness.owns_permission(&session)",
+        ".respond_permission(&session, &permission_id, decision)",
+      ],
+    },
+    { file: STATE, required: [".with_permission_broker(Arc::new(self.chat_harness.permission_gate()))"] },
+    { file: "apps/spirit-desktop/src-tauri/src/lib.rs", required: ["commands::chat::chat_reply_permission"] },
+  ]);
+
+  checkFiles("explicit-approval permission card", [
+    {
+      file: "packages/spirit-ui/src/next/ChatView.tsx",
+      required: ["function PermissionCard", "rejectRef.current?.focus", 'event.key === "Escape"'],
+    },
+    { file: "packages/spirit-ui/src/test/next/permissionCardSafety.test.tsx" },
+  ]);
+
   checkFiles("core and UI tests", [
     { file: "crates/spirit-core/tests/harness_chat_selection.rs" },
     { file: "crates/spirit-core/tests/harness_chat_acp.rs" },
@@ -190,7 +247,7 @@ docs/HARNESS-CHAT.md §7.5
 This is an OWNER-RUN checklist. This script printed it; it did not run any step, start a
 harness, spawn VOWP or the app, open a socket or read a secret. These checks remain unrun.
 ${POLICY}
-There is no ChatView harness chip or permission card yet; record what the UI shows.
+The permission round-trip is implemented but unproven on a real harness; record what the UI shows.
 The Local chat is the target of this checklist; Setup is OpenCode and is not tested here.
 
 Redaction rule: never put a key, token, URL, port, native session id, real hostname or
@@ -206,8 +263,12 @@ absolute path in the owner report. Use an angle-bracket placeholder instead.
    Record: text streamed <YES_NO>; done event once <YES_NO>; other harness processes <NONE>.
 
 3. Permission allow/reject
-   Check: trigger a tool request. The default policy denies it; note any configured policy.
-   Record: request denied by default <YES_NO>; allow path available <YES_NO>; option ids <REDACTED>.
+   Check: ask for a tool action that needs approval. The card must show only the tool class
+   and short patterns while the turn stays paused (Reject is focused; Enter does not allow).
+   Choose Reject once: the action must not run. Repeat with Allow once: it runs once and
+   asks again. Leave one unanswered: it cancels after the 120 s timeout. Nothing auto-approves.
+   Record: card safe <YES_NO>; reject blocked action <YES_NO>; allow ran once <YES_NO>;
+   timeout cancelled <YES_NO>; option ids <REDACTED>.
 
 4. Abort
    Check: abort a long turn.

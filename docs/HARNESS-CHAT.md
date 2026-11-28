@@ -14,8 +14,9 @@ duplex-stream tests (`crates/spirit-core/src/engine/chat/{adapter,acp_adapter}.r
 routes ACP Setup sessions through the router, `ss-190` added the validated `chat_argv`
 launch field, `ss-191` wired the desktop host to the adapter and forwards its events,
 and `ss-192` added the custom ACP launch-argv form. **No real ACP harness turn has been
-run.** `ss-200` landed the ChatView harness chip. The default permission policy still
-denies tool requests, and there is no permission card yet (design: §4.10, `ss-201`). OpenCode remains the only chat transport proven
+run.** `ss-200` landed the ChatView harness chip. The interactive ACP permission
+round-trip is **implemented** (§4.10: `ss-202`, `ss-203`, `ss-205`) but has not been run
+against a real harness; without an owner answer it cancels. OpenCode remains the only chat transport proven
 live; harness chat is not live and not claimed until the owner-run check
 (`node scripts/verify-harness-chat.mjs --checklist`) passes. See the phase status table
 in §6. This document changes no runtime.
@@ -28,8 +29,8 @@ added the core `ChatSessionId::Local` (wire `"local"`), a generic Local chat on 
 and Setup-always-OpenCode routing, and `ss-197` added the visible Local chat entry,
 route and Settings copy. `ChatSessionId::Local` is the harness target. `Setup` never
 reaches an adapter, and the setup prompt is never sent to one. ACP Local chat remains
-**wired, owner-run unproven**; the default permission policy still denies tool requests
-and the interactive permission round-trip is designed (§4.10) but not built.
+**wired, owner-run unproven**; the interactive permission round-trip is implemented
+(§4.10) but unproven on a real harness, and nothing auto-approves.
 
 Scope: how a harness selected in the Universal Harness Registry could back
 StackSpirit's own embedded chat without weakening the current OpenCode path, the
@@ -720,15 +721,19 @@ product and a worse safety story. Keep it worker-only:
   parser must ignore unknown fields, but a missing required field is a typed protocol
   error.
 
-### 4.10 Interactive ACP permission round-trip (design only, `ss-201`)
+### 4.10 Interactive ACP permission round-trip (implemented, owner-run unproven)
 
-Status: **design only. Nothing here is built and ACP permissions do not work yet.**
-Today `AcpObserver::on_permission` returns a synchronous decision, the chat adapter
-answers it from a static policy (deny by default), `HarnessEvent::Permission` is not
-acted on by the router, and no bridge command or UI can answer an ACP
-`session/request_permission`. The OpenCode permission path
-(`chat_reply_permission`, the OpenCode permission card, `ChatPermissionDecision`) is
-**unchanged** by this design.
+Status: **implemented, not proven on a real harness.** Designed in `ss-201` and built in
+`ss-202` (async ACP observer and broker, 120 s timeout, option mapping), `ss-203` (shared
+`HarnessPermissionGate`, Local `pending_permissions`, router response and the desktop
+`chat_reply_permission` Local branch) and `ss-205` (explicit approval: the card focuses
+Reject first and Enter never allows). The rules below describe the shipped behavior and
+stay binding: the default is Cancel, one request is pending per session, the timeout is
+120 s and nothing auto-approves. No real ACP turn or permission has been run; the
+owner-run check in §7.5 is the only evidence that counts. The OpenCode permission path
+(the OpenCode permission card, `ChatPermissionDecision`) is **unchanged**; the same
+`chat_reply_permission` command routes an ACP-backed Local session to the harness
+responder and every other session to the OpenCode path.
 
 #### 4.10.1 Asynchronous observer seam
 
@@ -841,13 +846,13 @@ shows the calm line; the transcript row shows only the safe fields.
 
 #### 4.10.7 Owner-run checklist wording
 
-The §7.5 permission check, once this is built, reads: "On a real ACP harness, ask for a
+The §7.5 permission check, now runnable by the owner, reads: "On a real ACP harness, ask for a
 tool action that needs approval. Confirm the card shows only the tool class and short
 patterns, and the turn stays paused. Choose **Reject once** and confirm the action does
 not run. Repeat and choose **Allow once** and confirm it runs once and asks again next
 time. Leave a request unanswered and confirm it cancels after the timeout. Confirm no
 path, native id or secret appears in the card, transcript, logs or DOM." Until the owner
-records this, ACP permissions are not claimed.
+records this, ACP permissions are not claimed as proven.
 
 ## 5. Safety and honesty
 
@@ -974,7 +979,7 @@ copy/evidence labels, never a path, URL, port, token or native id.
 | Phase | Status | Evidence / what remains |
 |---|---|---|
 | **1** selection, gates, dry run | **Landed** | Core `selection.rs`/`harness.rs` gate, `chat.json` store, desktop state/command wiring and the Settings "Chat transport" UI (`ss-180`, `ss-183`, `ss-184`, `ss-185`). |
-| **2** ACP adapter | **Wired, owner-run unproven** | `acp.rs` client (`ss-179`); `HarnessChatAdapter` + `AcpChatAdapter` (`ss-186`); ACP Setup sessions through the router (`ss-188`, superseded by `ss-196`: Setup is always OpenCode); app-owned Local chat core (`ss-196`) and UI entry (`ss-197`); `chat_argv` (`ss-190`); desktop adapter/event forwarding (`ss-191`); custom launch-argv form (`ss-192`). `ss-200` landed the ChatView harness chip. Remaining: the gate card, the permission UX (the default policy denies tool requests; implementation-ready design in §4.10, `ss-201`), the shared fake contract suite (§7.1) if not already covered, and the real-harness owner check (§7.5). **Not live; not claimed.** |
+| **2** ACP adapter | **Wired, owner-run unproven** | `acp.rs` client (`ss-179`); `HarnessChatAdapter` + `AcpChatAdapter` (`ss-186`); ACP Setup sessions through the router (`ss-188`, superseded by `ss-196`: Setup is always OpenCode); app-owned Local chat core (`ss-196`) and UI entry (`ss-197`); `chat_argv` (`ss-190`); desktop adapter/event forwarding (`ss-191`); custom launch-argv form (`ss-192`). `ss-200` landed the ChatView harness chip. The permission round-trip is implemented (`ss-202`, `ss-203`, `ss-205`; §4.10). Remaining: the real-harness owner check (§7.5), including permission allow/reject, and the shared fake contract suite (§7.1) if not already covered. **Not live; not claimed.** |
 | **3** next adapter | Not started | Waits on Phase 2 acceptance. |
 | **4** model/usage parity | Not started | Waits on Phase 2 acceptance. |
 
@@ -1203,7 +1208,7 @@ These cannot run in CI and must not use a paid model automatically:
 |---|---|
 | Install/auth state and the exact `--version` | The binary and sign-in are owner-specific |
 | One real turn per chosen protocol | Event schema, ordering and final shape are not proven by fixtures alone |
-| Permission request allow/reject (wording in §4.10.7; not buildable until §4.10 lands) | The control channel and option ids are vendor-specific |
+| Permission request allow/reject (wording in §4.10.7; runnable now that §4.10 is implemented) | The control channel and option ids are vendor-specific |
 | Abort a long turn | Confirms the process/control path, not just a fake |
 | Resume after app restart | Native-id persistence is protocol-specific |
 | Model list and usage/cost | The harness reports its own values; no invented defaults |
@@ -1216,8 +1221,8 @@ OpenCode/streaming. `node scripts/verify-harness-chat.mjs --check` runs reposito
 static checks of the shipped pieces and `--checklist` prints this fixed owner checklist.
 The script is inert: it never spawns a harness, VOWP, the app or a shell, and never
 touches the network, `.env`, keychain or app data. Passing `--check` is not owner
-evidence and claims no real ACP turn; the default permission policy denies tool requests
-until the owner configures one.
+evidence and claims no real ACP turn; permission allow/reject is an owner-run check, and
+without an owner answer a request cancels.
 
 ### 7.6 CI rules
 
