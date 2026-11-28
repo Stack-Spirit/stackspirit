@@ -226,6 +226,117 @@ export interface HarnessesSurface {
   connectStart(input: { id: string; target: HarnessTarget }): Promise<HarnessConnectStarted>;
 }
 
+/** Catalog category wire id; mirrors `spirit_core::tools::ToolCategory`. */
+export type ToolsCategory =
+  | "deploy_cloud"
+  | "code_issues"
+  | "communication_calendar"
+  | "databases"
+  | "browser_docs"
+  | "custom";
+/** Where a tool is connected; `both` is the recommended default. */
+export type ToolsTarget = "both" | "local" | "home";
+/** Connection state of one side. */
+export type ToolsSideState = "not_connected" | "connected" | "needs_attention";
+export interface ToolsStatus {
+  mac: ToolsSideState;
+  home: ToolsSideState;
+}
+export interface ToolsCliSpec {
+  binary: string;
+  install_cmd: string;
+  auth_cmd: string;
+}
+export interface ToolsMcpSpec {
+  transport: "stdio" | "http" | "sse";
+  command: string;
+  args: string[];
+  url: string;
+}
+/** A catalog entry. It never holds a secret value. */
+export interface ToolsEntry {
+  id: string;
+  name: string;
+  category: ToolsCategory;
+  description: string;
+  cli: ToolsCliSpec | null;
+  mcp: ToolsMcpSpec | null;
+  builtin: boolean;
+}
+/** A catalog entry plus its selected target and current Mac/Home status. */
+export interface ToolsView extends ToolsEntry {
+  target: ToolsTarget;
+  status: ToolsStatus;
+}
+export interface ToolsListView {
+  tools: ToolsView[];
+  warnings: string[];
+  home_connected: boolean;
+}
+export interface ToolsSideProbe {
+  checked: boolean;
+  binary: "found" | "missing" | "unknown";
+  version: string | null;
+  readiness: "ready" | "install_required" | "auth_required" | "unknown";
+  detail: string;
+}
+export interface ToolsProbeReport {
+  id: string;
+  mac: ToolsSideProbe;
+  home: ToolsSideProbe;
+  status: ToolsStatus;
+}
+export interface ToolsConnectResult {
+  id: string;
+  target: ToolsTarget;
+  status: ToolsStatus;
+  auth_started: boolean;
+  browser_opened: boolean;
+  forward_port: number | null;
+  messages: string[];
+}
+export type StackspiritMcpClient =
+  | "claude_desktop"
+  | "claude_code"
+  | "antigravity"
+  | "cursor"
+  | "opencode";
+/** `local` is account-free stdio `stackspirit mcp`; `remote` is hosted OAuth. */
+export type StackspiritMcpMode = "local" | "remote";
+export interface StackspiritMcpInstallResult {
+  client: StackspiritMcpClient;
+  mode: StackspiritMcpMode;
+  /** False when a `stackspirit` entry already existed and was left untouched. */
+  installed: boolean;
+  message: string;
+}
+
+/**
+ * The optional CLI & MCP tools surface (Settings -> CLI Tools and MCP).
+ *
+ * Presence is the capability: the desktop `TauriBridge` implements every method;
+ * `MockBridge` lists nothing live and refuses every change with `preview_unavailable`;
+ * the read-only Web bridge omits it. No method reads, stores or returns a secret value or
+ * OAuth token, and probe results are path-free with no raw command output.
+ */
+export interface ToolsSurface {
+  /** Built-in plus custom tools with their target and Mac/Home status. */
+  list(): Promise<ToolsListView>;
+  /** Check binary/config presence on the selected sides; updates the status. */
+  probe(input: { id: string; target?: ToolsTarget }): Promise<ToolsProbeReport>;
+  /** Run the connect plan on the chosen target and return the updated status. */
+  connect(input: { id: string; target: ToolsTarget }): Promise<ToolsConnectResult>;
+  /** Save a custom entry to `~/.stackspirit/tools/<id>.toml`. */
+  saveCustom(entry: ToolsEntry): Promise<ToolsEntry>;
+  /** Delete a custom entry; a built-in is rejected; missing returns false. */
+  deleteCustom(id: string): Promise<boolean>;
+  /** Merge the StackSpirit MCP into a client config without overwriting entries. */
+  installStackspiritMcp(input: {
+    client: StackspiritMcpClient;
+    mode: StackspiritMcpMode;
+  }): Promise<StackspiritMcpInstallResult>;
+}
+
 /** The only surface the UI may call. Tauri, Mock, and the Web HTTP/SSE bridge implement it. */
 export interface SpiritBridge {
   /** Which transport is behind this bridge. */
@@ -430,6 +541,9 @@ export interface SpiritBridge {
    * See `HarnessesSurface` and `docs/HARNESSES.md`.
    */
   harnesses?: HarnessesSurface;
+
+  /** Optional CLI & MCP tools hub. Presence is the capability. See `ToolsSurface`. */
+  tools?: ToolsSurface;
 
   /**
    * Optional orchestrator chat. Presence is the capability; the Web bridge omits it.

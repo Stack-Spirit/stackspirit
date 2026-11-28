@@ -5,6 +5,7 @@ mod error;
 mod events;
 mod harnesses;
 mod state;
+mod tools;
 
 use std::sync::Arc;
 
@@ -81,6 +82,7 @@ pub fn run() {
             let runtime = state.engine_runtime();
             app.manage(state);
             app.manage(harnesses::HarnessConnects::default());
+            app.manage(tools::ToolsRuntime::default());
             // SIGTERM/SIGINT: stop the sidecar, then leave through Tauri's normal exit.
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
@@ -103,6 +105,12 @@ pub fn run() {
             harnesses::harnesses_delete_custom,
             harnesses::harnesses_probe,
             harnesses::harnesses_connect_start,
+            tools::tools_list,
+            tools::tools_probe,
+            tools::tools_connect,
+            tools::tools_save_custom,
+            tools::tools_delete_custom,
+            tools::tools_install_stackspirit_mcp,
             commands::onboarding::onboarding_key_status,
             commands::onboarding::onboarding_create_key,
             commands::onboarding::onboarding_install_key,
@@ -205,6 +213,9 @@ pub fn run() {
             if matches!(event, RunEvent::ExitRequested { .. } | RunEvent::Exit) {
                 if let Some(connects) = app.try_state::<harnesses::HarnessConnects>() {
                     connects.stop_all();
+                }
+                if let Some(tools) = app.try_state::<tools::ToolsRuntime>() {
+                    tools.stop_all();
                 }
                 if let Some(state) = app.try_state::<AppState>() {
                     // Release any held writer/attach child with the bounded shutdown hook

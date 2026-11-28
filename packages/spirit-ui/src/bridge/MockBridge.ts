@@ -1,4 +1,15 @@
-import type { ChatBridgeSurface, SpiritBridge } from "./SpiritBridge";
+import type {
+  ChatBridgeSurface,
+  SpiritBridge,
+  StackspiritMcpClient,
+  StackspiritMcpInstallResult,
+  StackspiritMcpMode,
+  ToolsConnectResult,
+  ToolsEntry,
+  ToolsListView,
+  ToolsProbeReport,
+  ToolsTarget,
+} from "./SpiritBridge";
 import type {
   ActionResult,
   AgentPairInput,
@@ -577,6 +588,14 @@ function previewClusterUnavailable(): SpiritErrorDto {
  * lists the built-in presets, and every probe or change must fail honestly instead of
  * inventing a result, a saved manifest or a sign-in.
  */
+function previewToolsUnavailable(): SpiritErrorDto {
+  return errorDto(
+    "preview_unavailable",
+    "Tool probes, connects, custom entries and MCP installs need the desktop host; preview mode never touches a tool or a client config.",
+    "Run the desktop app without VITE_SPIRIT_MOCK to use CLI Tools and MCP.",
+  );
+}
+
 function previewHarnessesUnavailable(): SpiritErrorDto {
   return errorDto(
     "preview_unavailable",
@@ -2365,6 +2384,43 @@ export class MockBridge implements SpiritBridge {
   onboarding = this.onboardingApi;
   secrets = this.secretsApi;
   harnesses = this.harnessesApi;
+
+  /**
+   * Preview tools surface: nothing is probed, connected, saved or installed. The list is
+   * empty so the panel keeps its static catalog, and every action fails with a typed
+   * `preview_unavailable` error rather than faking a connection or a config write.
+   */
+  toolsApi = {
+    list: async (): Promise<ToolsListView> => ({
+      tools: [],
+      warnings: ["Preview: no tool is really probed or connected."],
+      home_connected: false,
+    }),
+    probe: async (input: { id: string; target?: ToolsTarget }): Promise<ToolsProbeReport> => {
+      void input;
+      throw previewToolsUnavailable();
+    },
+    connect: async (input: { id: string; target: ToolsTarget }): Promise<ToolsConnectResult> => {
+      void input;
+      throw previewToolsUnavailable();
+    },
+    saveCustom: async (entry: ToolsEntry): Promise<ToolsEntry> => {
+      void entry;
+      throw previewToolsUnavailable();
+    },
+    deleteCustom: async (id: string): Promise<boolean> => {
+      void id;
+      throw previewToolsUnavailable();
+    },
+    installStackspiritMcp: async (input: {
+      client: StackspiritMcpClient;
+      mode: StackspiritMcpMode;
+    }): Promise<StackspiritMcpInstallResult> => {
+      void input;
+      throw previewToolsUnavailable();
+    },
+  };
+  tools = this.toolsApi;
   files = this.filesApi;
   projects = {
     add: async (input: ProjectAddInput): Promise<ProjectAddOutcome> => {

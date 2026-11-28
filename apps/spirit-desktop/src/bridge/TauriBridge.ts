@@ -2,6 +2,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 import type { SpiritBridge } from "@stackspirit/ui";
+
+type ToolsApi = NonNullable<SpiritBridge["tools"]>;
 import { toSpiritError } from "@stackspirit/ui";
 import type {
   ActionResult,
@@ -300,6 +302,17 @@ export class TauriBridge implements SpiritBridge {
   gates = {
     get: (): Promise<GateSnapshot> => call("gates_get"),
     probe: (): Promise<GateSnapshot> => call("probe_gates"),
+  };
+
+  // The tool types live beside `ToolsSurface`; derive them so this adapter stays typed
+  // without widening the package's public type exports.
+  tools: ToolsApi = {
+    list: () => call("tools_list"),
+    probe: (input) => call("tools_probe", { input }),
+    connect: (input) => call("tools_connect", { input }),
+    saveCustom: (entry) => call("tools_save_custom", { entry }),
+    deleteCustom: (id) => call("tools_delete_custom", { id }),
+    installStackspiritMcp: (input) => call("tools_install_stackspirit_mcp", { input }),
   };
 
   harnesses = {
