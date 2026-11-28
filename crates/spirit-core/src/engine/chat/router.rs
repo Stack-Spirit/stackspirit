@@ -1,18 +1,19 @@
 //! The Phase 1b transport router in front of the bundled-engine chat.
 //!
 //! [`HarnessChatProvider`] implements the public [`ChatTransport`] boundary from
-//! `docs/HARNESS-CHAT.md` §4.1. For an app-owned `setup` session it resolves the persisted
+//! `docs/HARNESS-CHAT.md` §4.1. For the app-owned `local` session it resolves the persisted
 //! harness default with [`preflight`] before touching the delegate, records the immutable
 //! [`ChatHarnessCapture`] on a ready start and refuses every other selection with a typed
 //! gate error whose message is exactly the stable gate token. VOWP `global`/`project`
-//! sessions are OpenCode by contract and bypass the default entirely.
+//! sessions and the Setup assistant are OpenCode by contract and bypass the default
+//! entirely.
 //!
 //! Without a registered adapter the router is inert: it never spawns a child, opens a
 //! socket, calls the engine or writes a file. With a [`HarnessChatAdapter`] registered
-//! (`with_adapter`), a ready ACP-selected Setup start creates one adapter session, turns
+//! (`with_adapter`), a ready ACP-selected Local start creates one adapter session, turns
 //! stream through a pump task into the router's own [`ChatEventBus`] and an in-memory log,
 //! and nothing core-only (native id, workspace, protocol frame) reaches a view, event,
-//! error or Debug string. A setup session with no capture and no ACP selection is still
+//! error or Debug string. A local session with no capture and no ACP selection is still
 //! treated as OpenCode on attach.
 
 use std::collections::HashMap;
@@ -73,7 +74,7 @@ enum Route {
     Lost,
 }
 
-/// Routes app-owned setup chat through the harness gate before the OpenCode delegate.
+/// Routes the app-owned Local chat through the harness gate before the OpenCode delegate.
 ///
 /// `global`/`project` sessions and orchestrator provisioning bypass the gate: VOWP owns
 /// those sessions as OpenCode and they are not candidates for the stored default.
@@ -109,7 +110,7 @@ impl HarnessChatProvider {
         }
     }
 
-    /// Registers a harness adapter and the Setup workspace it starts in.
+    /// Registers a harness adapter and the workspace it starts in.
     #[must_use]
     pub fn with_adapter(
         self,
@@ -179,9 +180,9 @@ impl HarnessChatProvider {
             .map(|binding| Arc::clone(&binding.adapter))
     }
 
-    /// Returns the current gate for a new app-owned setup conversation.
+    /// Returns the current gate for a new app-owned Local conversation.
     ///
-    /// This is the same read-only preflight the next setup `start` uses, widened by the
+    /// This is the same read-only preflight the next Local `start` uses, widened by the
     /// registered adapter. It carries only a registry id, a protocol or a typed settings
     /// problem; never a path, endpoint, port, token or native id.
     #[must_use]
@@ -207,7 +208,7 @@ impl HarnessChatProvider {
 
     /// Returns the immutable harness capture recorded for `session`, if any.
     ///
-    /// Only an app-owned `setup` start (or the legacy attach described below) records a
+    /// Only an app-owned `local` start (or the legacy attach described below) records a
     /// capture. The value carries only the registry id and protocol; never a native
     /// session id, endpoint, port, path, workspace or credential.
     #[must_use]
@@ -220,6 +221,10 @@ impl HarnessChatProvider {
     }
 
     fn route(&self, session: &ChatSessionId) -> Route {
+        // Setup is OpenCode by contract: it never reaches an ACP child or a capture.
+        if !matches!(session, ChatSessionId::Local) {
+            return Route::Delegate;
+        }
         if let Some(record) = lock(&self.records).get(session) {
             return Route::Acp(Arc::clone(record));
         }
@@ -235,7 +240,7 @@ impl HarnessChatProvider {
 
     async fn start_acp(&self, harness_id: String) -> Result<ChatSessionView, SpiritError> {
         let _guard = self.start_lock.lock().await;
-        if let Some(record) = lock(&self.records).get(&ChatSessionId::Setup) {
+        if let Some(record) = lock(&self.records).get(&ChatSessionId::Local) {
             return Ok(lock(record).view.clone());
         }
         let (adapter, workspace) = {
@@ -252,7 +257,7 @@ impl HarnessChatProvider {
         let capture = ChatHarnessCapture::new(harness_id, HarnessProtocol::Acp);
         let now = Timestamp::now();
         let view = ChatSessionView {
-            session: ChatSessionId::Setup,
+            session: ChatSessionId::Local,
             location: ChatSessionLocation::Local,
             state: ChatSessionState::Ready,
             attached: true,
@@ -277,8 +282,8 @@ impl HarnessChatProvider {
             turn: 0,
             accepted: false,
         }));
-        self.store_capture(ChatSessionId::Setup, capture);
-        lock(&self.records).insert(ChatSessionId::Setup, record);
+        self.store_capture(ChatSessionId::Local, capture);
+        lock(&self.records).insert(ChatSessionId::Local, record);
         let _ = self.bus.publish(self.bus.session(view.clone()));
         Ok(view)
     }
@@ -562,7 +567,9 @@ fn upsert_tool(message: &mut ChatMessage, activity: ChatToolActivity) {
 #[async_trait]
 impl ChatTransport for HarnessChatProvider {
     async fn start(&self, input: ChatStartInput) -> Result<ChatSessionView, SpiritError> {
-        if !matches!(&input.session, ChatSessionId::Setup) {
+        // Setup is always the OpenCode assistant, whatever the saved default says. VOWP
+        // global/project sessions are OpenCode by contract too.
+        if !matches!(&input.session, ChatSessionId::Local) {
             return self.delegate.start(input).await;
         }
         // Resolve the gate before the delegate can start the bundled engine. A non-ready
@@ -579,7 +586,7 @@ impl ChatTransport for HarnessChatProvider {
             } => {
                 let capture = ChatHarnessCapture::new(harness_id, protocol);
                 let view = self.delegate.start(input).await?;
-                self.store_capture(ChatSessionId::Setup, capture);
+                self.store_capture(ChatSessionId::Local, capture);
                 Ok(view)
             }
             gate => Err(gate_error(&gate)),
@@ -594,7 +601,7 @@ impl ChatTransport for HarnessChatProvider {
             Route::Lost => return Err(session_lost_error()),
             Route::Delegate => {}
         }
-        if matches!(session, ChatSessionId::Setup)
+        if matches!(session, ChatSessionId::Local)
             && self.capture(session).is_none()
             && matches!(
                 self.gate(),
@@ -607,12 +614,12 @@ impl ChatTransport for HarnessChatProvider {
             return Err(session_lost_error());
         }
         let view = self.delegate.attach(session).await?;
-        if matches!(session, ChatSessionId::Setup) && self.capture(session).is_none() {
-            // A setup session with no capture predates this router and is the documented
+        if matches!(session, ChatSessionId::Local) && self.capture(session).is_none() {
+            // A local session with no capture predates this router and is the documented
             // OpenCode default. Recording that keeps a later default change from
             // rebinding it.
             self.store_capture(
-                ChatSessionId::Setup,
+                ChatSessionId::Local,
                 ChatHarnessCapture::new(DEFAULT_HARNESS_ID, HarnessProtocol::OpencodeHttp),
             );
         }

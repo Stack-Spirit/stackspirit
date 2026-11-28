@@ -243,7 +243,7 @@ fn prefs(id: Option<&str>) -> Arc<ChatPreferences> {
 
 fn setup() -> ChatStartInput {
     ChatStartInput {
-        session: ChatSessionId::Setup,
+        session: ChatSessionId::Local,
         project: None,
         location: ChatSessionLocation::Local,
         resume: None,
@@ -302,11 +302,11 @@ async fn without_an_adapter_acp_stays_gated_and_makes_no_record() {
     let error = rig.provider.start(setup()).await.unwrap_err();
     assert_eq!(error.code, SpiritErrorCode::Gate);
     assert_eq!(error.message, "harness_not_wired");
-    assert!(rig.provider.capture(&ChatSessionId::Setup).is_none());
+    assert!(rig.provider.capture(&ChatSessionId::Local).is_none());
     assert!(rig.delegate.calls().is_empty());
     // No adapter: a legacy setup attach keeps delegating to OpenCode.
-    rig.provider.attach(&ChatSessionId::Setup).await.unwrap();
-    assert_eq!(rig.delegate.calls(), vec!["attach:setup"]);
+    rig.provider.attach(&ChatSessionId::Local).await.unwrap();
+    assert_eq!(rig.delegate.calls(), vec!["attach:local"]);
 }
 
 #[tokio::test]
@@ -314,7 +314,7 @@ async fn adapter_ready_attach_without_a_record_is_session_lost() {
     let rig = rig(Some("goose"), Some(Arc::new(FakeAdapter::default())));
     let lost = rig
         .provider
-        .attach(&ChatSessionId::Setup)
+        .attach(&ChatSessionId::Local)
         .await
         .unwrap_err();
     assert!(lost.message.starts_with("harness_session_lost"));
@@ -339,22 +339,22 @@ async fn acp_setup_start_send_log_stop_and_shutdown() {
     let again = rig.provider.start(setup()).await.unwrap();
     assert_eq!(again.started_at, started.started_at);
     assert_eq!(adapter.starts.load(Ordering::SeqCst), 1);
-    let capture = rig.provider.capture(&ChatSessionId::Setup).unwrap();
+    let capture = rig.provider.capture(&ChatSessionId::Local).unwrap();
     assert_eq!(capture.protocol(), HarnessProtocol::Acp);
     assert!(rig.provider.models().is_none());
     assert!(rig.delegate.calls().is_empty());
     assert_eq!(
         rig.provider
-            .attach(&ChatSessionId::Setup)
+            .attach(&ChatSessionId::Local)
             .await
             .unwrap()
             .session,
-        ChatSessionId::Setup
+        ChatSessionId::Local
     );
 
     let receipt = rig
         .provider
-        .send(&ChatSessionId::Setup, "  hi there  ")
+        .send(&ChatSessionId::Local, "  hi there  ")
         .await
         .unwrap();
     assert!(receipt.accepted);
@@ -380,7 +380,7 @@ async fn acp_setup_start_send_log_stop_and_shutdown() {
 
     let page = rig
         .provider
-        .log(&ChatSessionId::Setup, &ChatLogQuery::default())
+        .log(&ChatSessionId::Local, &ChatLogQuery::default())
         .await
         .unwrap();
     assert_eq!(page.messages.len(), 2);
@@ -391,7 +391,7 @@ async fn acp_setup_start_send_log_stop_and_shutdown() {
     let small = rig
         .provider
         .log(
-            &ChatSessionId::Setup,
+            &ChatSessionId::Local,
             &ChatLogQuery {
                 cursor: None,
                 limit: Some(1),
@@ -403,7 +403,7 @@ async fn acp_setup_start_send_log_stop_and_shutdown() {
     let older = rig
         .provider
         .log(
-            &ChatSessionId::Setup,
+            &ChatSessionId::Local,
             &ChatLogQuery {
                 cursor: small.next,
                 limit: Some(1),
@@ -416,13 +416,13 @@ async fn acp_setup_start_send_log_stop_and_shutdown() {
 
     let model = rig
         .provider
-        .set_model(&ChatSessionId::Setup, "x/y")
+        .set_model(&ChatSessionId::Local, "x/y")
         .await
         .unwrap_err();
     assert!(model.message.starts_with("chat_model_gated"));
 
     // Stop while idle is an honest no-op that does not call the adapter.
-    let idle = rig.provider.stop(&ChatSessionId::Setup).await.unwrap();
+    let idle = rig.provider.stop(&ChatSessionId::Local).await.unwrap();
     assert_eq!(idle.state, ChatSessionState::Ready);
     assert_eq!(adapter.count("abort"), 0);
 
@@ -431,7 +431,7 @@ async fn acp_setup_start_send_log_stop_and_shutdown() {
     assert_eq!(adapter.count("close"), 1);
     let lost = rig
         .provider
-        .log(&ChatSessionId::Setup, &ChatLogQuery::default())
+        .log(&ChatSessionId::Local, &ChatLogQuery::default())
         .await;
     assert!(
         lost.unwrap_err()
@@ -457,19 +457,19 @@ async fn busy_second_send_then_confirmed_and_unconfirmed_stop() {
         let rig = rig(Some("goose"), Some(adapter.clone()));
         rig.provider.start(setup()).await.unwrap();
         rig.provider
-            .send(&ChatSessionId::Setup, "one")
+            .send(&ChatSessionId::Local, "one")
             .await
             .unwrap();
         let busy = rig
             .provider
-            .send(&ChatSessionId::Setup, "two")
+            .send(&ChatSessionId::Local, "two")
             .await
             .unwrap_err();
         assert_eq!(busy.code, SpiritErrorCode::Conflict);
         assert!(busy.message.starts_with("chat_busy"));
         assert_eq!(adapter.count("send"), 1);
 
-        let stopped = rig.provider.stop(&ChatSessionId::Setup).await.unwrap();
+        let stopped = rig.provider.stop(&ChatSessionId::Local).await.unwrap();
         assert_eq!(adapter.count("abort"), 1);
         if confirm {
             assert_eq!(stopped.state, ChatSessionState::Stopped);
@@ -491,7 +491,7 @@ async fn invalid_text_is_rejected_before_the_adapter() {
     rig.provider.start(setup()).await.unwrap();
     let error = rig
         .provider
-        .send(&ChatSessionId::Setup, "   ")
+        .send(&ChatSessionId::Local, "   ")
         .await
         .unwrap_err();
     assert_eq!(error.code, SpiritErrorCode::InvalidInput);
@@ -538,12 +538,12 @@ async fn opencode_global_and_project_still_delegate_once() {
     let rig = rig(None, Some(adapter.clone()));
     rig.provider.start(setup()).await.unwrap();
     rig.provider
-        .send(&ChatSessionId::Setup, "hi")
+        .send(&ChatSessionId::Local, "hi")
         .await
         .unwrap();
-    rig.provider.stop(&ChatSessionId::Setup).await.unwrap();
+    rig.provider.stop(&ChatSessionId::Local).await.unwrap();
     rig.provider
-        .log(&ChatSessionId::Setup, &ChatLogQuery::default())
+        .log(&ChatSessionId::Local, &ChatLogQuery::default())
         .await
         .unwrap();
     rig.provider
@@ -562,13 +562,114 @@ async fn opencode_global_and_project_still_delegate_once() {
     assert_eq!(
         rig.delegate.calls(),
         vec![
-            "start:setup",
-            "send:setup",
-            "stop:setup",
-            "log:setup",
+            "start:local",
+            "send:local",
+            "stop:local",
+            "log:local",
             "start:global",
             "send:project:demo"
         ]
     );
     assert!(adapter.calls().is_empty());
+}
+
+fn real_setup() -> ChatStartInput {
+    ChatStartInput {
+        session: ChatSessionId::Setup,
+        project: None,
+        location: ChatSessionLocation::Local,
+        resume: None,
+    }
+}
+
+#[tokio::test]
+async fn setup_with_an_acp_default_delegates_once_to_opencode_and_spawns_no_adapter() {
+    let adapter = Arc::new(FakeAdapter::default());
+    let rig = rig(Some("goose"), Some(adapter.clone()));
+    let started = rig.provider.start(real_setup()).await.unwrap();
+    assert_eq!(started.session, ChatSessionId::Setup);
+    rig.provider.attach(&ChatSessionId::Setup).await.unwrap();
+    rig.provider
+        .send(&ChatSessionId::Setup, "hi")
+        .await
+        .unwrap();
+    rig.provider.stop(&ChatSessionId::Setup).await.unwrap();
+    assert_eq!(
+        rig.delegate.calls(),
+        vec!["start:setup", "attach:setup", "send:setup", "stop:setup"]
+    );
+    assert!(adapter.calls().is_empty());
+    assert_eq!(adapter.starts.load(Ordering::SeqCst), 0);
+    assert!(rig.provider.capture(&ChatSessionId::Setup).is_none());
+
+    // Even with no adapter, Setup is never gated by the ACP default.
+    let bare = self::rig(Some("goose"), None);
+    bare.provider.start(real_setup()).await.unwrap();
+    assert_eq!(bare.delegate.calls(), vec!["start:setup"]);
+}
+
+#[tokio::test]
+async fn local_and_setup_never_cross_and_local_events_are_local() {
+    let adapter = Arc::new(FakeAdapter {
+        confirm_stop: true,
+        ..Default::default()
+    });
+    let rig = rig(Some("goose"), Some(adapter.clone()));
+    let mut rx = rig.provider.subscribe();
+    let started = rig.provider.start(setup()).await.unwrap();
+    assert_eq!(started.session, ChatSessionId::Local);
+    assert_eq!(started.access, ChatAccess::Owner);
+    assert!(started.ownership.is_none() && started.writer.is_none());
+    rig.provider.start(real_setup()).await.unwrap();
+    assert_eq!(adapter.starts.load(Ordering::SeqCst), 1);
+
+    rig.provider
+        .send(&ChatSessionId::Local, "hello")
+        .await
+        .unwrap();
+    let mut seen = Vec::new();
+    next_until(&mut rx, &mut seen, |e| matches!(e, ChatEvent::Done { .. })).await;
+    for event in &seen {
+        let text = format!("{event:?}");
+        assert!(!text.contains("setup"), "setup leaked into {text}");
+    }
+    let page = rig
+        .provider
+        .log(&ChatSessionId::Local, &ChatLogQuery::default())
+        .await
+        .unwrap();
+    assert!(!page.messages.is_empty());
+    // The Setup log and send went to the delegate, not the ACP record.
+    rig.provider.send(&ChatSessionId::Setup, "x").await.unwrap();
+    rig.provider
+        .log(&ChatSessionId::Setup, &ChatLogQuery::default())
+        .await
+        .unwrap();
+    assert_eq!(
+        rig.delegate.calls(),
+        vec!["start:setup", "send:setup", "log:setup"]
+    );
+    rig.provider.stop(&ChatSessionId::Local).await.unwrap();
+    assert!(rig.provider.capture(&ChatSessionId::Setup).is_none());
+}
+
+#[tokio::test]
+async fn local_gate_failure_creates_no_child_and_opencode_local_delegates() {
+    let adapter = Arc::new(FakeAdapter::default());
+    let rig = rig(Some("unknown-harness"), Some(adapter.clone()));
+    let error = rig.provider.start(setup()).await.unwrap_err();
+    assert_eq!(error.code, SpiritErrorCode::Gate);
+    assert_eq!(adapter.starts.load(Ordering::SeqCst), 0);
+    assert!(rig.delegate.calls().is_empty());
+    assert!(rig.provider.capture(&ChatSessionId::Local).is_none());
+
+    let ocode = self::rig(None, Some(adapter.clone()));
+    ocode.provider.start(setup()).await.unwrap();
+    ocode
+        .provider
+        .send(&ChatSessionId::Local, "x")
+        .await
+        .unwrap();
+    assert_eq!(ocode.delegate.calls(), vec!["start:local", "send:local"]);
+    assert_eq!(adapter.starts.load(Ordering::SeqCst), 0);
 }

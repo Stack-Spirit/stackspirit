@@ -575,7 +575,7 @@ impl LocalChatProvider {
     pub async fn start(&self, input: &ChatStartInput) -> Result<ChatSessionView, SpiritError> {
         validate_start(input)?;
         match &input.session {
-            ChatSessionId::Setup => self.start_setup(input).await,
+            ChatSessionId::Setup | ChatSessionId::Local => self.start_setup(input).await,
             ChatSessionId::Global | ChatSessionId::Project(_) => {
                 self.start_orchestrator(input).await
             }
@@ -734,7 +734,17 @@ impl LocalChatProvider {
     async fn start_setup(&self, input: &ChatStartInput) -> Result<ChatSessionView, SpiritError> {
         let port = self.inner.ensure_engine().await?;
         self.inner.check_health(port).await?;
-        let endpoint = ChatEndpoint::engine(port, &self.inner.workspace);
+        let endpoint = if matches!(input.session, ChatSessionId::Local) {
+            // The app-owned Local chat gets its own empty workspace; it never shares
+            // the setup directory.
+            let directory = self.inner.engine_directory(&input.session);
+            std::fs::create_dir_all(&directory).map_err(|_| {
+                engine_not_ready_error("the local chat workspace could not be created")
+            })?;
+            ChatEndpoint::engine_in(port, directory)
+        } else {
+            ChatEndpoint::engine(port, &self.inner.workspace)
+        };
         // An unsaved first run defaults to the first verified free runtime model. A
         // selection failure is not fatal: the view honestly reports no model.
         let _ = self.inner.resolve_setup_model().await;
@@ -980,7 +990,7 @@ impl LocalChatProvider {
     pub async fn attach(&self, session: &ChatSessionId) -> Result<ChatSessionView, SpiritError> {
         validate_attach(session)?;
         match session {
-            ChatSessionId::Setup => self.attach_setup(session).await,
+            ChatSessionId::Setup | ChatSessionId::Local => self.attach_setup(session).await,
             ChatSessionId::Global | ChatSessionId::Project(_) => {
                 self.attach_orchestrator(session).await
             }
@@ -1106,7 +1116,7 @@ impl LocalChatProvider {
                 .sessions
                 .get(session)
                 .ok_or_else(chat_not_started_error)?;
-            let setup = matches!(session, ChatSessionId::Setup) || record.engine_backed;
+            let setup = session.is_bundled() || record.engine_backed;
             if !record.attached {
                 return Err(chat_not_started_error());
             }
@@ -1246,7 +1256,9 @@ impl LocalChatProvider {
         let mut body = message_body(model.as_ref(), &text, &user.id, variant, attachments);
         if matches!(session, ChatSessionId::Setup) {
             body = with_system_prompt(&body, crate::engine::process::SETUP_SYSTEM_PROMPT);
-        } else if setup {
+        } else if setup && !matches!(session, ChatSessionId::Local) {
+            // A Local chat is app-owned and carries neither the setup nor an
+            // orchestrator prompt.
             let context = vowp_context.as_ref().map(|(known, wired)| (known, *wired));
             body = with_system_prompt(&body, &orchestrator_system_prompt(session, context));
         }
@@ -1276,7 +1288,7 @@ impl LocalChatProvider {
         session: &ChatSessionId,
         takeover: bool,
     ) -> Result<ChatSessionView, SpiritError> {
-        if matches!(session, ChatSessionId::Setup) || self.is_engine_backed(session).await {
+        if session.is_bundled() || self.is_engine_backed(session).await {
             return Err(ChatWriterError::HarnessNotWired.into());
         }
         let (writer, endpoint, native) = {
@@ -1359,7 +1371,7 @@ impl LocalChatProvider {
         &self,
         session: &ChatSessionId,
     ) -> Result<ChatSessionView, SpiritError> {
-        if matches!(session, ChatSessionId::Setup) || self.is_engine_backed(session).await {
+        if session.is_bundled() || self.is_engine_backed(session).await {
             return Err(ChatWriterError::HarnessNotWired.into());
         }
         let writer = {
@@ -1400,7 +1412,7 @@ impl LocalChatProvider {
         &self,
         session: &ChatSessionId,
     ) -> Result<ChatSessionView, SpiritError> {
-        if matches!(session, ChatSessionId::Setup) || self.is_engine_backed(session).await {
+        if session.is_bundled() || self.is_engine_backed(session).await {
             return Err(ChatWriterError::HarnessNotWired.into());
         }
         let writer = {
@@ -1526,7 +1538,7 @@ impl LocalChatProvider {
         model_id: &str,
     ) -> Result<ChatSessionView, SpiritError> {
         let model_id = validate_model_id(model_id)?;
-        if !matches!(session, ChatSessionId::Setup) && !self.is_engine_backed(session).await {
+        if !session.is_bundled() && !self.is_engine_backed(session).await {
             return Err(chat_model_switch_gated_error());
         }
         {
@@ -1645,23 +1657,21 @@ impl Inner {
         // The setup assistant shows the bundled engine's selected model and its verified
         // usable list. A VOWP orchestrator owns its own config, so the core neither copies
         // the setup model nor invents an orchestrator model list.
-        let (model, available_models) =
-            if matches!(session, ChatSessionId::Setup) || record.engine_backed {
-                (
-                    self.engine.selected_model(),
-                    Some(self.engine.available_models()),
-                )
-            } else {
-                (None, None)
-            };
+        let (model, available_models) = if session.is_bundled() || record.engine_backed {
+            (
+                self.engine.selected_model(),
+                Some(self.engine.available_models()),
+            )
+        } else {
+            (None, None)
+        };
         // The bundled engine is the app's own single writer. A VOWP orchestrator reports
         // the document's owner and writability exactly; absent metadata stays read-only.
         // When a writer manager is installed, the lease is the authority: `access: owner`
         // alone never makes the session writable, and a lost lease is read-only even if
         // the last resolved document named this surface.
         let writer = record.writer.as_ref().map(|writer| writer.view());
-        let (ownership, access) = if matches!(session, ChatSessionId::Setup) || record.engine_backed
-        {
+        let (ownership, access) = if session.is_bundled() || record.engine_backed {
             (None, ChatAccess::Owner)
         } else if let Some(writer_view) = &writer {
             let access = if writer_view.state == ChatWriterState::Held
@@ -1715,9 +1725,7 @@ impl Inner {
             state
                 .sessions
                 .iter()
-                .filter(|(session, record)| {
-                    matches!(session, ChatSessionId::Setup) || record.engine_backed
-                })
+                .filter(|(session, record)| session.is_bundled() || record.engine_backed)
                 .map(|(session, _)| session.clone())
                 .collect()
         };
@@ -2052,6 +2060,7 @@ impl Inner {
         match (session, root) {
             (ChatSessionId::Global, Some(root)) => root.join("global"),
             (ChatSessionId::Project(name), Some(root)) => root.join("project").join(name),
+            (ChatSessionId::Local, Some(root)) => root.join("local"),
             _ => self.workspace.clone(),
         }
     }
@@ -2423,9 +2432,7 @@ impl Inner {
             state
                 .sessions
                 .iter()
-                .filter(|(session, record)| {
-                    !matches!(session, ChatSessionId::Setup) && !record.engine_backed
-                })
+                .filter(|(session, record)| !session.is_bundled() && !record.engine_backed)
                 .filter_map(|(session, record)| {
                     let endpoint = record.endpoint.as_ref()?;
                     if endpoint.port != port {
@@ -2596,7 +2603,7 @@ impl Inner {
             }
         };
         let messages = parse_log(&body, self.clock.now());
-        let context_limit = if matches!(session, ChatSessionId::Setup) {
+        let context_limit = if session.is_bundled() {
             self.selected_context_limit()
         } else {
             None
@@ -2637,7 +2644,7 @@ impl Inner {
                 .find(|(session, record)| {
                     record.native_session_id == native
                         && if setup {
-                            matches!(session, ChatSessionId::Setup) || record.engine_backed
+                            session.is_bundled() || record.engine_backed
                         } else {
                             record
                                 .endpoint
@@ -2671,7 +2678,7 @@ impl Inner {
                 .find(|(session, record)| {
                     record.native_session_id == native
                         && if setup {
-                            matches!(session, ChatSessionId::Setup) || record.engine_backed
+                            session.is_bundled() || record.engine_backed
                         } else {
                             record
                                 .endpoint
@@ -2856,7 +2863,7 @@ impl Inner {
         setup: bool,
     ) -> bool {
         if setup {
-            matches!(session, ChatSessionId::Setup) || record.engine_backed
+            session.is_bundled() || record.engine_backed
         } else {
             record
                 .endpoint
@@ -2896,7 +2903,7 @@ impl Inner {
             // record's endpoint aligned with the live pump before matching frames.
             let mut state = self.state.lock().await;
             for (session, record) in &mut state.sessions {
-                if matches!(session, ChatSessionId::Setup) || record.engine_backed {
+                if session.is_bundled() || record.engine_backed {
                     record.endpoint = Some(self.engine_endpoint(session, port));
                 }
             }
@@ -3106,7 +3113,7 @@ impl Inner {
         // the message response, but the next log read carries the same metadata; a failed
         // read leaves the previous usage untouched instead of inventing a value.
         let usage = if succeeded {
-            let context_limit = if matches!(session, ChatSessionId::Setup) {
+            let context_limit = if session.is_bundled() {
                 self.selected_context_limit()
             } else {
                 None
@@ -4488,7 +4495,7 @@ fn orchestrator_name(session: &ChatSessionId) -> Option<&str> {
     match session {
         ChatSessionId::Global => Some("global"),
         ChatSessionId::Project(name) => Some(name),
-        ChatSessionId::Setup => None,
+        ChatSessionId::Setup | ChatSessionId::Local => None,
     }
 }
 
@@ -4523,6 +4530,18 @@ fn validate_start(input: &ChatStartInput) -> Result<(), SpiritError> {
         (ChatSessionId::Setup, ChatSessionLocation::Server) => Err(chat_gated_error(
             "the setup assistant uses the bundled StackSpirit Engine on this Mac",
         )),
+        (ChatSessionId::Local, ChatSessionLocation::Local) => {
+            if input.project.is_some() {
+                return Err(SpiritError::invalid_input(
+                    "project",
+                    "the local session does not take a project",
+                ));
+            }
+            Ok(())
+        }
+        (ChatSessionId::Local, ChatSessionLocation::Server) => Err(chat_gated_error(
+            "the local chat uses the bundled StackSpirit Engine on this Mac",
+        )),
         (ChatSessionId::Global, ChatSessionLocation::Local) => {
             if input.project.is_some() {
                 return Err(SpiritError::invalid_input(
@@ -4554,7 +4573,7 @@ fn validate_start(input: &ChatStartInput) -> Result<(), SpiritError> {
 
 fn validate_attach(session: &ChatSessionId) -> Result<(), SpiritError> {
     match session {
-        ChatSessionId::Setup | ChatSessionId::Global => Ok(()),
+        ChatSessionId::Setup | ChatSessionId::Local | ChatSessionId::Global => Ok(()),
         ChatSessionId::Project(name) => validate_project_name(name),
     }
 }

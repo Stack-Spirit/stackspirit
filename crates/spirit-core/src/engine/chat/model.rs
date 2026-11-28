@@ -34,13 +34,16 @@ const MAX_PROJECT_NAME_CHARS: usize = 64;
 
 /// A shell chat routing key.
 ///
-/// The wire form is `setup`, `global`, or `project:<PROJECT_NAME>`. It is not an
+/// The wire form is `setup`, `local`, `global`, or `project:<PROJECT_NAME>`. It is not an
 /// OpenCode native session id and not a VOWP session id.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub enum ChatSessionId {
     /// The local first-run setup assistant.
     Setup,
+    /// The app-owned local conversation on the selected harness. It is never the setup
+    /// assistant and carries no setup or orchestrator prompt.
+    Local,
     /// The global orchestrator session.
     Global,
     /// One project orchestrator session.
@@ -52,12 +55,13 @@ impl ChatSessionId {
     pub fn parse(value: &str) -> Result<Self, SpiritError> {
         match value {
             "setup" => Ok(Self::Setup),
+            "local" => Ok(Self::Local),
             "global" => Ok(Self::Global),
             other => {
                 let Some(name) = other.strip_prefix("project:") else {
                     return Err(SpiritError::invalid_input(
                         "session",
-                        "expected setup, global or project:<name>",
+                        "expected setup, local, global or project:<name>",
                     ));
                 };
                 validate_project_name(name)?;
@@ -71,9 +75,16 @@ impl ChatSessionId {
     pub fn as_wire(&self) -> String {
         match self {
             Self::Setup => "setup".to_owned(),
+            Self::Local => "local".to_owned(),
             Self::Global => "global".to_owned(),
             Self::Project(name) => format!("project:{name}"),
         }
+    }
+
+    /// True for the app-owned sessions that run directly on the bundled engine.
+    #[must_use]
+    pub fn is_bundled(&self) -> bool {
+        matches!(self, Self::Setup | Self::Local)
     }
 
     /// Returns the project name for a project session.
@@ -81,7 +92,7 @@ impl ChatSessionId {
     pub fn project_name(&self) -> Option<&str> {
         match self {
             Self::Project(name) => Some(name),
-            Self::Setup | Self::Global => None,
+            Self::Setup | Self::Local | Self::Global => None,
         }
     }
 }

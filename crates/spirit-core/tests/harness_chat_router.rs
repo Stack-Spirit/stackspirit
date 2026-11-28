@@ -19,9 +19,9 @@ use spirit_core::error::{SpiritError, SpiritErrorCode};
 use spirit_core::harnesses::{HarnessProtocol, HarnessRegistry, builtin_harnesses};
 use spirit_core::time::Timestamp;
 
-fn setup_input() -> ChatStartInput {
+fn local_input() -> ChatStartInput {
     ChatStartInput {
-        session: ChatSessionId::Setup,
+        session: ChatSessionId::Local,
         project: None,
         location: ChatSessionLocation::Local,
         resume: None,
@@ -215,11 +215,11 @@ async fn fresh_and_missing_preferences_start_setup_once_on_opencode() {
         Arc::new(ChatPreferences::default()),
         registry.clone(),
     );
-    let view = provider.start(setup_input()).await.unwrap();
-    assert_eq!(view.session, ChatSessionId::Setup);
-    assert_calls(&delegate, &["start:setup"]);
+    let view = provider.start(local_input()).await.unwrap();
+    assert_eq!(view.session, ChatSessionId::Local);
+    assert_calls(&delegate, &["start:local"]);
     let capture = provider
-        .capture(&ChatSessionId::Setup)
+        .capture(&ChatSessionId::Local)
         .expect("a ready start captures the harness");
     assert_eq!(capture.harness_id(), "opencode");
     assert_eq!(capture.protocol(), HarnessProtocol::OpencodeHttp);
@@ -231,11 +231,11 @@ async fn fresh_and_missing_preferences_start_setup_once_on_opencode() {
     let missing_delegate = Arc::new(FakeTransport::new());
     let missing =
         HarnessChatProvider::new(missing_delegate.clone(), Arc::new(missing_store), registry);
-    missing.start(setup_input()).await.unwrap();
-    assert_calls(&missing_delegate, &["start:setup"]);
+    missing.start(local_input()).await.unwrap();
+    assert_calls(&missing_delegate, &["start:local"]);
     assert_eq!(
         missing
-            .capture(&ChatSessionId::Setup)
+            .capture(&ChatSessionId::Local)
             .expect("a ready start captures the harness")
             .harness_id(),
         "opencode"
@@ -253,11 +253,11 @@ async fn acp_default_gates_before_the_delegate_and_stores_no_capture() {
         registry,
     );
 
-    let error = provider.start(setup_input()).await.unwrap_err();
+    let error = provider.start(local_input()).await.unwrap_err();
     assert_eq!(error.code, SpiritErrorCode::Gate);
     assert_eq!(error.message, "harness_not_wired");
     assert_calls(&delegate, &[]);
-    assert!(provider.capture(&ChatSessionId::Setup).is_none());
+    assert!(provider.capture(&ChatSessionId::Local).is_none());
     assert_eq!(
         provider.gate(),
         HarnessChatGate::HarnessNotWired {
@@ -279,11 +279,11 @@ async fn gate_reasons_are_stable_for_workers_unknown_and_unreadable_settings() {
         Arc::new(preferences(Some("claude-code"))),
         registry.clone(),
     );
-    let error = provider.start(setup_input()).await.unwrap_err();
+    let error = provider.start(local_input()).await.unwrap_err();
     assert_eq!(error.code, SpiritErrorCode::Gate);
     assert_eq!(error.message, "harness_worker_only");
     assert_calls(&delegate, &[]);
-    assert!(provider.capture(&ChatSessionId::Setup).is_none());
+    assert!(provider.capture(&ChatSessionId::Local).is_none());
 
     let delegate = Arc::new(FakeTransport::new());
     let provider = HarnessChatProvider::new(
@@ -291,11 +291,11 @@ async fn gate_reasons_are_stable_for_workers_unknown_and_unreadable_settings() {
         Arc::new(preferences(Some("not-registered"))),
         registry.clone(),
     );
-    let error = provider.start(setup_input()).await.unwrap_err();
+    let error = provider.start(local_input()).await.unwrap_err();
     assert_eq!(error.code, SpiritErrorCode::Gate);
     assert_eq!(error.message, "harness_missing");
     assert_calls(&delegate, &[]);
-    assert!(provider.capture(&ChatSessionId::Setup).is_none());
+    assert!(provider.capture(&ChatSessionId::Local).is_none());
 
     let corrupt = br#"{not valid json"#;
     fs::write(settings.path(), corrupt).unwrap();
@@ -305,22 +305,22 @@ async fn gate_reasons_are_stable_for_workers_unknown_and_unreadable_settings() {
         Arc::new(settings.clone()),
         registry.clone(),
     );
-    let error = provider.start(setup_input()).await.unwrap_err();
+    let error = provider.start(local_input()).await.unwrap_err();
     assert_eq!(error.code, SpiritErrorCode::Gate);
     assert_eq!(error.message, "chat_settings_unreadable");
     assert_calls(&delegate, &[]);
-    assert!(provider.capture(&ChatSessionId::Setup).is_none());
+    assert!(provider.capture(&ChatSessionId::Local).is_none());
     assert_eq!(fs::read(settings.path()).unwrap(), corrupt);
 
     let future = br#"{"version":99,"default_harness_id":"opencode"}"#;
     fs::write(settings.path(), future).unwrap();
     let delegate = Arc::new(FakeTransport::new());
     let provider = HarnessChatProvider::new(delegate.clone(), Arc::new(settings), registry);
-    let error = provider.start(setup_input()).await.unwrap_err();
+    let error = provider.start(local_input()).await.unwrap_err();
     assert_eq!(error.code, SpiritErrorCode::Gate);
     assert_eq!(error.message, "chat_settings_unreadable");
     assert_calls(&delegate, &[]);
-    assert!(provider.capture(&ChatSessionId::Setup).is_none());
+    assert!(provider.capture(&ChatSessionId::Local).is_none());
     assert_eq!(
         fs::read(directory.path().join("chat.json")).unwrap(),
         future
@@ -336,9 +336,9 @@ async fn changing_the_default_does_not_rebind_a_captured_setup_session() {
 
     let delegate = Arc::new(FakeTransport::new());
     let provider = HarnessChatProvider::new(delegate.clone(), settings.clone(), registry);
-    provider.start(setup_input()).await.unwrap();
+    provider.start(local_input()).await.unwrap();
     let captured = provider
-        .capture(&ChatSessionId::Setup)
+        .capture(&ChatSessionId::Local)
         .expect("a ready start captures the harness");
     assert_eq!(captured.harness_id(), "opencode");
     assert_eq!(captured.protocol(), HarnessProtocol::OpencodeHttp);
@@ -352,10 +352,10 @@ async fn changing_the_default_does_not_rebind_a_captured_setup_session() {
         }
     );
 
-    provider.attach(&ChatSessionId::Setup).await.unwrap();
-    assert_calls(&delegate, &["start:setup", "attach:setup"]);
+    provider.attach(&ChatSessionId::Local).await.unwrap();
+    assert_calls(&delegate, &["start:local", "attach:local"]);
     assert_eq!(
-        provider.capture(&ChatSessionId::Setup).unwrap(),
+        provider.capture(&ChatSessionId::Local).unwrap(),
         captured,
         "a default change must not rebind an existing setup session"
     );
@@ -372,10 +372,10 @@ async fn a_legacy_setup_attach_is_treated_as_opencode() {
         registry,
     );
 
-    provider.attach(&ChatSessionId::Setup).await.unwrap();
-    assert_calls(&delegate, &["attach:setup"]);
+    provider.attach(&ChatSessionId::Local).await.unwrap();
+    assert_calls(&delegate, &["attach:local"]);
     let capture = provider
-        .capture(&ChatSessionId::Setup)
+        .capture(&ChatSessionId::Local)
         .expect("a legacy setup session is OpenCode");
     assert_eq!(capture.harness_id(), "opencode");
     assert_eq!(capture.protocol(), HarnessProtocol::OpencodeHttp);
@@ -436,10 +436,10 @@ async fn delegate_errors_pass_through_unchanged_and_do_not_capture() {
         registry,
     );
 
-    let error = provider.start(setup_input()).await.unwrap_err();
+    let error = provider.start(local_input()).await.unwrap_err();
     assert_eq!(error, expected);
-    assert_calls(&delegate, &["start:setup"]);
-    assert!(provider.capture(&ChatSessionId::Setup).is_none());
+    assert_calls(&delegate, &["start:local"]);
+    assert!(provider.capture(&ChatSessionId::Local).is_none());
 }
 
 #[tokio::test]
@@ -461,7 +461,7 @@ async fn gate_errors_do_not_leak_the_registry_path_or_prose() {
         Arc::new(preferences(Some("fixture-acp"))),
         Arc::new(registry),
     );
-    let error = provider.start(setup_input()).await.unwrap_err();
+    let error = provider.start(local_input()).await.unwrap_err();
     assert_eq!(error.code, SpiritErrorCode::Gate);
     assert_eq!(error.message, "harness_not_wired");
 
@@ -484,30 +484,73 @@ async fn turn_and_read_methods_delegate_unchanged() {
         registry,
     );
 
-    let receipt = provider.send(&ChatSessionId::Setup, "hello").await.unwrap();
-    assert_eq!(receipt.session, ChatSessionId::Setup);
+    let receipt = provider.send(&ChatSessionId::Local, "hello").await.unwrap();
+    assert_eq!(receipt.session, ChatSessionId::Local);
     provider
-        .send_turn(&ChatSessionId::Setup, "hello", Some("high"), &[])
+        .send_turn(&ChatSessionId::Local, "hello", Some("high"), &[])
         .await
         .unwrap();
-    provider.stop(&ChatSessionId::Setup).await.unwrap();
+    provider.stop(&ChatSessionId::Local).await.unwrap();
     provider
-        .set_model(&ChatSessionId::Setup, "opencode/model")
+        .set_model(&ChatSessionId::Local, "opencode/model")
         .await
         .unwrap();
     provider
-        .log(&ChatSessionId::Setup, &ChatLogQuery::default())
+        .log(&ChatSessionId::Local, &ChatLogQuery::default())
         .await
         .unwrap();
 
     assert_calls(
         &delegate,
         &[
-            "send:setup",
-            "send_turn:setup",
-            "stop:setup",
-            "set_model:setup:opencode/model",
-            "log:setup",
+            "send:local",
+            "send_turn:local",
+            "stop:local",
+            "set_model:local:opencode/model",
+            "log:local",
         ],
     );
+}
+
+#[test]
+fn local_session_wire_round_trips_and_rejects_bad_combinations() {
+    let parsed = ChatSessionId::parse("local").unwrap();
+    assert_eq!(parsed, ChatSessionId::Local);
+    assert_eq!(parsed.as_wire(), "local");
+    assert_eq!(serde_json::to_string(&parsed).unwrap(), "\"local\"");
+    assert_eq!(
+        serde_json::from_str::<ChatSessionId>("\"local\"").unwrap(),
+        ChatSessionId::Local
+    );
+    assert!(parsed.project_name().is_none());
+    assert!(ChatSessionId::parse("local:x").is_err());
+    assert!(ChatSessionId::parse("Local").is_err());
+}
+
+#[tokio::test]
+async fn setup_never_consults_the_default_and_local_resolves_it() {
+    let directory = tempfile::tempdir().unwrap();
+    let registry = Arc::new(HarnessRegistry::new(directory.path().join("harnesses")));
+    let delegate = Arc::new(FakeTransport::new());
+    let provider = HarnessChatProvider::new(
+        delegate.clone(),
+        Arc::new(preferences(Some("goose"))),
+        registry,
+    );
+    let view = provider
+        .start(ChatStartInput {
+            session: ChatSessionId::Setup,
+            project: None,
+            location: ChatSessionLocation::Local,
+            resume: None,
+        })
+        .await
+        .unwrap();
+    assert_eq!(view.session, ChatSessionId::Setup);
+    assert_calls(&delegate, &["start:setup"]);
+    assert!(provider.capture(&ChatSessionId::Setup).is_none());
+    // Local with the same ACP default (no adapter) is gated and creates nothing.
+    let error = provider.start(local_input()).await.unwrap_err();
+    assert_eq!(error.message, "harness_not_wired");
+    assert_calls(&delegate, &["start:setup"]);
 }
