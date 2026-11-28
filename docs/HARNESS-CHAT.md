@@ -14,8 +14,8 @@ duplex-stream tests (`crates/spirit-core/src/engine/chat/{adapter,acp_adapter}.r
 routes ACP Setup sessions through the router, `ss-190` added the validated `chat_argv`
 launch field, `ss-191` wired the desktop host to the adapter and forwards its events,
 and `ss-192` added the custom ACP launch-argv form. **No real ACP harness turn has been
-run.** The default permission policy denies tool requests, and there is no ChatView
-harness chip or permission card yet. OpenCode remains the only chat transport proven
+run.** `ss-200` landed the ChatView harness chip. The default permission policy still
+denies tool requests, and there is no permission card yet (design: §4.10, `ss-201`). OpenCode remains the only chat transport proven
 live; harness chat is not live and not claimed until the owner-run check
 (`node scripts/verify-harness-chat.mjs --checklist`) passes. See the phase status table
 in §6. This document changes no runtime.
@@ -28,7 +28,8 @@ added the core `ChatSessionId::Local` (wire `"local"`), a generic Local chat on 
 and Setup-always-OpenCode routing, and `ss-197` added the visible Local chat entry,
 route and Settings copy. `ChatSessionId::Local` is the harness target. `Setup` never
 reaches an adapter, and the setup prompt is never sent to one. ACP Local chat remains
-**wired, owner-run unproven**; the default permission policy still denies tool requests.
+**wired, owner-run unproven**; the default permission policy still denies tool requests
+and the interactive permission round-trip is designed (§4.10) but not built.
 
 Scope: how a harness selected in the Universal Harness Registry could back
 StackSpirit's own embedded chat without weakening the current OpenCode path, the
@@ -719,6 +720,135 @@ product and a worse safety story. Keep it worker-only:
   parser must ignore unknown fields, but a missing required field is a typed protocol
   error.
 
+### 4.10 Interactive ACP permission round-trip (design only, `ss-201`)
+
+Status: **design only. Nothing here is built and ACP permissions do not work yet.**
+Today `AcpObserver::on_permission` returns a synchronous decision, the chat adapter
+answers it from a static policy (deny by default), `HarnessEvent::Permission` is not
+acted on by the router, and no bridge command or UI can answer an ACP
+`session/request_permission`. The OpenCode permission path
+(`chat_reply_permission`, the OpenCode permission card, `ChatPermissionDecision`) is
+**unchanged** by this design.
+
+#### 4.10.1 Asynchronous observer seam
+
+- The ACP observer's permission hook becomes asynchronous (an `async fn`, or an
+  equivalent non-blocking broker such as a returned `oneshot` receiver). The prompt read
+  loop awaits exactly one decision for the request and does not read further frames for
+  that turn's tool progress while waiting, except to honour `session/cancel` and process
+  exit.
+- The loop never auto-approves. The only inputs that produce an allow are an explicit
+  owner decision delivered through the responder (4.10.3). Absence, error, timeout,
+  close, mismatched session or unknown option all resolve to `Cancel`.
+- `session/update` frames that arrive while a request is pending are handled as before
+  (bounded, redacted); they cannot answer or widen the request.
+
+#### 4.10.2 One pending permission per session
+
+- A session holds at most one pending permission. A second `session/request_permission`
+  while one is pending is answered `Cancel` immediately and recorded as a safe
+  `harness_permission_unavailable` notice; it is never queued or merged.
+- The prompt carries only the tool class (`permission`, for example the ACP tool kind)
+  and bounded display `patterns` (at most `MAX_ACTIVITY_ITEMS` entries, each capped at
+  `MAX_ACTIVITY_CHARS`, redacted with the existing display snippet rules).
+- Raw `toolCall` input/output, the ACP option ids, the native session id and the native
+  request id stay core-only. They are held in a core-only pending record, never
+  serialized, never logged, and never part of `ChatPermissionPrompt`.
+- The prompt reuses `ChatPermissionPrompt` (`id`, `permission`, `patterns`,
+  `created_at`). For ACP, `id` is a core-generated stable prompt id (an opaque ULID with
+  a `perm_` prefix) and is not derived from any native id.
+
+#### 4.10.3 Event, responder and bridge command
+
+- `HarnessChatProvider` receives `HarnessEvent::Permission { prompt }`, records the
+  pending prompt id in the safe session view, forwards a `ChatEvent` permission prompt
+  with a monotonic revision, and keeps a **responder** (a core-only `oneshot` sender
+  keyed by prompt id) that is dropped on resolution.
+- A bridge command answers it, reusing the existing shape:
+  `chat_reply_permission(session, permission_id, decision)`. The Local harness session
+  routes to the harness provider; OpenCode sessions route to the OpenCode path exactly as
+  today. The decision value is the closed enum below; no free text and no option id
+  crosses the bridge.
+- A missing, duplicate, expired or wrong-session prompt id is a **typed no-op**: it
+  returns a safe `permission_not_pending` outcome (not a harness error), changes nothing,
+  does not resolve or cancel any other pending request, and never reaches the harness.
+- Resolution is exactly once. The first valid answer wins; later answers for the same id
+  are the no-op above.
+
+#### 4.10.4 Decisions, defaults and timeout
+
+| Owner decision | ACP answer | Scope |
+|---|---|---|
+| Allow once | `allow_once` option | This request only |
+| Allow always | `allow_always` option | Same session **and** same tool class only; never persisted, never global, never across sessions |
+| Reject once | `reject_once` option | This request only |
+| Reject always | `reject_always` option | Same session and same tool class; refuses without asking again |
+| Cancel | cancelled outcome (no option) | Ends the permission wait; the turn reports as cancelled |
+
+- If the harness did not offer the option kind the owner chose, the answer degrades to
+  the safest offered option of the opposite direction, or `Cancel`; it never maps an
+  allow to a different allow. The UI hides controls the harness did not offer.
+- "Always" decisions live only in the session's in-memory record keyed by tool class and
+  are cleared when the session closes. They do not read or write `chat.json`.
+- **Timeout** (default 120 s, a named constant) resolves the pending request as
+  `Cancel`. Session close, `abort`, app shutdown, a child exit and a new turn each
+  resolve the pending request as `Cancel` and clear the responder. A cancel from the
+  owner and a timeout are indistinguishable to the harness.
+- There is no setting that auto-allows, and the design adds no policy that silently
+  widens access. Deny/cancel remains the default.
+
+#### 4.10.5 UI card
+
+- ChatView renders the pending prompt with the OpenCode permission card pattern: the
+  tool class, the bounded patterns and the controls Allow once, Allow always (this
+  session and tool class), Reject, Reject always and Cancel.
+- No implicit approval: no control is focused on mount, Enter/Space on the card body or
+  composer does nothing, and the first-focus target is the safe Reject control or the
+  card heading. Allow controls require an explicit click or activation.
+- The turn resumes only after an answer. While pending, the composer send is disabled
+  and the card is announced to assistive tech (`role="alertdialog"` or equivalent).
+- The transcript records the decision safely: tool class, bounded patterns, decision
+  word and timestamp, and `timed out`/`cancelled` when applicable. It never records raw
+  tool data, option ids or native ids.
+- The bridge call carries only the session ref, prompt id and decision enum
+  (`SpiritBridge` method, no Tauri types in React). A no-op reply refreshes the view and
+  shows a calm "that request is no longer pending" line.
+
+#### 4.10.6 Test matrix (fake ACP server and fake responder)
+
+All tests are hermetic: a duplex-stream fake ACP server and a fake responder that
+answers from a script; no real harness, network or model.
+
+| Case | Expected |
+|---|---|
+| Request, responder allows once | Option `allow_once` returned; turn continues to `Done` |
+| Request, responder allows always | `allow_always` returned; a second same-class request in the session is answered without a card only if the harness itself remembered it; core never auto-allows |
+| Reject once / reject always | Matching reject option returned; no tool output forwarded |
+| Owner cancel | Cancelled outcome; turn ends cancelled |
+| No answer before timeout (paused clock) | `Cancel`; prompt cleared |
+| Session close / abort / child exit while pending | `Cancel`; responder dropped; no event after close |
+| Second request while pending | Immediate `Cancel` for the second; first unaffected |
+| Request for another native session | `Cancel`; no event emitted |
+| Option kind not offered | Safe fallback or `Cancel`; never a different allow |
+| Reply with unknown, duplicate, expired or wrong-session id | Typed no-op; nothing reaches the fake server |
+| Redaction | Raw tool input/output, option ids, native ids, paths and a planted fake secret never appear in the event, view, transcript or logs |
+| Router | `HarnessEvent::Permission` yields exactly one ChatEvent prompt with a monotonic revision; OpenCode permission routing unchanged |
+| No auto-approve | With no responder attached, every request resolves `Cancel` |
+
+UI tests (Vitest): controls render from the offered kinds; nothing is focused on mount;
+Enter on the card does not answer; the composer is disabled while pending; a no-op reply
+shows the calm line; the transcript row shows only the safe fields.
+
+#### 4.10.7 Owner-run checklist wording
+
+The §7.5 permission check, once this is built, reads: "On a real ACP harness, ask for a
+tool action that needs approval. Confirm the card shows only the tool class and short
+patterns, and the turn stays paused. Choose **Reject once** and confirm the action does
+not run. Repeat and choose **Allow once** and confirm it runs once and asks again next
+time. Leave a request unanswered and confirm it cancels after the timeout. Confirm no
+path, native id or secret appears in the card, transcript, logs or DOM." Until the owner
+records this, ACP permissions are not claimed.
+
 ## 5. Safety and honesty
 
 ### 5.1 ToS note at selection
@@ -844,7 +974,7 @@ copy/evidence labels, never a path, URL, port, token or native id.
 | Phase | Status | Evidence / what remains |
 |---|---|---|
 | **1** selection, gates, dry run | **Landed** | Core `selection.rs`/`harness.rs` gate, `chat.json` store, desktop state/command wiring and the Settings "Chat transport" UI (`ss-180`, `ss-183`, `ss-184`, `ss-185`). |
-| **2** ACP adapter | **Wired, owner-run unproven** | `acp.rs` client (`ss-179`); `HarnessChatAdapter` + `AcpChatAdapter` (`ss-186`); ACP Setup sessions through the router (`ss-188`, superseded by `ss-196`: Setup is always OpenCode); app-owned Local chat core (`ss-196`) and UI entry (`ss-197`); `chat_argv` (`ss-190`); desktop adapter/event forwarding (`ss-191`); custom launch-argv form (`ss-192`). Remaining: ChatView harness chip and gate card, permission UX (the default policy denies tool requests), the shared fake contract suite (§7.1) if not already covered, and the real-harness owner check (§7.5). **Not live; not claimed.** |
+| **2** ACP adapter | **Wired, owner-run unproven** | `acp.rs` client (`ss-179`); `HarnessChatAdapter` + `AcpChatAdapter` (`ss-186`); ACP Setup sessions through the router (`ss-188`, superseded by `ss-196`: Setup is always OpenCode); app-owned Local chat core (`ss-196`) and UI entry (`ss-197`); `chat_argv` (`ss-190`); desktop adapter/event forwarding (`ss-191`); custom launch-argv form (`ss-192`). `ss-200` landed the ChatView harness chip. Remaining: the gate card, the permission UX (the default policy denies tool requests; implementation-ready design in §4.10, `ss-201`), the shared fake contract suite (§7.1) if not already covered, and the real-harness owner check (§7.5). **Not live; not claimed.** |
 | **3** next adapter | Not started | Waits on Phase 2 acceptance. |
 | **4** model/usage parity | Not started | Waits on Phase 2 acceptance. |
 
@@ -1073,7 +1203,7 @@ These cannot run in CI and must not use a paid model automatically:
 |---|---|
 | Install/auth state and the exact `--version` | The binary and sign-in are owner-specific |
 | One real turn per chosen protocol | Event schema, ordering and final shape are not proven by fixtures alone |
-| Permission request allow/reject | The control channel and option ids are vendor-specific |
+| Permission request allow/reject (wording in §4.10.7; not buildable until §4.10 lands) | The control channel and option ids are vendor-specific |
 | Abort a long turn | Confirms the process/control path, not just a fake |
 | Resume after app restart | Native-id persistence is protocol-specific |
 | Model list and usage/cost | The harness reports its own values; no invented defaults |
