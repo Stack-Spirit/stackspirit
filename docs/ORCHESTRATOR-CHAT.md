@@ -290,8 +290,10 @@ connected until StackSpirit confirms a verified key-only login. Ask one short qu
 a time." It contains no secret and no machine path.
 
 For a project workspace, the core resolves the project's local checkout from VOWP's
-path map. If the project is not mapped, the error is `path_unmapped` and the UI points to
-Settings → Advanced → Engine → Local orchestrator paths. The renderer never receives the
+path map. When the cached map is empty, core first refreshes it from the local agent's
+`agent paths ls --json` before refusing. Only if the map is still missing (the agent
+does not have the project mapped, or the read fails) is the error `path_unmapped`, and
+the UI points to Settings → Advanced → Engine → Local orchestrator paths. The renderer never receives the
 absolute checkout path.
 
 #### 2.1.4 If the app already runs the engine for models
@@ -791,8 +793,9 @@ The server path uses VOWP's read model for the orchestrator and its endpoint:
      `chat_not_configured` with a hint to create it from the project's Workers page.
    - Only `app == "opencode"` is in this contract. A `claude-code` or `chat` orchestrator
      is `chat_unsupported_app`; do not try the OpenCode HTTP API.
-   - A `state` other than `running`/`degraded` is a typed gate: `stopped` shows a Resume
-     action owned by the existing orchestrator lifecycle, not by chat; `node_offline`/
+   - A `state` other than `running`/`degraded` is a typed gate: `stopped` shows the one-click
+     Resume/Start card for a project chat (the Resume action is owned by the existing
+     orchestrator lifecycle, not by chat; ss-215); `node_offline`/
      `failed` name the state. The chat never starts or resumes an orchestrator itself.
 3. Read the endpoint with the planned VOWP `0.5` command:
 
@@ -1998,13 +2001,14 @@ The UI shows `errorTitle(error)` plus the message and hint; it never shows a raw
 
 | State / code | Trigger | UI | Retry |
 |---|---|---|---|
-| `gate` — `chat_gated` | Server path has no VOWP 0.5 endpoint (the app-owned forward is not approved); a Local endpoint reports a null `url`, a non-`running`/`degraded` `state` or a non-`opencode` `app` | Gate banner naming the exact missing piece; composer disabled | After the gate clears |
+| `gate` — `chat_gated` | Server path has no VOWP 0.5 endpoint (the app-owned forward is not approved); a Local endpoint reports a null `url`, a non-`running`/`degraded` `state` or a non-`opencode` `app` | Gate banner naming the exact missing piece; composer disabled. Exception: a project chat gated as `chat_gated: ... orchestrator is stopped` renders the one-click project-orchestrator card (see below) instead of a dead-end banner | After the gate clears, or after the card's Resume/Start |
+| `gate` — `chat_gated` (stopped project orchestrator) | A project chat whose orchestrator `state` is stopped | The same one-click card as `chat_not_configured`: button "Resume `<project>` orchestrator" when its card is known and Resume is available, otherwise "Start `<project>` orchestrator". Gate hints now say to resume it in StackSpirit. Automated-tested only | After the click |
 | `gate` — `chat_unavailable` | `bridge.chat` is absent (Web) or the bridge cannot run chat | "Chat is not available in this client." | No |
 | `gate` — `chat_gated` (unsupported app) | The orchestrator's `app` is `claude-code` or `chat`, not `opencode` | "This orchestrator uses <app>; the OpenCode chat contract does not apply." | No (different app) |
 | `gate` — `chat_not_configured` | No local endpoint: the installed VOWP has no `agent orchestrator endpoint`, the local agent is not enrolled/paired, or no orchestrator card exists | "Create the orchestrator in VOWP first." | After enrolling with VOWP or creating the orchestrator |
 | `gate` — `chat_not_configured` (missing native session id) | A Local endpoint reports `native_session_id: null` (VOWP older than 0.5.1) | "The orchestrator did not report its OpenCode session id; VOWP 0.5.1 or newer is required." | After upgrading VOWP and restarting the orchestrator |
 | `gate` — `chat_not_mirrored` | The endpoint reports an unusable `native_session_id`, or reports a different `session_id` than the attached home log | "This orchestrator has no usable mirrored OpenCode session." | After VOWP repairs the mirror |
-| `gate` — `path_unmapped` | The project has no local path map for a local session | "Map the project path in Engine → Local orchestrator paths." | After adding the path |
+| `gate` — `path_unmapped` | The project still has no local path map after core refreshed `agent paths ls --json` from the local agent (a map the agent already has is picked up automatically; manual mapping is needed only when the agent lacks it or the read fails) | "Map the project path in Engine → Local orchestrator paths." | After adding the path |
 | `gate` — `local_agent_not_connected` | The Mac agent is not enrolled/connected for a local endpoint | "Connect the local agent in Engine → Local orchestrator." | After the agent connects |
 | `engine` — `engine_not_ready` | The engine is starting/stopped/degraded after the wait | "StackSpirit Engine is not ready." with the redacted reason | Retry after Restart |
 | `engine` — `engine_external` | The selected engine is an external harness, not the bundled engine | "The setup assistant needs StackSpirit Engine; switch to it in Settings → Advanced." | After switching |

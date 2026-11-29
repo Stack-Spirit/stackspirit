@@ -639,7 +639,11 @@ copy of the VOWP plan):
       free-text answers.
     - **`ss-110` (`4e2b490`):** one-click **Start `<project>` orchestrator** replaces the
       `chat_not_configured` dead end, via `LocalChatProvider::provision_orchestrator`, and
-      `Connect a provider` is hidden on gate errors.
+      `Connect a provider` is hidden on gate errors. `ss-215` extends the same card: a
+      project chat gated with `chat_gated: ... orchestrator is stopped` renders the
+      one-click card too (label "Resume `<project>` orchestrator" when its card is known and
+      Resume is available, otherwise "Start `<project>` orchestrator"), not a dead-end gate
+      banner. Automated-tested only; not owner-verified live.
     - **Honest limits:** `ss-110` is the local bundled OpenCode fallback (private workspace,
       using connected OpenCode/BYOK models). The VPS `vowp orchestrator new` plus
       `surface pair` path landed later in §5.2 (`ss-116`–`ss-119`, `ss-122b`); it is not

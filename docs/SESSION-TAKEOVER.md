@@ -311,7 +311,7 @@ The process contract:
 | Child lifetime | Exactly the attach. No `--detach`, no keeper, no second process. |
 | Release | Drop stdin → wait up to 3 s → SIGKILL → wait up to 1 s. The child's `AttachGuard`/`LeaseGuard` drop also releases the row. The in-flight `Drop` path waits up to 5 s before forcing, then reaps in the background. |
 | Unexpected exit | Clear the writer state, mark the view `lost`, and do not auto-retry. The lease may remain until the 60 s stale window. |
-| Timeouts | Probe 3 s; attach 20 s (5 s drain plus margin); release 3 s; lease watch 5 s per check. |
+| Timeouts | Probe 3 s; attach a hard 15 s (`ATTACH_TIMEOUT`, which already covers VOWP's own drain of a running turn); release 3 s; lease watch 5 s per check. The Tauri attach/ensure command adds a 15 s per-step bound (`chat_takeover_failed`: "the takeover did not answer within 15 seconds", hint: nothing changed, check that the local agent is running, then try Take over again). |
 | Concurrency | One `WriterLease` per app process per `ChatSessionId`, behind an async mutex. A second `take_over` returns the in-flight state or the same held view; it never spawns a second child. |
 
 The parent parses the grant into a core-only `ValidatedGrant` and then **does not
@@ -383,7 +383,7 @@ The manager's `Drop` is a safety net, not the primary path. It must not block th
 async runtime; use a blocking reaper or `spawn_blocking`.
 
 The 3 s release budget applies to a child that is already `Held`. A child still in
-`Attaching` may be inside the 5 s takeover drain and has not reached the stdin
+`Attaching` may be inside VOWP's short drain of a running turn and has not reached the stdin
 read yet. Close stdin, wait up to 6 s for the grant/release, then force. Closing
 stdout or exiting the app feeds the child an EPIPE, and its guard drop still
 releases; a forced kill during the drain can leave the new lease recorded until
@@ -606,6 +606,13 @@ Rules:
 - Build the holder name from `ownership.label`, then `holder`, then the human
   kind (`OpenCode`, `Claude Code`, `CLI`, `StackSpirit`, `Agent`). Append the node
   only when it adds information; never show a surface id, session id or epoch.
+- Confirmation is required when **either** the local lease is live **or** the fleet
+  snapshot reports a foreign owner (for example OpenCode on another machine), even
+  when no local ownership view exists yet. The dialog names that owner (its label,
+  or "another app" when none) and `requestTakeOver` passes `takeover=true` on
+  confirm. A free or stale session attaches without the dialog and without the flag.
+  This is still cooperative: a raw OpenCode/HTTP writer is not fenced or stopped by
+  the lease, so the copy must not say it is disconnected or stopped.
 - If no owner is reported, say "No one is writing in this session." and keep the
   same primary action. This is an attach, not a replacement, but the user
   intent is the same.
@@ -729,7 +736,7 @@ The writer has an explicit **Release** action in the ownership area while
 | App not on the VOWP home / remote home, and the click cannot ensure it | The home endpoint probe fails or returns no live loopback endpoint | `unavailable`, reason `not_home`; read-only, no action. | Run the app on the home; remote home chat is the deferred proxy/forward, not this design. |
 | Orchestrator stopped | Endpoint `state` is stopped/degraded or `url`/`auth` are null | `unavailable`, reason `orchestrator_stopped`; offer the existing Resume action if available. A stopped *orchestrator* is not a stopped local agent: one-click ensure does not resume it. | Resume the orchestrator, refresh, then Take over. `ss-213` only makes Resume re-home a stale stopped node card; see [`docs/RELEASE-D6.md`](RELEASE-D6.md) ("Resume and stale node cards"). |
 | Node unreachable (another node) | The agent endpoint command fails | A typed `chat_not_configured`/`chat_gated` from the existing transport; no takeover control. | Restore the node/agent; this design does not add a remote transport. |
-| Attach timeout / hung child | 20 s without a grant | `chat_takeover_failed`; the child is reaped best-effort. | Retry once. If VOWP recorded a lease, it clears within 60 s; say so, do not promise immediate freedom. |
+| Attach timeout / hung child | 15 s without a grant (attach budget; the Tauri step bound is also 15 s) | `chat_takeover_failed` with actionable copy (nothing changed; check the local agent, then try again); the child is reaped best-effort. | Retry once. If VOWP recorded a lease, it clears within 60 s; say so, do not promise immediate freedom. |
 | Child exits before/after the grant | Wait task observes the exit | `lost` if a grant was held; `failed` if not. The composer disables. | Take over again; a new grant/token. |
 | Lease revoked mid-turn | 15 s watcher, focus, resume or pre-send check sees `read_only` | `lost`; the current turn is marked "may have been stopped"; the new owner is named. | Stay read-only; the new writer controls the session. Do not abort the new owner's turn. |
 | Another window takes over while idle | Same watcher | `lost`; read-only notice. | Explicitly take over again if desired. |
@@ -990,6 +997,10 @@ At minimum:
   before attaching; the button reads "Pair this Mac" when unpaired and "Take over"
   otherwise; `node_hosted` and `vowp_too_old` still show no action; no pairing
   code, token, URL, port, native id or path appears in results, events, logs or DOM.
+- Confirmation: with a live local lease, or with only a fleet-reported foreign owner
+  (OpenCode on another machine), `requestTakeOver` opens the replace dialog naming
+  that owner and confirm passes `takeover=true`; with no live holder it attaches
+  directly. Covered by `chatTakeover.test.tsx` (automated only).
 - UI: Take over absent when unavailable; present when available; dialog names the
   holder; running extra line; confirm calls the bridge once; success chip and
   composer; failure shows the safe reason; Release; lost mid-turn; node-hosted
