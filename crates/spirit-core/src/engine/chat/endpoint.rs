@@ -766,7 +766,7 @@ impl EndpointDocument {
             return Err(gated(
                 requested,
                 format!(
-                    "is {}; resume it in VOWP and retry",
+                    "is {}; resume it in StackSpirit and retry",
                     safe_detail(&self.state, "not running")
                 ),
             ));
@@ -774,7 +774,7 @@ impl EndpointDocument {
         let Some(url) = self.url.as_deref() else {
             return Err(gated(
                 requested,
-                "has no loopback endpoint; start or resume it in VOWP",
+                "has no loopback endpoint; start or resume it in StackSpirit",
             ));
         };
         let Some((host, port)) = parse_loopback_url(url) else {
@@ -783,7 +783,7 @@ impl EndpointDocument {
         if self.location == "home" && self.auth.is_none() {
             return Err(gated(
                 requested,
-                "has no live loopback credential; resume it in VOWP and retry",
+                "has no live loopback credential; resume it in StackSpirit and retry",
             ));
         }
         if let Some(expected) = expected_session_id
@@ -1026,7 +1026,7 @@ fn gated(name: &str, detail: impl fmt::Display) -> SpiritError {
             safe_detail(name, "requested")
         ),
     )
-    .with_hint("Start or resume an opencode orchestrator in VOWP, then retry.")
+    .with_hint("Start or resume an opencode orchestrator in StackSpirit, then retry.")
 }
 
 fn not_mirrored(name: &str, detail: &str) -> SpiritError {

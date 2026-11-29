@@ -333,6 +333,94 @@ describe("chat writer takeover", () => {
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
   });
 
+  it("always confirms before taking over from another app the fleet reports as owner", async () => {
+    const { user, takeOver } = await openGlobal({
+      writer: AVAILABLE_WRITER,
+      ownership: null,
+      access: "read_only",
+    });
+    const fleet = useFleetStore.getState().fleet!;
+    const orchestrator = {
+      name: "global",
+      session_id: "01JCF5WQ8ZK3M2V7N4P6R8T0AB",
+      project: null,
+      app: "opencode",
+      state: "running",
+      node: null,
+    } as never as (typeof fleet.orchestrators)[number];
+    useFleetStore.setState({
+      fleet: {
+        ...fleet,
+        orchestrators: [orchestrator],
+        session_owners: [
+          {
+            session_id: orchestrator.session_id,
+            kind: "opencode",
+            label: "OpenCode · macbook",
+            holder: "macbook",
+            node: "macbook",
+            activity: "idle",
+          } as never,
+        ],
+      },
+    });
+
+    await user.click(await screen.findByTestId("writer-take-over"));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(takeOver).not.toHaveBeenCalled();
+    expect(within(dialog).getByTestId("takeover-foreign-owner")).toHaveTextContent(
+      "OpenCode · macbook is active. Taking over will disconnect its writes and switch the session here. Take over anyway?",
+    );
+
+    await user.click(within(dialog).getByRole("button", { name: "Take over" }));
+    await waitFor(() => expect(takeOver).toHaveBeenCalledWith("global", true));
+  });
+
+  it("shows a one-click Resume card, not a dead-end gate box, when a project chat is gated as stopped", async () => {
+    resetFleetStore();
+    resetConversations();
+    const bridge = new MockBridge("chat-project-not-configured");
+    bridges.push(bridge);
+    const gated = {
+      code: "gate",
+      message: "chat_gated: the vowp orchestrator is stopped; resume it in StackSpirit and retry",
+      hint: "Start or resume an opencode orchestrator in StackSpirit, then retry.",
+      retryable: false,
+    };
+    bridge.chat!.start = async () => {
+      throw gated;
+    };
+    bridge.chat!.attach = async () => {
+      throw gated;
+    };
+    const user = userEvent.setup();
+    render(<NextShell bridge={bridge as SpiritBridge} />);
+    await waitFor(() => expect(useFleetStore.getState().hostsLoaded).toBe(true));
+    const prompt = screen.queryByTestId("connect-prompt-connect");
+    if (prompt) await user.click(prompt);
+    await waitFor(() =>
+      expect(useFleetStore.getState().connection.state).toBe("connected"),
+    );
+    const local = bridge.localOrchestrators!;
+    await local.orchestratorNew({
+      node: "local-mac",
+      app: "opencode",
+      project: "vowp",
+      name: "local-vowp",
+    });
+    await local.orchestratorStop("local-vowp");
+    const sidebar = screen.getByRole("navigation", { name: "Sessions" });
+    await user.click(within(sidebar).getByRole("button", { name: /^vowp/ }));
+    await user.click(within(sidebar).getByRole("button", { name: /^Orchestrator/ }));
+
+    const card = await screen.findByTestId("start-orchestrator");
+    expect(
+      within(card).getByRole("button", { name: "Resume vowp orchestrator" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("A capability gate is not ready")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("chat-error")).not.toBeInTheDocument();
+  });
+
   it("shows the node-hosted reason and never offers a takeover action", async () => {
     await openGlobal({
       writer: {

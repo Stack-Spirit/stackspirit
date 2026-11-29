@@ -1494,3 +1494,11 @@ async fn an_engine_backed_project_keeps_its_send_path_and_rejects_takeover() {
     assert!(error.message.contains("harness_not_wired"));
     assert_eq!(fake.attach_count(), 0);
 }
+
+#[test]
+fn attach_budget_is_a_hard_fifteen_seconds() {
+    assert_eq!(
+        spirit_core::engine::chat::writer::ATTACH_TIMEOUT,
+        Duration::from_secs(15)
+    );
+}

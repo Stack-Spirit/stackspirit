@@ -94,6 +94,14 @@ function isNotConfiguredError(code: string | undefined, message: string | null |
   return code === "chat_not_configured" || /chat_not_configured/.test(message ?? "");
 }
 
+/** A project chat gated only because its orchestrator is stopped: recoverable in one click. */
+function isStoppedOrchestratorGate(
+  code: string | undefined,
+  message: string | null | undefined,
+) {
+  return code === "gate" && /chat_gated:.*orchestrator is stopped/.test(message ?? "");
+}
+
 /**
  * The calm one-click card for a project orchestrator that has no local record yet. It is
  * never a provider error: the primary action starts the orchestrator through the bridge.
@@ -1441,7 +1449,10 @@ export function ChatView({
   const error = view?.error ?? null;
   const gate = isGateError(error?.code, error?.message);
   const needsStart =
-    project !== null && isNotConfiguredError(error?.code, error?.message) && !retry;
+    project !== null &&
+    (isNotConfiguredError(error?.code, error?.message) ||
+      isStoppedOrchestratorGate(error?.code, error?.message)) &&
+    !retry;
   const starting = view?.state === "connecting";
   const canRetry = Boolean(error?.retryable);
   const canRestartSetup =
@@ -1518,8 +1529,9 @@ export function ChatView({
   function requestTakeOver() {
     if (writerBusy !== null) return;
     setWriterError(null);
-    // Only another node that is actively writing needs a confirmation.
-    if (ownerLeaseIsLive(ownership)) {
+    // Any live holder, including another app reported only by the fleet snapshot
+    // (for example OpenCode on another machine), needs the replace confirmation.
+    if (ownerLeaseIsLive(ownership) || foreignOwner(fleet, session) !== null) {
       setConfirmingTakeOver(true);
       return;
     }
@@ -1697,12 +1709,23 @@ export function ChatView({
       ) : null}
       {confirmingTakeOver ? (
         <WriterConfirmDialog
-          title={`Take over from ${ownerNodeName(ownership)}?`}
+          title={`Take over from ${
+            ownership ? ownerNodeName(ownership) : (foreignOwner(fleet, session)?.owner.label ?? "another app")
+          }?`}
           confirmLabel="Take over"
           onCancel={() => setConfirmingTakeOver(false)}
-          onConfirm={() => void runTakeOver(ownerLeaseIsLive(ownership))}
+          onConfirm={() =>
+            void runTakeOver(ownerLeaseIsLive(ownership) || foreignOwner(fleet, session) !== null)
+          }
         >
-          {describeTakeOver(ownership)}
+          {!ownership && foreignOwner(fleet, session) ? (
+            <p data-testid="takeover-foreign-owner">
+              {foreignOwner(fleet, session)?.owner.label} is active. Taking over will disconnect its
+              writes and switch the session here. Take over anyway?
+            </p>
+          ) : (
+            describeTakeOver(ownership)
+          )}
         </WriterConfirmDialog>
       ) : null}
       {confirmingRelease ? (

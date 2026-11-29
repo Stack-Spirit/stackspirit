@@ -32,8 +32,8 @@ use crate::error::{SpiritError, SpiritErrorCode};
 
 /// The bounded capability-probe budget from `docs/SESSION-TAKEOVER.md` §2.4.
 pub const PROBE_TIMEOUT: Duration = Duration::from_secs(3);
-/// The attach budget: the 5 s takeover drain plus margin.
-pub const ATTACH_TIMEOUT: Duration = Duration::from_secs(20);
+/// The hard attach budget; a stalled handshake is reaped and reported as a timeout.
+pub const ATTACH_TIMEOUT: Duration = Duration::from_secs(15);
 /// The graceful release budget for a held child.
 pub const RELEASE_TIMEOUT: Duration = Duration::from_secs(3);
 /// The release budget for a child still waiting on its grant.
@@ -333,7 +333,7 @@ impl ChatWriterError {
             Self::OrchestratorStopped => (
                 SpiritErrorCode::Gate,
                 "chat_takeover_unavailable: the orchestrator has no live loopback endpoint",
-                Some("Resume the orchestrator in VOWP, then try again."),
+                Some("Resume the orchestrator in StackSpirit, then try again."),
             ),
             Self::VowpTooOld => (
                 SpiritErrorCode::Gate,
@@ -352,8 +352,10 @@ impl ChatWriterError {
             ),
             Self::AttachTimeout => (
                 SpiritErrorCode::Gate,
-                "chat_takeover_failed: the attach did not answer in time",
-                Some("If VOWP recorded a lease it clears within 60 seconds."),
+                "chat_takeover_failed: the takeover did not answer within 15 seconds",
+                Some(
+                    "Nothing changed. Try Take over again; a lease VOWP recorded clears within 60 seconds.",
+                ),
             ),
             Self::AttachFailed | Self::GrantRejected => (
                 SpiritErrorCode::Gate,

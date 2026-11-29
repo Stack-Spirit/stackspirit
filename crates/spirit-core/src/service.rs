@@ -10,7 +10,7 @@ use crate::connection::{ConnectionManager, ConnectionSnapshot, PollPolicy, Spiri
 use crate::engine::gate::GateSnapshot;
 use crate::engine::local::{
     LocalNodeState, LocalOrchestratorAction, LocalOrchestratorGuard, LocalOrchestratorPrerequisite,
-    LocalOrchestratorState, refusal,
+    LocalOrchestratorState, LocalPathMapStatus, refusal,
 };
 use crate::engine::{
     EngineChoice, EngineStatus, EngineSupervisor, Keychain, KeychainError, ModelChoice,
@@ -23,9 +23,9 @@ use crate::view::local::{AgentPathView, LocalAgentView, LocalOrchestratorView, L
 use crate::view::{FleetView, OrchestratorView};
 use crate::vowp::history::validate_history_project;
 use crate::vowp::{
-    AgentPairRequest, AgentPairing, AsifExport, AsifExportOptions, AsifImportOptions, GcReportView,
-    HistoryJobView, LocalAgentClient, OrchestratorMoveTarget, ProjectAddOutcome, ProjectAddRequest,
-    SurfacePairing, VowpClient,
+    AgentPairRequest, AgentPairing, AsifExport, AsifExportOptions, AsifImportOptions,
+    CommandLocalAgent, GcReportView, HistoryJobView, LocalAgentClient, OrchestratorMoveTarget,
+    ProjectAddOutcome, ProjectAddRequest, SurfacePairing, VowpClient,
 };
 use crate::wire::{
     AgentPathAddRequest, AgentPathMap, AsifImportResponse, NodeCard, NodeName, OrchestratorApp,
@@ -53,6 +53,8 @@ pub struct SpiritCore {
     clock: Arc<dyn Clock>,
     gates: Mutex<GateSnapshot>,
     local_orchestrator: Mutex<LocalOrchestratorState>,
+    /// The Mac-side agent used to refresh the path map when the cache is empty.
+    local_agent: Mutex<Arc<dyn LocalAgentClient>>,
 }
 
 impl std::fmt::Debug for SpiritCore {
@@ -76,6 +78,44 @@ impl SpiritCore {
             clock: Arc::new(SystemClock),
             gates: Mutex::new(GateSnapshot::default()),
             local_orchestrator: Mutex::new(LocalOrchestratorState::default()),
+            local_agent: Mutex::new(Arc::new(CommandLocalAgent::new(Arc::new(
+                crate::ssh::SystemCommandRunner,
+            )))),
+        }
+    }
+
+    /// Replaces the Mac-side agent client used for the automatic path-map refresh.
+    #[must_use]
+    pub fn with_local_agent(self, local: Arc<dyn LocalAgentClient>) -> Self {
+        self.set_local_agent_client(local);
+        self
+    }
+
+    /// Replaces the Mac-side agent client used for the automatic path-map refresh.
+    pub fn set_local_agent_client(&self, local: Arc<dyn LocalAgentClient>) {
+        *self
+            .local_agent
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = local;
+    }
+
+    /// Fills `state.path_maps` from `agent paths ls --json` when the project's map is
+    /// still unknown, so a fresh launch does not fail on an unpopulated cache. A failed
+    /// read is ignored: the guard then reports the honest missing-map refusal.
+    async fn ensure_path_map_loaded(&self, project: Option<&str>) {
+        if !matches!(
+            self.local_orchestrator_state().path_map(project),
+            LocalPathMapStatus::Missing
+        ) {
+            return;
+        }
+        let local = self
+            .local_agent
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        if let Ok(maps) = local.paths().await {
+            self.set_local_agent_paths(&maps);
         }
     }
 
@@ -615,6 +655,8 @@ impl SpiritCore {
     ) -> Result<OrchestratorView, SpiritError> {
         request.validate()?;
         self.require_connected_host()?;
+        self.ensure_path_map_loaded(request.project.as_deref())
+            .await;
         self.local_orchestrator_guard(request.project.as_deref())
             .ensure(
                 LocalOrchestratorAction::OrchestratorNew,
@@ -659,6 +701,7 @@ impl SpiritCore {
     ) -> Result<OrchestratorView, SpiritError> {
         validate_orchestrator_name(name)?;
         self.require_connected_host()?;
+        self.ensure_path_map_loaded(project).await;
         let listed = client
             .orchestrator_list()
             .await?
@@ -711,6 +754,7 @@ impl SpiritCore {
     ) -> Result<OrchestratorView, SpiritError> {
         validate_orchestrator_name(name)?;
         self.require_connected_host()?;
+        self.ensure_path_map_loaded(project).await;
         let Some(active) = self
             .local_orchestrator_guard(project)
             .active_node()

@@ -244,9 +244,13 @@ pub async fn session_takeover(
             .ok_or_else(|| SpiritError::new(SpiritErrorCode::InvalidInput, "sessionId is required"))
     };
     let value = match action.as_deref() {
-        None | Some("attach") => serde_json::to_value(attach_session(&state, required()?).await?),
+        None | Some("attach") => {
+            serde_json::to_value(bounded_takeover(attach_session(&state, required()?)).await?)
+        }
         Some("capability") => serde_json::to_value(session_takeover_capability(&state).await?),
-        Some("ensure") => serde_json::to_value(session_takeover_ensure(&state, required()?).await?),
+        Some("ensure") => serde_json::to_value(
+            bounded_takeover(session_takeover_ensure(&state, required()?)).await?,
+        ),
         Some(_) => {
             return Err(SpiritError::new(
                 SpiritErrorCode::InvalidInput,
@@ -255,6 +259,26 @@ pub async fn session_takeover(
         }
     };
     value.map_err(|error| SpiritError::new(SpiritErrorCode::Internal, error.to_string()))
+}
+
+/// The hard budget for one takeover handshake step. A child that outlives it is dropped
+/// with the future (the detached local agent is deliberately left running), so the UI
+/// never spins forever on "Taking over the session…".
+const TAKEOVER_STEP_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
+
+async fn bounded_takeover<T>(
+    step: impl std::future::Future<Output = CommandResult<T>>,
+) -> CommandResult<T> {
+    match tokio::time::timeout(TAKEOVER_STEP_TIMEOUT, step).await {
+        Ok(result) => result,
+        Err(_) => Err(SpiritError::new(
+            SpiritErrorCode::RemoteTimeout,
+            "chat_takeover_failed: the takeover did not answer within 15 seconds",
+        )
+        .with_hint(
+            "Nothing changed. Check that the local agent is running, then try Take over again.",
+        )),
+    }
 }
 
 async fn attach_session(

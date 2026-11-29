@@ -1437,3 +1437,67 @@ async fn d6_resume_on_the_active_node_does_not_move() {
     assert!(client.orchestrator_move_calls().is_empty());
     assert_eq!(client.orchestrator_resume_calls(), vec!["vowp-local"]);
 }
+
+// A fresh launch has an empty in-memory path map even though the local agent already has
+// the project; resume must refresh it instead of refusing with `missing local_path_map`.
+#[tokio::test]
+async fn d6_resume_refreshes_an_unpopulated_path_map_from_the_local_agent() {
+    let client =
+        fresh_mock().with_orchestrators(vec![card_on("vowp-local", "mac-studio", "stopped")]);
+    let agent = Arc::new(MockLocalAgentClient::connected().with_paths(vec![path_map()]));
+    let core = connected_core(&client)
+        .await
+        .with_local_agent(agent.clone());
+    core.set_gates(ready_snapshot());
+    core.set_local_node_card(&node_card());
+    // No explicit `set_local_agent_paths` and no UI path-map fetch.
+
+    let view = core
+        .orchestrator_resume(&client, "vowp-local", Some("vowp"), Some("mac-studio"))
+        .await
+        .unwrap();
+    assert_eq!(view.name, "vowp-local");
+    assert_eq!(agent.path_calls(), 1);
+    assert_eq!(client.orchestrator_resume_calls(), vec!["vowp-local"]);
+}
+
+#[tokio::test]
+async fn d6_resume_still_refuses_when_the_local_agent_has_no_path_for_the_project() {
+    let client =
+        fresh_mock().with_orchestrators(vec![card_on("vowp-local", "mac-studio", "stopped")]);
+    let agent = Arc::new(MockLocalAgentClient::connected());
+    let core = connected_core(&client)
+        .await
+        .with_local_agent(agent.clone());
+    core.set_gates(ready_snapshot());
+    core.set_local_node_card(&node_card());
+
+    let error = core
+        .orchestrator_resume(&client, "vowp-local", Some("vowp"), Some("mac-studio"))
+        .await
+        .unwrap_err();
+    assert!(error.message.contains("local_path_map"), "{error}");
+    assert_eq!(agent.path_calls(), 1);
+    assert!(client.orchestrator_resume_calls().is_empty());
+}
+
+#[tokio::test]
+async fn d6_create_refreshes_an_unpopulated_path_map_from_the_local_agent() {
+    let client = fresh_mock().with_orchestrator_new_result(orchestrator_card("vowp-local"));
+    let agent = Arc::new(MockLocalAgentClient::connected().with_paths(vec![path_map()]));
+    let core = connected_core(&client).await.with_local_agent(agent);
+    core.set_gates(ready_snapshot());
+    core.set_local_node_card(&node_card());
+
+    let request = OrchestratorNewRequest {
+        node: "mac-studio".to_owned(),
+        app: spirit_core::wire::OrchestratorApp::Opencode,
+        project: Some("vowp".to_owned()),
+        name: Some("vowp-local".to_owned()),
+        force: false,
+    };
+    core.orchestrator_new(&client, request.clone())
+        .await
+        .unwrap();
+    assert_eq!(client.orchestrator_new_calls(), vec![request]);
+}
