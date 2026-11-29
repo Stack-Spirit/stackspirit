@@ -1372,6 +1372,47 @@ fn is_executable_file(path: &Path) -> bool {
     fs::metadata(path).is_ok_and(|metadata| metadata.is_file() && metadata.permissions().mode() & 0o111 != 0)
 }
 
+/// Common per-user install locations for `opencode`, relative to `$HOME`.
+const OPENCODE_HOME_PATHS: [&str; 2] = [".local/bin/opencode", ".opencode-v2/bin/opencode"];
+const OPENCODE_ABSOLUTE_PATHS: [&str; 1] = ["/opt/homebrew/bin/opencode"];
+
+/// Validates an app program and fills in a usable default for an empty `opencode` command.
+///
+/// A NUL byte or control character is always rejected. An empty program is only repaired for
+/// `OrchestratorApp::Opencode`: `PATH` is tried first, then common user install paths, and
+/// finally the bare name so the spawn reports its own error.
+fn resolve_app_program(
+    program: &str,
+    app: OrchestratorApp,
+    path_lookup: Option<&Path>,
+    home: Option<&Path>,
+) -> Result<String, OrchestratorError> {
+    let unusable = || import_error("config_invalid", "the local app command is not usable");
+    if program.contains('\0') || program.chars().any(char::is_control) {
+        return Err(unusable());
+    }
+    if !program.trim().is_empty() {
+        return Ok(program.to_owned());
+    }
+    if app != OrchestratorApp::Opencode {
+        return Err(unusable());
+    }
+    if resolve_program("opencode", path_lookup).is_some() {
+        // Keep the bare name when PATH finds it, so the PATH override still applies.
+        return Ok("opencode".to_owned());
+    }
+    let candidates = home
+        .into_iter()
+        .flat_map(|home| OPENCODE_HOME_PATHS.iter().map(move |rel| home.join(rel)))
+        .chain(OPENCODE_ABSOLUTE_PATHS.iter().map(PathBuf::from));
+    for candidate in candidates {
+        if is_executable_file(&candidate) {
+            return Ok(candidate.display().to_string());
+        }
+    }
+    Ok("opencode".to_owned())
+}
+
 /// A freshly spawned app and its optional startup-output reader.
 struct SpawnedApp {
     child: Child,
@@ -1407,9 +1448,13 @@ fn spawn_app(
     capture_output: bool,
     path_lookup: Option<&Path>,
 ) -> Result<SpawnedApp, OrchestratorError> {
-    if program.is_empty() || program.contains('\0') || program.chars().any(char::is_control) {
-        return Err(import_error("config_invalid", "the local app command is not usable"));
-    }
+    let resolved = resolve_app_program(
+        program,
+        app,
+        path_lookup,
+        std::env::var_os("HOME").as_deref().map(Path::new),
+    )?;
+    let program = resolved.as_str();
     if args.iter().any(|arg| arg.contains('\0')) {
         return Err(import_error(
             "config_invalid",
@@ -2079,5 +2124,67 @@ mod tests {
         assert!(!text.contains("/srv"), "{text}");
         assert!(!text.contains("abc"), "{text}");
         assert!(!text.contains("def"), "{text}");
+    }
+}
+
+#[cfg(test)]
+mod default_program_tests {
+    use super::*;
+
+    fn make_exec(path: &Path) {
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, "#!/bin/sh\n").unwrap();
+        fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    fn scratch(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("vowp-ss211-{tag}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn empty_opencode_program_uses_path_entry() {
+        let dir = scratch("path");
+        make_exec(&dir.join("bin/opencode"));
+        let got = resolve_app_program("", OrchestratorApp::Opencode, Some(&dir.join("bin")), Some(&dir)).unwrap();
+        assert_eq!(got, "opencode");
+    }
+
+    #[test]
+    fn empty_opencode_program_uses_home_install() {
+        let dir = scratch("home");
+        let empty_path = dir.join("emptybin");
+        fs::create_dir_all(&empty_path).unwrap();
+        make_exec(&dir.join(".opencode-v2/bin/opencode"));
+        let got = resolve_app_program("", OrchestratorApp::Opencode, Some(&empty_path), Some(&dir)).unwrap();
+        assert_eq!(got, dir.join(".opencode-v2/bin/opencode").display().to_string());
+    }
+
+    #[test]
+    fn empty_opencode_program_falls_back_to_bare_name() {
+        let dir = scratch("bare");
+        let got = resolve_app_program("", OrchestratorApp::Opencode, Some(&dir), Some(&dir)).unwrap();
+        assert!(got == "opencode" || got.ends_with("/opencode"));
+    }
+
+    #[test]
+    fn empty_program_stays_rejected_for_other_apps() {
+        assert!(resolve_app_program("", OrchestratorApp::ClaudeCode, None, None).is_err());
+    }
+
+    #[test]
+    fn control_characters_and_nul_are_rejected() {
+        for bad in ["open\0code", "open\ncode", "\topencode", "\x1b[0m"] {
+            let err = resolve_app_program(bad, OrchestratorApp::Opencode, None, None).unwrap_err();
+            assert_eq!(err.code, "config_invalid", "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn explicit_program_is_kept() {
+        let got = resolve_app_program("/usr/bin/custom", OrchestratorApp::Opencode, None, None).unwrap();
+        assert_eq!(got, "/usr/bin/custom");
     }
 }
