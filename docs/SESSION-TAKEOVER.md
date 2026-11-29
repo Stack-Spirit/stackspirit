@@ -562,13 +562,23 @@ The action is available only when all of these hold:
 | The session is not `engine_backed` | The project fallback runs on the bundled engine; the app is the writer. |
 | The endpoint is a VOWP local orchestrator, not the bundled engine or a server-gated transport | There is no lease to take on the bundled engine, and Server chat is out of scope. |
 | The chat is attached and has a native session id | Takeover never creates or guesses a native session. |
-| `writer.state === "available"` | The probe found a co-located home-hosted orchestrator and the `attach` command. |
+| `writer.state === "available"`, or the host capability says the click can ensure it | The probe found a co-located home-hosted orchestrator and the `attach` command, or the only gap is a stopped local agent or an unpaired Mac that the explicit click can fix (below). |
 | `writer.state` is not `attaching`/`releasing` | No duplicate action while a transition is in flight. |
 
-The action is **absent** when the writer state is unavailable. The read-only
-notice stays, with one extra safe reason line and no dead button. This is the
-honest fallback for a node-hosted session, an older VOWP, a stopped orchestrator,
-or an app that is not on the VOWP home.
+The action is **absent** when the writer state is unavailable and the click cannot
+ensure it. The read-only notice stays, with one extra safe reason line and no dead
+button. This is the honest fallback for a node-hosted session (`node_hosted`), an
+older VOWP (`vowp_too_old`), or a stopped orchestrator.
+
+**One-click ensure (`ss-212`).** The action may also be offered when the local
+agent is stopped or this Mac is unpaired, provided the host capability
+(`sessions.takeoverCapability`, read once per session load, side-effect free)
+says the click can ensure it. The explicit click runs `sessions.ensureTakeover`
+first: it starts a stopped local agent and pairs an unpaired Mac (the pairing code
+is issued and redeemed host-side and never reaches the renderer), then attaches.
+The label is "Pair this Mac" while unpaired and "Take over" otherwise. The
+no-auto-attach rule is unchanged: opening, focusing or reconnecting never
+attaches, starts or pairs; the click is the consent.
 
 If `access` says `"owner"` but `writer.state !== "held"` (a stale endpoint, a
 restart, or a takeover from another app), the UI still treats the session as
@@ -699,11 +709,13 @@ The writer has an explicit **Release** action in the ownership area while
   `writer.state === "held"` for a VOWP orchestrator session.
 - Do not auto-retry a failed takeover. A conflict means someone else won; show
   the new holder and let the owner decide again.
-- Do not auto-attach on view open. The owner's explicit click is the consent.
+- Do not auto-attach, start the local agent or pair on view open, focus or
+  reconnect. The capability read is side-effect free; the owner's explicit click
+  is the consent.
 - Do not claim a raw OpenCode window or any direct-engine writer was stopped,
   fenced or made read-only. It was not, until the proxy lands.
-- Do not show a Take over button on a node-hosted session where VOWP cannot
-  attach; show the reason and keep the composer disabled.
+- Do not show a Take over button on a node-hosted or older-VOWP session where
+  VOWP cannot attach; show the reason and keep the composer disabled.
 
 ## 5. Failure modes
 
@@ -712,8 +724,10 @@ The writer has an explicit **Release** action in the ownership area while
 | Attach refused: a live owner exists and no `--takeover` was confirmed | The child exits nonzero; VOWP's typed conflict names the holder | "Someone started writing while you were deciding." The new holder is named; no write. The action remains available. | Refresh the view, confirm again if the user still wants it. No retry loop. |
 | Attach refused: VOWP has no `orchestrator attach` | Probe of the command fails; the child never spawns | `writer.state = unavailable`, reason `vowp_too_old`; read-only notice. | Upgrade VOWP to 0.5.1+; no fake. |
 | Node-hosted orchestrator | The endpoint reports `location: "node"` or the agent endpoint is the only source | `writer.state = unavailable`, reason `node_hosted`; read-only notice explains VOWP 0.5.1 can only attach a home-hosted orchestrator. | Wait for a VOWP node-side attach (recommended) or use the co-located home deployment. Do **not** call `session takeover` as a workaround. |
-| App not on the VOWP home / remote home | The home endpoint probe fails or returns no live loopback endpoint | `unavailable`, reason `not_home`; read-only. | Run the app on the home; remote home chat is the deferred proxy/forward, not this design. |
-| Orchestrator stopped | Endpoint `state` is stopped/degraded or `url`/`auth` are null | `unavailable`, reason `orchestrator_stopped`; offer the existing Resume action if available. | Resume the orchestrator, refresh, then Take over. |
+| Unpaired Mac (`not_home`) that the click can ensure | `sessions.takeoverCapability` says the click can ensure it | The action reads "Pair this Mac"; the click runs `sessions.ensureTakeover`, which pairs once host-side (one-time code issued and redeemed there) and then acquires the lease. | Click once. No code, token or path is shown. |
+| Local agent stopped that the click can ensure | `sessions.takeoverCapability` says the click can ensure it | The reason is shown with the same one-click action ("Take over"); the click starts the agent, then attaches. | Click once; nothing starts before the click. |
+| App not on the VOWP home / remote home, and the click cannot ensure it | The home endpoint probe fails or returns no live loopback endpoint | `unavailable`, reason `not_home`; read-only, no action. | Run the app on the home; remote home chat is the deferred proxy/forward, not this design. |
+| Orchestrator stopped | Endpoint `state` is stopped/degraded or `url`/`auth` are null | `unavailable`, reason `orchestrator_stopped`; offer the existing Resume action if available. A stopped *orchestrator* is not a stopped local agent: one-click ensure does not resume it. | Resume the orchestrator, refresh, then Take over. `ss-213` only makes Resume re-home a stale stopped node card; see [`docs/RELEASE-D6.md`](RELEASE-D6.md) ("Resume and stale node cards"). |
 | Node unreachable (another node) | The agent endpoint command fails | A typed `chat_not_configured`/`chat_gated` from the existing transport; no takeover control. | Restore the node/agent; this design does not add a remote transport. |
 | Attach timeout / hung child | 20 s without a grant | `chat_takeover_failed`; the child is reaped best-effort. | Retry once. If VOWP recorded a lease, it clears within 60 s; say so, do not promise immediate freedom. |
 | Child exits before/after the grant | Wait task observes the exit | `lost` if a grant was held; `failed` if not. The composer disables. | Take over again; a new grant/token. |
@@ -832,6 +846,9 @@ packages/spirit-ui/src/test/next/chatWriterBridge.test.tsx  (new)
 Shipped in `ss-173` (`4c4f741`, with copy follow-up `a91bc53`). The action
 appears only for an attached non-setup session with `writer.state === "available"`
 and `can_take_over`; an unavailable session shows the safe reason and no action.
+*Follow-up (`ss-212`):* the action may also be offered when the local agent is
+stopped or this Mac is unpaired and the host capability says the click can ensure
+it; see §4.1. The no-auto-attach rule is unchanged.
 The confirmation names the holder and activity, warns that a running turn may be
 interrupted, and never claims a direct-engine writer was stopped. A held writer
 shows Release; `lost` and unavailable stay read-only.
@@ -967,6 +984,12 @@ At minimum:
   id, URL, port, native id, epoch or path.
 - MockBridge: `takeOver` returns the preview/typed gate; it never fabricates a
   lease. Web bridge has no method.
+- Capability/ensure: `takeoverCapability` is read once per session load and has no
+  side effect (no attach, start or pair on open/focus/reconnect); `ensureTakeover`
+  runs only on the click, starts a stopped local agent and pairs an unpaired Mac
+  before attaching; the button reads "Pair this Mac" when unpaired and "Take over"
+  otherwise; `node_hosted` and `vowp_too_old` still show no action; no pairing
+  code, token, URL, port, native id or path appears in results, events, logs or DOM.
 - UI: Take over absent when unavailable; present when available; dialog names the
   holder; running extra line; confirm calls the bridge once; success chip and
   composer; failure shows the safe reason; Release; lost mid-turn; node-hosted
@@ -993,6 +1016,7 @@ token, native id or real hostname.
 | Sleep past 60 s; the next check is read-only and a new attach gets a new token | Confirms the sleep/reissue rule. |
 | An OpenCode window keeps writing after the takeover | Confirms the cooperative limit; the owner must see it before the UI claims enforcement. |
 | A node-hosted orchestrator returns the typed `node_hosted` state and no button | Confirms the honest fallback on today's Mac. |
+| Take over from a stopped local agent starts it; on an unpaired Mac the click reads "Pair this Mac", pairs once and then acquires the lease | Confirms the one-click `ensureTakeover` path (`ss-212`) end to end, and that nothing starts, pairs or attaches before the click. |
 | No token appears in the app log, a snapshot, the DOM or an error card | An end-to-end scan with a canary is not possible on the real grant; use a debug build that wraps the child and checks captured output. |
 
 The existing `scripts/verify-orchestrator-chat.mjs` remains the OpenCode/streaming

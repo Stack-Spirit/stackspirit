@@ -212,9 +212,17 @@ and [`HARNESSES.md`](HARNESSES.md).
 
 Session ownership is **real but gated**. The ownership chip and the calm read-only notice
 above the composer are real, and the separate Take over/Release action is real but appears
-only when `ChatWriterView` reports an eligible session. A node-hosted or otherwise
-unavailable session shows a safe reason and no action; the read-only notice itself never
-gains a button (§5.1 item 3).
+only when `ChatWriterView` reports an eligible session. `ChatView` reads
+`sessions.takeoverCapability` once per session load; the read is side-effect free and never
+attaches, starts or pairs on open, focus or reconnect. The explicit Take over click runs
+`sessions.ensureTakeover` first: it starts a stopped local agent and pairs an unpaired Mac.
+Pairing issues a one-time code host-side and redeems it there, so no pairing code, token or
+path reaches the renderer. The button reads "Pair this Mac" when the Mac is unpaired and
+"Take over" otherwise; a stopped local agent shows its reason and the same one-click action.
+`node_hosted` and `vowp_too_old` still show a safe reason and no action. The explicit click
+remains the consent and nothing auto-attaches. The read-only notice itself never gains a
+button (§5.1 item 3). The owner live check of this path is still outstanding
+([`docs/SESSION-TAKEOVER.md`](SESSION-TAKEOVER.md) §7.5), so it is not claimed as verified.
 
 The setup assistant's chat is real on the bundled StackSpirit Engine (`ss-42`, `cc83371`;
 `ss-45`, `fe6d6e5`; `ss-46`, `c1e2402`). It creates or resumes its private local session,
@@ -511,9 +519,14 @@ copy of the VOWP plan):
    `state: "held"` with `can_release` once this app holds the writer. The confirmation names
    the holder (label, holder or human kind) and its activity, says that taking over makes
    the other app read-only, and warns that a running turn may be interrupted; it never
-   claims a direct-engine writer was stopped. A node-hosted, older-VOWP, `not_home`, stopped
-   or otherwise unavailable session shows the safe reason text and no action, so there is no
-   button that always fails. The dialog is a real `alertdialog` with a focus trap, Escape to
+   claims a direct-engine writer was stopped. A node-hosted or older-VOWP session shows the
+   safe reason text and no action, so there is no button that always fails. Current behavior
+   (`ss-212`, `ss-213`): a stopped local agent or an unpaired Mac (`not_home`) is not a dead
+   end; when `sessions.takeoverCapability` says the click can ensure it, the button is offered
+   ("Pair this Mac" while unpaired, otherwise "Take over") and the click runs
+   `sessions.ensureTakeover` (start the agent, pair once host-side) before attaching. A stopped
+   *orchestrator* still needs Resume first; `ss-213` only makes Resume re-home a stale stopped
+   node card (`docs/RELEASE-D6.md`, "Resume and stale node cards"). The dialog is a real `alertdialog` with a focus trap, Escape to
    cancel and WCAG 2.2 AA in light and dark, and no lease token, surface id, URL, port or
    native session id reaches the renderer.
 
