@@ -678,7 +678,9 @@ fn orchestrator_missing_default_binary_is_capability_missing() {
     write_binding(&state, &surface(SURFACE), &session(SESSION));
     let empty = root.path().join("empty-bin");
     fs::create_dir_all(&empty).expect("empty bin");
-    let host = OrchestratorHost::new(&state).with_path_lookup(&empty);
+    let host = OrchestratorHost::new(&state)
+        .with_path_lookup(&empty)
+        .with_app_home(root.path().join("no-home"));
 
     let outcome = host.prepare_start(&start_command("no-opencode", OrchestratorApp::Opencode), Some(&working));
     match outcome {
@@ -696,6 +698,59 @@ fn orchestrator_missing_default_binary_is_capability_missing() {
         other => panic!("expected capability_missing, got {other:?}"),
     }
     assert!(host.state("no-opencode").expect("state").is_none());
+}
+
+#[test]
+fn orchestrator_capability_check_finds_a_binary_in_the_app_home() {
+    let root = tempfile::tempdir().expect("temp dir");
+    let state = agent_state(root.path());
+    let working = project_root(root.path());
+    write_binding(&state, &surface(SURFACE), &session(SESSION));
+    let empty = root.path().join("empty-bin");
+    fs::create_dir_all(&empty).expect("empty bin");
+    let home = root.path().join("home");
+    let bin = home.join(".local/bin");
+    fs::create_dir_all(&bin).expect("home bin");
+    fs::write(bin.join("opencode"), "#!/bin/sh\nexit 0\n").expect("opencode");
+    fs::set_permissions(bin.join("opencode"), fs::Permissions::from_mode(0o700)).expect("mode");
+    let host = OrchestratorHost::new(&state)
+        .with_path_lookup(&empty)
+        .with_app_home(&home);
+    let outcome = host.prepare_start(
+        &start_command("home-opencode", OrchestratorApp::Opencode),
+        Some(&working),
+    );
+    if let vowp_agent::PrepareOutcome::Failed(result) = outcome {
+        assert_ne!(result.error.expect("error").code, "capability_missing");
+    }
+}
+
+#[test]
+fn orchestrator_binding_prefers_the_surface_of_the_configured_session() {
+    let root = tempfile::tempdir().expect("temp dir");
+    let state = agent_state(root.path());
+    write_binding(&state, &surface(SURFACE), &session(SESSION));
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    write_binding(&state, &surface(SURFACE_TWO), &session(SESSION_TWO));
+    let (script, count) = fake_app(root.path(), "bind-pref", &service_password());
+    write_config(
+        &state,
+        &move_host_config(
+            &state,
+            "bind-pref",
+            &script,
+            &count,
+            OrchestratorApp::Chat,
+            Some(session(SESSION)),
+            None,
+        ),
+    );
+    let binding = OrchestratorHost::new(&state)
+        .resolve_current_binding("bind-pref")
+        .expect("binding")
+        .expect("a binding");
+    assert_eq!(binding.surface, surface(SURFACE));
+    assert_eq!(binding.session, session(SESSION));
 }
 
 #[test]
@@ -2048,6 +2103,7 @@ fn agent_orchestrator_move_requires_a_paired_surface() {
         ),
     );
     write_binding(&state, &surface(SURFACE), &session(SESSION));
+    std::thread::sleep(std::time::Duration::from_millis(50));
     write_binding(&state, &surface(SURFACE_TWO), &session(SESSION_TWO));
     let home = FakeHome::with_commands(
         Some(state.clone()),
@@ -2057,11 +2113,23 @@ fn agent_orchestrator_move_requires_a_paired_surface() {
     let results = orchestrator_results(&home.frames());
     assert_eq!(results.len(), 1, "{results:?}");
     // More than one pairing never refuses the start: the most recent pairing wins.
-    assert_ne!(
-        results[0].error.as_ref().map(|error| error.code.as_str()),
-        Some("surface_ambiguous"),
-        "{results:?}"
-    );
+    assert!(results[0].accepted, "{results:?}");
+    assert!(results[0].error.is_none(), "{results:?}");
+    let binding = OrchestratorHost::new(&state)
+        .resolve_current_binding("move-ambiguous")
+        .expect("binding")
+        .expect("a binding");
+    assert_eq!(binding.surface, surface(SURFACE_TWO));
+    assert_eq!(binding.session, session(SESSION_TWO));
+    let snapshots = home.snapshots();
+    let started = snapshots.last().expect("start snapshot");
+    let config = snapshot_json(started, "move-ambiguous/config.json");
+    assert_eq!(config["surface"], SURFACE_TWO);
+    assert_eq!(config["session"], SESSION_TWO);
+    let host_state = snapshot_json(started, "move-ambiguous/host.json");
+    assert_eq!(host_state["session"], SESSION_TWO);
+    let pid = last_pid(&count);
+    wait_until(|| !process_alive(pid));
 }
 
 /// Writes one 0600 app service file at `path`.

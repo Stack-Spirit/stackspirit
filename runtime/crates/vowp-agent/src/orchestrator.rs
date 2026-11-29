@@ -296,6 +296,7 @@ pub struct OrchestratorHost {
     /// Optional PATH used to resolve a default app program. Tests point it at a private
     /// directory so a fake `vowp` or `opencode` never touches the owner's real binaries.
     path_lookup: Option<PathBuf>,
+    app_home: Option<PathBuf>,
 }
 
 impl OrchestratorHost {
@@ -308,6 +309,7 @@ impl OrchestratorHost {
             command_override: None,
             stdin_holds: Arc::new(Mutex::new(HashMap::new())),
             path_lookup: None,
+            app_home: None,
         }
     }
 
@@ -333,6 +335,13 @@ impl OrchestratorHost {
             program: program.into(),
             args,
         });
+        self
+    }
+
+    /// Overrides the home directory searched for per-user app installs in the capability
+    /// pre-check (default: `$HOME` plus the system app directories), so a test is independent of the developer's machine.
+    pub fn with_app_home(mut self, dir: impl Into<PathBuf>) -> Self {
+        self.app_home = Some(dir.into());
         self
     }
 
@@ -486,7 +495,8 @@ impl OrchestratorHost {
                 }
             }
         }
-        single_active_pairing(&self.state_dir)
+        let session = self.config(name)?.and_then(|config| config.session);
+        single_active_pairing(&self.state_dir, session.as_ref())
     }
 
     /// Prepares a `Start` or `Resume` without attaching the surface.
@@ -1129,7 +1139,23 @@ impl OrchestratorHost {
         if program != default_program {
             return Ok(());
         }
-        if resolve_program(program, self.path_lookup.as_deref()).is_some() {
+        let found = if let Some(home) = self.app_home.as_deref() {
+            // An explicit app home is a sandbox: only it and the lookup PATH are searched.
+            resolve_program(program, self.path_lookup.as_deref()).is_some()
+                || APP_HOME_DIRS
+                    .iter()
+                    .any(|rel| is_executable_file(&home.join(rel).join(program)))
+        } else {
+            let home = std::env::var_os("HOME");
+            let resolved = resolve_app_program(
+                program,
+                config.app,
+                self.path_lookup.as_deref(),
+                home.as_deref().map(Path::new),
+            )?;
+            resolved.contains('/') || resolve_program(program, self.path_lookup.as_deref()).is_some()
+        };
+        if found {
             return Ok(());
         }
         Err(OrchestratorError::new(
@@ -1261,9 +1287,10 @@ fn resolve_binding(state_dir: &Path, config: &mut OrchestratorConfig) -> Result<
         }
         // A revoked, needs_pair or missing surface is never started again.
     }
+    let configured_session = config.session.clone();
     config.surface = None;
     config.session = None;
-    let Some(binding) = single_active_pairing(state_dir)? else {
+    let Some(binding) = single_active_pairing(state_dir, configured_session.as_ref())? else {
         return Err(import_error(
             "surface_missing",
             "pair a surface for this orchestrator before starting it",
@@ -1308,7 +1335,12 @@ fn pairing_is_active(dir: &Path) -> bool {
 }
 
 /// Returns the most recently paired or active surface, or `None` when none is paired.
-fn single_active_pairing(state_dir: &Path) -> Result<Option<SurfaceBinding>, OrchestratorError> {
+///
+/// When `prefer` is given, surfaces bound to that session win over newer ones bound elsewhere.
+fn single_active_pairing(
+    state_dir: &Path,
+    prefer: Option<&SessionId>,
+) -> Result<Option<SurfaceBinding>, OrchestratorError> {
     let mut found = Vec::new();
     let dir = AgentConfig::surfaces_dir(state_dir);
     let entries = match fs::read_dir(dir) {
@@ -1346,7 +1378,8 @@ fn single_active_pairing(state_dir: &Path) -> Result<Option<SurfaceBinding>, Orc
     }
     // Never refuse because several surfaces are paired: the most recently paired or active
     // one wins, and the surface id breaks a timestamp tie so the choice is deterministic.
-    found.sort_by(|a, b| (a.1, a.0.surface.0.as_str()).cmp(&(b.1, b.0.surface.0.as_str())));
+    let rank = |binding: &SurfaceBinding| prefer.is_some_and(|session| &binding.session == session);
+    found.sort_by(|a, b| (rank(&a.0), a.1, a.0.surface.0.as_str()).cmp(&(rank(&b.0), b.1, b.0.surface.0.as_str())));
     Ok(found.pop().map(|(binding, _)| binding))
 }
 
@@ -2312,7 +2345,7 @@ mod surface_switch_tests {
         pair(&state, SURFACE_A, SESSION_A);
         std::thread::sleep(std::time::Duration::from_millis(30));
         pair(&state, SURFACE_B, SESSION_B);
-        let binding = single_active_pairing(&state).unwrap().expect("a binding");
+        let binding = single_active_pairing(&state, None).unwrap().expect("a binding");
         assert_eq!(binding.surface.0, SURFACE_B);
         assert_eq!(binding.session.as_str(), SESSION_B);
     }
