@@ -16,6 +16,7 @@ import { useCluster, useClusterStore } from "./clusterStore";
 import { initializeConversations } from "./conversations";
 import { ContextPanel } from "./ContextPanel";
 import { WorkerSessionView } from "./WorkerSessionView";
+import { WorkerTerminalView } from "./WorkerTerminalView";
 import { FormClusterDialog } from "./FormClusterDialog";
 import { PromoteBackupDialog } from "./PromoteBackupDialog";
 import { ServerPage } from "./ServerPage";
@@ -258,13 +259,21 @@ export function NextShell({ bridge }: { bridge: SpiritBridge }) {
     );
   } else if (view.kind === "workerSession" && serverLabel) {
     main = (
-      <WorkerSessionView
-        key={`ws:${view.sessionId}`}
-        project={view.project}
-        jobId={view.jobId}
-        sessionId={view.sessionId}
-        onBack={() => openWorkers(view.project)}
-      />
+      <>
+        <WorkerSessionView
+          key={`ws:${view.sessionId}`}
+          project={view.project}
+          jobId={view.jobId}
+          sessionId={view.sessionId}
+          onBack={() => openWorkers(view.project)}
+        />
+        {/* The exact live terminal of the stock CLI: raw monospace, never chat bubbles. */}
+        <div className="nx-page">
+          <div className="nx-page__inner">
+            <WorkerTerminalView key={`wt:${view.sessionId}`} sessionId={view.sessionId} />
+          </div>
+        </div>
+      </>
     );
   } else if (view.kind === "workers" && serverLabel) {
     main = <WorkersPage key={`workers:${view.project}`} project={view.project} onOpenSession={() => openSession(view.project)} />;

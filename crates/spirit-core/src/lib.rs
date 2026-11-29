@@ -19,6 +19,7 @@ pub mod harnesses;
 pub mod host;
 pub mod service;
 pub mod ssh;
+pub mod terminal;
 pub mod time;
 pub mod tools;
 pub mod view;

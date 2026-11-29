@@ -14,3 +14,4 @@ pub mod local_orchestrator;
 pub mod onboarding;
 pub mod projects;
 pub mod secrets;
+pub mod terminal;

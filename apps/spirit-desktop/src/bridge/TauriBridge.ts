@@ -412,6 +412,34 @@ export class TauriBridge implements SpiritBridge {
     ): ReturnType<
       NonNullable<NonNullable<SpiritBridge["sessions"]>["ensureTakeover"]>
     > => call("session_takeover", { sessionId, action: "ensure" }),
+    readTerminal: (
+      sessionId: string,
+      scrollback?: number,
+    ): ReturnType<NonNullable<NonNullable<SpiritBridge["sessions"]>["readTerminal"]>> =>
+      call("session_terminal_read", { sessionId, scrollback: scrollback ?? null }),
+    streamTerminal: (
+      sessionId: string,
+      onSnapshot: Parameters<NonNullable<NonNullable<SpiritBridge["sessions"]>["streamTerminal"]>>[1],
+      onError?: (error: unknown) => void,
+      intervalMs = 1500,
+    ): (() => void) => {
+      let stopped = false;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const tick = async () => {
+        try {
+          const snapshot = await this.sessions.readTerminal(sessionId);
+          if (!stopped) onSnapshot(snapshot);
+        } catch (error) {
+          if (!stopped) onError?.(error);
+        }
+        if (!stopped) timer = setTimeout(() => void tick(), intervalMs);
+      };
+      void tick();
+      return () => {
+        stopped = true;
+        if (timer) clearTimeout(timer);
+      };
+    },
   };
 
   localOrchestrators = {

@@ -212,6 +212,7 @@ pub fn run() {
             commands::files::files_delete,
             commands::files::files_upload,
             commands::files::files_download,
+            commands::terminal::session_terminal_read,
         ])
         // Window close releases this process's writer children; focus/resume re-verifies
         // a lease that may have gone stale while the app slept. Both hooks are bounded

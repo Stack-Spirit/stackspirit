@@ -9,6 +9,7 @@ import type {
   ToolsListView,
   ToolsProbeReport,
   ToolsTarget,
+  TerminalSnapshotView,
 } from "./SpiritBridge";
 import type {
   ActionResult,
@@ -1627,7 +1628,46 @@ export class MockBridge implements SpiritBridge {
     },
   };
 
+  readonly terminalReads: string[] = [];
+
   sessionsApi = {
+    readTerminal: async (sessionId: string): Promise<TerminalSnapshotView> => {
+      this.terminalReads.push(sessionId);
+      const n = this.terminalReads.length;
+      return {
+        text: [
+          "\u001b[32m●\u001b[0m Claude Code v2.1 · mock worker session",
+          "\u001b[2m> reading crates/spirit-core/src/lib.rs\u001b[0m",
+          `  \u001b[36m✓\u001b[0m cargo test -p spirit-core  (refresh ${n})`,
+        ].join("\n"),
+        lines: 3,
+        truncated: false,
+      };
+    },
+    streamTerminal: (
+      sessionId: string,
+      onSnapshot: (snapshot: TerminalSnapshotView) => void,
+      onError?: (error: unknown) => void,
+      intervalMs = 1500,
+    ): (() => void) => {
+      let stopped = false;
+      const tick = () => {
+        void this.sessionsApi.readTerminal(sessionId).then(
+          (snapshot) => {
+            if (!stopped) onSnapshot(snapshot);
+          },
+          (error) => {
+            if (!stopped) onError?.(error);
+          },
+        );
+      };
+      tick();
+      const timer = setInterval(tick, intervalMs);
+      return () => {
+        stopped = true;
+        clearInterval(timer);
+      };
+    },
     list: async (): Promise<SessionCardView[]> =>
       clone(this.fleetView?.sessions ?? []),
     takeoverSession: async (sessionId: string): Promise<SessionTakeoverResult> => {

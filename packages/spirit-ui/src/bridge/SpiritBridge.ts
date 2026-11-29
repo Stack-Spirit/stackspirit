@@ -109,6 +109,13 @@ import type {
  * never constructs that origin.
  */
 /** The host's up-front answer to "can this Mac take over?". Safe fields only. */
+/** One sanitized capture of a stock CLI's live tmux pane (SGR colour only; read-only). */
+export interface TerminalSnapshotView {
+  text: string;
+  lines: number;
+  truncated: boolean;
+}
+
 export interface SessionTakeoverCapability {
   can_take_over: boolean;
   local_node: string | null;
@@ -641,6 +648,22 @@ export interface SpiritBridge {
      * writer lease afterwards.
      */
     ensureTakeover?(sessionId: string): Promise<SessionTakeoverCapability>;
+    /**
+     * Reads the exact live terminal (tmux pane) of a worker or stock-CLI session on the
+     * Always-On Machine. Read-only: nothing is ever sent to the pane. The output is
+     * sanitized to SGR colour sequences and bounded.
+     */
+    readTerminal?(sessionId: string, scrollback?: number): Promise<TerminalSnapshotView>;
+    /**
+     * Follows the live terminal: calls `onSnapshot` with each fresh capture (and `onError`
+     * on a failed read) until the returned function is called.
+     */
+    streamTerminal?(
+      sessionId: string,
+      onSnapshot: (snapshot: TerminalSnapshotView) => void,
+      onError?: (error: unknown) => void,
+      intervalMs?: number,
+    ): () => void;
   };
 
   /**

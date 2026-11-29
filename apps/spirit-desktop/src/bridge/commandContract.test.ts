@@ -98,4 +98,11 @@ describe("TauriBridge command contract", () => {
       expect(registered.has(command), command).toBe(true);
     }
   });
+
+  it("registers the read-only session terminal command the bridge calls", () => {
+    expect(bridgeCommands().has("session_terminal_read")).toBe(true);
+    expect(registeredCommands().has("session_terminal_read")).toBe(true);
+    // The terminal view is read-only: no send-keys style command exists.
+    expect([...registeredCommands()].filter((name) => /terminal.*(write|send|input)/.test(name))).toEqual([]);
+  });
 });
