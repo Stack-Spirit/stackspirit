@@ -3396,12 +3396,16 @@ button.nx-composer__start:hover {
 
 .nx-drawer__body {
   flex: 1;
+  min-width: 0;
   min-height: 0;
+  overflow-x: hidden;
   overflow-y: auto;
 }
 
 .nx-panel__section {
   display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
   gap: 10px;
   padding: 16px 18px;
   border-bottom: 1px solid var(--nx-line);
@@ -3463,18 +3467,23 @@ button.nx-composer__start:hover {
 
 .nx-kv {
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+  min-width: 0;
   gap: 7px 14px;
   margin: 0;
   font-size: 13px;
 }
 
 .nx-kv dt {
+  min-width: 0;
   color: var(--nx-muted);
+  overflow-wrap: anywhere;
 }
 
 .nx-kv dd {
+  min-width: 0;
   margin: 0;
+  overflow-wrap: anywhere;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   text-align: right;
@@ -3485,9 +3494,22 @@ button.nx-composer__start:hover {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  min-width: 0;
+}
+
+/* Long job ids wrap in the inspector rail instead of ellipsising. */
+.nx-job-head .nx-row__id {
+  max-width: none;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  text-align: right;
+  text-overflow: clip;
+  white-space: normal;
 }
 
 .nx-job-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
   margin: 0;
   font-size: 15px;
   font-weight: 600;

@@ -121,6 +121,36 @@ pub fn effective_config(deps: &Deps) -> Arc<VowpConfig> {
     cell_for(deps).current()
 }
 
+/// Returns the config a reader should show right now, without applying anything.
+///
+/// The supervisor swaps the effective config only on its own reload tick, and a process that
+/// never ticks (a CLI or desktop snapshot) holds the startup document forever. A reader such
+/// as the fleet snapshot must still show the ladder a pending job will dispatch on, so this
+/// compares the on-disk fingerprint (mtime and digest of `vowp.toml` plus node `config.toml`)
+/// with the applied one and parses the disk config when they differ. Nothing is swapped,
+/// recorded or written. A missing or invalid file keeps the effective config, matching the
+/// reload's own keep-the-previous-config rule.
+pub fn live_config(deps: &Deps, project_root: Option<&Path>) -> Arc<VowpConfig> {
+    let effective = effective_config(deps);
+    let root = project_root
+        .map(Path::to_path_buf)
+        .or_else(|| deps.config.project.path.as_ref().map(PathBuf::from));
+    let Some(root) = root else {
+        return effective;
+    };
+    let Ok(Some(disk)) = fingerprint_at(&root, deps.paths.root()) else {
+        return effective;
+    };
+    if cell_for(deps).applied().as_ref() == Some(&disk) {
+        return effective;
+    }
+    let path = vowp_protocol::brand::project_config_path(&root);
+    match load_config(deps, &path) {
+        Ok(config) => Arc::new(config),
+        Err(_) => effective,
+    }
+}
+
 /// Returns the provider concurrency left for new dispatch, keyed by configured provider.
 ///
 /// Open runs are counted against the current cap. A lowered cap therefore yields zero free

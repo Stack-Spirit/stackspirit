@@ -1926,3 +1926,62 @@ fn running_card_never_invents_usage_or_cost_for_subscriptions() {
     assert_eq!(card.cost_usd, None);
     assert_eq!(card.context_window, None);
 }
+
+/// Writes the fixture's alpha `vowp.toml` with `[profiles.worker]` set to one ladder rung.
+fn write_alpha_config(fixture: &Fixture, rung: &str) {
+    let mut table: toml::Table =
+        toml::from_str(&toml::to_string(&*fixture.deps.config).expect("config toml")).expect("config table");
+    let profiles = table
+        .get_mut("profiles")
+        .and_then(toml::Value::as_table_mut)
+        .expect("profiles table");
+    let worker = profiles
+        .get_mut("worker")
+        .and_then(toml::Value::as_table_mut)
+        .expect("worker profile");
+    worker.insert(
+        "ladder".to_owned(),
+        toml::Value::Array(vec![toml::Value::String(rung.to_owned())]),
+    );
+    let path = fixture._alpha_dir.path().join("vowp.toml");
+    std::fs::write(&path, toml::to_string(&table).expect("toml")).expect("write config");
+}
+
+#[test]
+fn planned_executor_follows_profile_edits_without_a_restart() {
+    let fixture = Fixture::new();
+    fixture.job(&fixture.alpha, "p01-pending", 50);
+    let planned = |fixture: &Fixture| {
+        fixture
+            .snapshot()
+            .projects
+            .iter()
+            .find(|p| p.name == fixture.alpha)
+            .expect("alpha")
+            .queue
+            .iter()
+            .find(|card| card.job.as_str() == "p01-pending")
+            .expect("queue card")
+            .planned_executor
+            .clone()
+    };
+
+    write_alpha_config(&fixture, "opencode:deepseek/deepseek-flash");
+    assert_eq!(planned(&fixture).as_deref(), Some("opencode:deepseek/deepseek-flash"));
+
+    // The same Deps (no supervisor restart, no reload tick) sees the edited ladder. A
+    // distinct length guarantees a new fingerprint even on coarse-mtime filesystems.
+    write_alpha_config(&fixture, "claude-code:claude-sonnet-5-5@medium");
+    assert_eq!(
+        planned(&fixture).as_deref(),
+        Some("claude-code:claude-sonnet-5-5@medium")
+    );
+
+    // An invalid edit keeps the last good config instead of blanking the card.
+    std::fs::write(fixture._alpha_dir.path().join("vowp.toml"), "not [valid").expect("write");
+    assert_eq!(
+        planned(&fixture).as_deref(),
+        Some("opencode:deepseek/deepseek-flash"),
+        "falls back to the effective (startup) config"
+    );
+}

@@ -47,7 +47,9 @@ pub(crate) fn project_read(
     })?;
     let open_runs = store.open_runs()?;
 
-    let config = deps.config_now();
+    // Pending jobs must show the ladder they will dispatch on now, not the startup one.
+    let project_root = (project.name == deps.config.project.name).then(|| std::path::PathBuf::from(&project.path));
+    let config = crate::capacity::reload::live_config(deps, project_root.as_deref());
     let mut running = Vec::new();
     for job in jobs.iter().filter(|job| job.state.holds_lock()) {
         let run = open_runs.iter().rev().find(|run| run.job_id.as_ref() == Some(&job.id));
