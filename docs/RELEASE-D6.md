@@ -119,6 +119,21 @@ refusal names the exact prerequisite (`local_orchestrator_gate`, `local_agent_co
 evidence only when its name equals the gate node, and the requested target node must equal that
 same node. A stale card from another connection does not authorize an action.
 
+**Resume and stale node cards.** `orchestrator_resume` reads the orchestrator's own card and
+distinguishes two cases when it names a node other than this Mac's active local-agent node:
+
+- **Stale stopped card (eligible for re-home).** The orchestrator is `stopped`. The backend drops
+  any stale stored node card, re-checks the guard against the active node, runs
+  `vowp orchestrator move <name> --node <active>` and then `resume`, so the Resume/Start button
+  works in one click instead of refusing with "node X is not the active local-agent node Y".
+- **Active other-node ownership (still refused).** The orchestrator is in any other state
+  (running, starting, degraded, ...) on another node. Resume refuses with `node_name` and names
+  an explicit takeover. Only the separate `orchestrator_takeover` call moves it; a resume never
+  re-homes a live orchestrator silently.
+
+A card on the active node resumes in place with no move. `orchestrator_new` has no card to
+refresh, so a stale or other-node target stays refused there.
+
 ### 2.3 Node scoping: no borrowed agent state
 
 A home-hosted or other-node card must not borrow the Mac agent's state. `agent_describes_orchestrator`

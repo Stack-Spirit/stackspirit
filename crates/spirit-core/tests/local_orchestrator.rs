@@ -852,6 +852,8 @@ fn d6_agent_last_error_scrubs_a_quoted_absolute_path() {
     }
 }
 
+// `orchestrator_new` has no existing card to refresh, so a stale/other-node target stays
+// refused. A *stopped* orchestrator card is different: see the `d6_resume_*` tests.
 #[test]
 fn d6_guard_refuses_a_stale_node_card_or_target_from_another_node() {
     let snapshot = ready_snapshot();
@@ -896,6 +898,7 @@ fn d6_guard_refuses_a_stale_node_card_or_target_from_another_node() {
     assert!(error.message.contains("node_name"), "{error}");
 }
 
+// Same boundary as above for create: only resume of a stopped card may re-home.
 #[tokio::test]
 async fn d6_orchestrator_new_refuses_a_stale_other_node_card_before_the_command() {
     let client = fresh_mock().with_orchestrator_new_result(orchestrator_card("vowp-local"));
@@ -1351,4 +1354,86 @@ fn opencode_and_canonical_cards_outrank_chat_stubs() {
     assert_eq!(select(&cards, "stackspirit").unwrap().name, "stackspirit");
     // A chat stub is still found when it is all there is.
     assert_eq!(select(&[chat], "stackspirit").unwrap().name, "local-chat");
+}
+
+async fn resume_core(client: &MockVowpClient) -> SpiritCore {
+    let core = connected_core(client).await;
+    core.set_gates(ready_snapshot());
+    core.set_local_agent_paths(&[path_map()]);
+    core
+}
+
+fn card_on(name: &str, node: &str, state: &str) -> OrchestratorCard {
+    let mut card = orchestrator_card(name);
+    card.node = Some(NodeName::parse(node).unwrap());
+    card.state = state.to_owned();
+    card.project = Some(ProjectName::parse("vowp").unwrap());
+    card
+}
+
+#[tokio::test]
+async fn d6_resume_rehomes_a_stopped_card_naming_a_stale_node() {
+    let client =
+        fresh_mock().with_orchestrators(vec![card_on("vowp-local", "local-mac", "stopped")]);
+    let core = resume_core(&client).await;
+    let mut stale = node_card();
+    stale.name = NodeName::parse("local-mac").unwrap();
+    core.set_local_node_card(&stale);
+
+    let view = core
+        .orchestrator_resume(&client, "vowp-local", Some("vowp"), Some("local-mac"))
+        .await
+        .unwrap();
+    assert_eq!(view.name, "vowp-local");
+    assert_eq!(
+        client.orchestrator_move_calls(),
+        vec![(
+            "vowp-local".to_owned(),
+            OrchestratorMoveTarget::Node {
+                node: "mac-studio".to_owned()
+            }
+        )]
+    );
+    assert_eq!(client.orchestrator_resume_calls(), vec!["vowp-local"]);
+    assert!(
+        core.local_orchestrator_state().node.is_none(),
+        "stale card dropped"
+    );
+}
+
+#[tokio::test]
+async fn d6_resume_refuses_a_live_orchestrator_owned_by_another_node() {
+    let client =
+        fresh_mock().with_orchestrators(vec![card_on("vowp-local", "other-node", "running")]);
+    let core = resume_core(&client).await;
+
+    let error = core
+        .orchestrator_resume(&client, "vowp-local", Some("vowp"), Some("other-node"))
+        .await
+        .unwrap_err();
+    assert!(error.message.contains("node_name"), "{error}");
+    assert!(error.message.contains("takeover"), "{error}");
+    assert!(client.orchestrator_move_calls().is_empty());
+    assert!(client.orchestrator_resume_calls().is_empty());
+
+    // The explicit takeover is the only way to move it.
+    core.orchestrator_takeover(&client, "vowp-local", Some("vowp"))
+        .await
+        .unwrap();
+    assert_eq!(client.orchestrator_move_calls().len(), 1);
+    assert_eq!(client.orchestrator_resume_calls(), vec!["vowp-local"]);
+}
+
+#[tokio::test]
+async fn d6_resume_on_the_active_node_does_not_move() {
+    let client =
+        fresh_mock().with_orchestrators(vec![card_on("vowp-local", "mac-studio", "stopped")]);
+    let core = resume_core(&client).await;
+    core.set_local_node_card(&node_card());
+
+    core.orchestrator_resume(&client, "vowp-local", Some("vowp"), Some("mac-studio"))
+        .await
+        .unwrap();
+    assert!(client.orchestrator_move_calls().is_empty());
+    assert_eq!(client.orchestrator_resume_calls(), vec!["vowp-local"]);
 }

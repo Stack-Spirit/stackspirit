@@ -205,6 +205,18 @@ pub struct LocalOrchestratorState {
 }
 
 impl LocalOrchestratorState {
+    /// Drops a stored node card that names a node other than `active`.
+    ///
+    /// Returns true when a stale card was dropped. A card for the active node is kept.
+    pub fn drop_stale_node(&mut self, active: &str) -> bool {
+        if self.node.as_ref().is_some_and(|node| node.name != active) {
+            self.node = None;
+            true
+        } else {
+            false
+        }
+    }
+
     /// Replaces the known path maps from a fresh `vowp agent paths ls --json`.
     pub fn set_path_maps(&mut self, maps: &[AgentPathMap]) {
         self.path_maps.clear();
@@ -265,6 +277,15 @@ impl LocalOrchestratorGuard {
             local_agent: snapshot.local_agent.clone(),
             node: state.node.clone(),
             path_map: LocalPathMapStatus::NotRequired,
+        }
+    }
+
+    /// The node the gate validated as this Mac's active local-agent node, when any.
+    #[must_use]
+    pub fn active_node(&self) -> Option<&str> {
+        match &self.gate {
+            LocalOrchestratorGate::Ready { node, .. } => node.as_deref(),
+            _ => None,
         }
     }
 

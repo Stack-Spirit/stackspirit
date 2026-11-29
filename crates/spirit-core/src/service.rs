@@ -9,7 +9,8 @@ use serde::{Deserialize, Serialize};
 use crate::connection::{ConnectionManager, ConnectionSnapshot, PollPolicy, SpiritEvent};
 use crate::engine::gate::GateSnapshot;
 use crate::engine::local::{
-    LocalNodeState, LocalOrchestratorAction, LocalOrchestratorGuard, LocalOrchestratorState,
+    LocalNodeState, LocalOrchestratorAction, LocalOrchestratorGuard, LocalOrchestratorPrerequisite,
+    LocalOrchestratorState, refusal,
 };
 use crate::engine::{
     EngineChoice, EngineStatus, EngineSupervisor, Keychain, KeychainError, ModelChoice,
@@ -658,8 +659,96 @@ impl SpiritCore {
     ) -> Result<OrchestratorView, SpiritError> {
         validate_orchestrator_name(name)?;
         self.require_connected_host()?;
+        let listed = client
+            .orchestrator_list()
+            .await?
+            .into_iter()
+            .find(|card| card.name == name);
+        let active = self
+            .local_orchestrator_guard(project)
+            .active_node()
+            .map(str::to_owned);
+        if let (Some(card), Some(active)) = (&listed, &active) {
+            if let Some(owner) = card.node.as_ref().map(NodeName::as_str) {
+                if owner != active {
+                    if card.state != "stopped" {
+                        // Another node owns a live orchestrator: never re-home silently.
+                        return Err(refusal(
+                            LocalOrchestratorPrerequisite::NodeName,
+                            format!(
+                                "orchestrator {name} is {} on node {owner}, not the active \
+                                 local-agent node {active}; use an explicit takeover",
+                                card.state
+                            ),
+                        ));
+                    }
+                    // Stopped card naming a stale node: refresh it and start on the
+                    // active node instead.
+                    return self.rehome_and_resume(client, name, project, active).await;
+                }
+            }
+            // The card names the active node (or none): resume against that node.
+            self.local_orchestrator_guard(project).ensure(
+                LocalOrchestratorAction::OrchestratorResume,
+                card.node.as_ref().map(NodeName::as_str),
+            )?;
+            let card = client.orchestrator_resume(name).await?;
+            return Ok(OrchestratorView::from_card(&card));
+        }
         self.local_orchestrator_guard(project)
             .ensure(LocalOrchestratorAction::OrchestratorResume, node)?;
+        let card = client.orchestrator_resume(name).await?;
+        Ok(OrchestratorView::from_card(&card))
+    }
+
+    /// Explicitly takes over an orchestrator owned by another node and starts it on this
+    /// Mac's active local-agent node. Never called implicitly by a resume.
+    pub async fn orchestrator_takeover(
+        &self,
+        client: &dyn VowpClient,
+        name: &str,
+        project: Option<&str>,
+    ) -> Result<OrchestratorView, SpiritError> {
+        validate_orchestrator_name(name)?;
+        self.require_connected_host()?;
+        let Some(active) = self
+            .local_orchestrator_guard(project)
+            .active_node()
+            .map(str::to_owned)
+        else {
+            return Err(refusal(
+                LocalOrchestratorPrerequisite::NodeName,
+                "the gate has no validated active local-agent node to take over onto",
+            ));
+        };
+        self.rehome_and_resume(client, name, project, &active).await
+    }
+
+    /// Drops the stale node card, re-checks the guard against the active node, moves the
+    /// orchestrator there and resumes it.
+    async fn rehome_and_resume(
+        &self,
+        client: &dyn VowpClient,
+        name: &str,
+        project: Option<&str>,
+        active: &str,
+    ) -> Result<OrchestratorView, SpiritError> {
+        self.local_orchestrator
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .drop_stale_node(active);
+        self.local_orchestrator_guard(project)
+            .ensure(LocalOrchestratorAction::OrchestratorMove, Some(active))?;
+        self.local_orchestrator_guard(project)
+            .ensure(LocalOrchestratorAction::OrchestratorResume, Some(active))?;
+        client
+            .orchestrator_move(
+                name,
+                OrchestratorMoveTarget::Node {
+                    node: active.to_owned(),
+                },
+            )
+            .await?;
         let card = client.orchestrator_resume(name).await?;
         Ok(OrchestratorView::from_card(&card))
     }
