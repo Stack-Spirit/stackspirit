@@ -263,6 +263,180 @@ pub async fn session_takeover(
         .await
 }
 
+/// What the host knows up front about taking a session over from this Mac.
+///
+/// It carries only safe fields: no path, token, pairing code or surface id.
+#[derive(Debug, Clone, Serialize)]
+pub struct SessionTakeoverCapability {
+    /// True when one click can reach a writer: the local agent runs, can be started, or
+    /// this Mac can be paired as part of the click.
+    pub can_take_over: bool,
+    /// The local node name, when known.
+    pub local_node: Option<String>,
+    /// `running`, `stopped` or `unpaired`.
+    pub local_agent_state: &'static str,
+    /// A short, path-free reason, set when `can_take_over` is false or work is needed.
+    pub reason: Option<String>,
+}
+
+fn capability_from_status(
+    status: &spirit_core::view::LocalAgentView,
+    connected: bool,
+) -> SessionTakeoverCapability {
+    let (agent_state, can, reason): (&'static str, bool, Option<&str>) = match status.state.as_str()
+    {
+        "connected" | "connecting" | "reconnecting" => ("running", connected, None),
+        "stopped" => (
+            "stopped",
+            connected,
+            Some("The local agent is stopped; Take over starts it."),
+        ),
+        "not_enrolled" | "revoked" | "superseded" => (
+            "unpaired",
+            connected,
+            Some("This Mac is not paired; Take over pairs it first."),
+        ),
+        "incompatible" => ("stopped", false, Some("The local agent needs an update.")),
+        _ => (
+            "stopped",
+            false,
+            Some("The local agent is not installed on this Mac."),
+        ),
+    };
+    let reason = if connected || !can {
+        reason.map(str::to_owned)
+    } else {
+        Some("Connect to your server first.".to_owned())
+    };
+    SessionTakeoverCapability {
+        can_take_over: can,
+        local_node: status.node.clone(),
+        local_agent_state: agent_state,
+        reason,
+    }
+}
+
+async fn read_capability(state: &AppState) -> CommandResult<SessionTakeoverCapability> {
+    let connected = state.connection_manager().await.status().state == "connected";
+    let local = state.local_agent();
+    let core = state.core().await;
+    let status = core.agent_status(local.as_ref()).await?;
+    let mut capability = capability_from_status(&status, connected);
+    if capability.local_node.is_none() {
+        capability.local_node = core.local_orchestrator_state().node.map(|node| node.name);
+    }
+    Ok(capability)
+}
+
+/// Reads the take-over capability without changing anything. The chat view calls it on
+/// load only; it never attaches, starts the agent or pairs.
+#[tauri::command]
+pub async fn session_takeover_capability(
+    state: State<'_, AppState>,
+) -> CommandResult<SessionTakeoverCapability> {
+    read_capability(state.inner()).await
+}
+
+/// The ensure half of Take over: starts the local agent when stopped and pairs this Mac
+/// when it is not paired. The renderer then acquires the writer lease and refreshes.
+///
+/// Home-side pairing issues a one-time code that is redeemed here and never returned to
+/// the renderer.
+#[tauri::command]
+pub async fn session_takeover_ensure(
+    state: State<'_, AppState>,
+    session_id: String,
+) -> CommandResult<SessionTakeoverCapability> {
+    SessionId::parse(&session_id)?;
+    let mut capability = read_capability(state.inner()).await?;
+    if !capability.can_take_over {
+        return Err(SpiritError::new(
+            SpiritErrorCode::Gate,
+            "chat_gated: this Mac cannot take a session over right now",
+        )
+        .with_hint(capability.reason.clone().unwrap_or_default()));
+    }
+    if capability.local_agent_state == "stopped" {
+        start_local_agent(state.inner()).await?;
+        capability = read_capability(state.inner()).await?;
+    }
+    if capability.local_agent_state == "unpaired" {
+        pair_this_mac(state.inner(), &session_id).await?;
+        capability = read_capability(state.inner()).await?;
+    }
+    Ok(capability)
+}
+
+/// Starts `vowp agent run` detached and waits briefly for it to report a live state.
+async fn start_local_agent(state: &AppState) -> Result<(), SpiritError> {
+    let mut command =
+        tokio::process::Command::new(spirit_core::ssh::command::local_engine_binary());
+    command
+        .args(["agent", "run"])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .kill_on_drop(false);
+    command.spawn().map_err(|_| {
+        SpiritError::new(
+            SpiritErrorCode::Gate,
+            "chat_gated: the local agent could not be started",
+        )
+        .with_hint("Install or repair VOWP on this Mac, then try again.")
+    })?;
+    let local = state.local_agent();
+    for _ in 0..20 {
+        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+        let core = state.core().await;
+        if let Ok(status) = core.agent_status(local.as_ref()).await {
+            if matches!(
+                status.state.as_str(),
+                "connected" | "connecting" | "reconnecting" | "not_enrolled"
+            ) {
+                return Ok(());
+            }
+        }
+    }
+    Err(SpiritError::new(
+        SpiritErrorCode::Gate,
+        "chat_gated: the local agent did not start in time",
+    )
+    .with_hint("Try Take over again in a moment."))
+}
+
+/// Pairs this Mac: the home issues a one-time surface code, the local agent redeems it.
+async fn pair_this_mac(state: &AppState, session_id: &str) -> Result<(), SpiritError> {
+    let client = state.client()?;
+    let project = state
+        .connection_manager()
+        .await
+        .fleet_view()
+        .and_then(|view| view.project_for_session(session_id));
+    let node = resolve_local_node(state, client.as_ref(), project.as_deref()).await?;
+    let local = state.local_agent();
+    let core = state.core().await;
+    let pairing = core
+        .surface_pair(
+            client.as_ref(),
+            spirit_core::wire::SurfacePairRequest {
+                session: session_id.to_owned(),
+                node,
+                kind: spirit_core::wire::SurfaceKind::Chat,
+                app: Some("stackspirit".to_owned()),
+                replace: None,
+            },
+        )
+        .await?;
+    let request = spirit_core::vowp::AgentPairRequest::new(
+        pairing.code().clone(),
+        pairing.surface.clone(),
+        pairing.session.clone(),
+        pairing.app.clone(),
+    );
+    core.agent_pair(local.as_ref(), request).await?;
+    Ok(())
+}
+
 /// The local node name for `--node`, never supplied by the renderer.
 ///
 /// The chat screen never opens Settings, so the cached node card can be empty after a

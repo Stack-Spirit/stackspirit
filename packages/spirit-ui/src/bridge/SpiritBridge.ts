@@ -108,6 +108,14 @@ import type {
  * preview assistant message says it is a preview in its first paragraph; a real bridge
  * never constructs that origin.
  */
+/** The host's up-front answer to "can this Mac take over?". Safe fields only. */
+export interface SessionTakeoverCapability {
+  can_take_over: boolean;
+  local_node: string | null;
+  local_agent_state: "running" | "stopped" | "unpaired";
+  reason: string | null;
+}
+
 export interface ChatBridgeSurface {
   /** Ensure the engine/endpoint and attach/create the native session; idempotent. */
   start(input: ChatStartInput): Promise<ChatSessionView>;
@@ -622,6 +630,17 @@ export interface SpiritBridge {
      * never faked.
      */
     takeoverSession(sessionId: string): Promise<SessionTakeoverResult>;
+    /**
+     * Reads, without side effects, what Take over would need on this Mac. Called when a
+     * chat view loads; it never attaches, starts the agent or pairs.
+     */
+    takeoverCapability?(): Promise<SessionTakeoverCapability>;
+    /**
+     * The ensure half of Take over: starts the local agent when stopped and pairs this
+     * Mac when unpaired, then returns the refreshed capability. The caller acquires the
+     * writer lease afterwards.
+     */
+    ensureTakeover?(sessionId: string): Promise<SessionTakeoverCapability>;
   };
 
   /**

@@ -4,7 +4,10 @@ import axe from "axe-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { MockBridge } from "../../bridge/MockBridge";
-import type { SpiritBridge } from "../../bridge/SpiritBridge";
+import type {
+  SessionTakeoverCapability,
+  SpiritBridge,
+} from "../../bridge/SpiritBridge";
 import type {
   ChatAccess,
   ChatOwnershipView,
@@ -57,6 +60,8 @@ interface WriterPatch {
   /** Extra wire fields planted by a test; the UI must never render them. */
   leak?: Record<string, unknown>;
   releaseError?: unknown;
+  /** The host's up-front capability; absent keeps an older bridge. */
+  capability?: SessionTakeoverCapability;
 }
 
 const bridges: MockBridge[] = [];
@@ -93,6 +98,17 @@ function patchWriter(bridge: MockBridge, patch: WriterPatch) {
     latest = next;
     return next;
   };
+
+  const readCapability = vi.fn(async () => patch.capability as SessionTakeoverCapability);
+  const ensure = vi.fn(async (_session: string): Promise<SessionTakeoverCapability> => {
+    void _session;
+    return { ...(patch.capability as SessionTakeoverCapability), local_agent_state: "running" };
+  });
+  const sessions = bridge.sessions as unknown as Record<string, unknown> | undefined;
+  if (patch.capability && sessions) {
+    sessions.takeoverCapability = readCapability;
+    sessions.ensureTakeover = ensure;
+  }
 
   const requireLatest = (): ChatSessionView => {
     if (!latest) throw new Error("chat.start must run before a writer action");
@@ -136,7 +152,7 @@ function patchWriter(bridge: MockBridge, patch: WriterPatch) {
   });
   chat.releaseWriter = releaseWriter;
 
-  return { takeOver, releaseWriter };
+  return { takeOver, releaseWriter, readCapability, ensure };
 }
 
 async function openGlobal(patch: WriterPatch = {}) {
@@ -186,7 +202,7 @@ describe("chat writer takeover", () => {
 
     await user.click(await screen.findByTestId("writer-take-over"));
     const dialog = await screen.findByRole("alertdialog", {
-      name: "Take over this session?",
+      name: "Take over from macbook?",
     });
     expect(dialog).toHaveTextContent(
       "OpenCode · macbook is writing in this session. (Running) Taking over makes the other app read-only.",
@@ -219,7 +235,7 @@ describe("chat writer takeover", () => {
     expect(screen.getByRole("textbox", { name: "Message" })).toBeDisabled();
   });
 
-  it("attaches without the replace flag when no one is writing", async () => {
+  it("attaches without the replace flag or a dialog when no one is writing", async () => {
     const { user, takeOver } = await openGlobal({
       writer: AVAILABLE_WRITER,
       ownership: null,
@@ -227,16 +243,94 @@ describe("chat writer takeover", () => {
     });
 
     await user.click(await screen.findByTestId("writer-take-over"));
-    const dialog = await screen.findByRole("alertdialog", {
-      name: "Take over this session?",
-    });
-    expect(dialog).toHaveTextContent(
-      "No one is writing in this session. Taking over makes this window the writer.",
-    );
-    await user.click(within(dialog).getByRole("button", { name: "Take over" }));
 
     await waitFor(() => expect(takeOver).toHaveBeenCalledWith("global", false));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(await screen.findByTestId("writer-release")).toBeInTheDocument();
+  });
+
+  it("takes over in one click when this Mac is paired and never attaches on load", async () => {
+    const { user, takeOver, ensure, readCapability } = await openGlobal({
+      writer: AVAILABLE_WRITER,
+      ownership: null,
+      access: "read_only",
+      capability: {
+        can_take_over: true,
+        local_node: "macbook",
+        local_agent_state: "running",
+        reason: null,
+      },
+    });
+
+    const button = await screen.findByTestId("writer-take-over");
+    expect(button).toHaveTextContent("Take over");
+    await waitFor(() => expect(readCapability).toHaveBeenCalled());
+    expect(takeOver).not.toHaveBeenCalled();
+    expect(ensure).not.toHaveBeenCalled();
+
+    await user.click(button);
+
+    expect(await screen.findByTestId("writer-release")).toBeInTheDocument();
+    expect(takeOver).toHaveBeenCalledTimes(1);
+    expect(takeOver).toHaveBeenCalledWith("global", false);
+    expect(ensure).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+
+  it("pairs this Mac as part of the click, then takes over", async () => {
+    const { user, takeOver, ensure } = await openGlobal({
+      writer: AVAILABLE_WRITER,
+      ownership: null,
+      access: "read_only",
+      capability: {
+        can_take_over: true,
+        local_node: "macbook",
+        local_agent_state: "unpaired",
+        reason: "This Mac is not paired; Take over pairs it first.",
+      },
+    });
+
+    const button = await screen.findByTestId("writer-take-over");
+    expect(button).toHaveTextContent("Pair this Mac");
+    expect(ensure).not.toHaveBeenCalled();
+    expect(takeOver).not.toHaveBeenCalled();
+
+    await user.click(button);
+
+    expect(await screen.findByTestId("writer-release")).toBeInTheDocument();
+    expect(ensure).toHaveBeenCalledWith("global");
+    expect(takeOver).toHaveBeenCalledWith("global", false);
+    expect(ensure.mock.invocationCallOrder[0]).toBeLessThan(
+      takeOver.mock.invocationCallOrder[0] as number,
+    );
+  });
+
+  it("asks once before taking over from a node that is actively writing", async () => {
+    const { user, takeOver, ensure } = await openGlobal({
+      writer: AVAILABLE_WRITER,
+      ownership: FOREIGN_OWNER,
+      access: "read_only",
+      capability: {
+        can_take_over: true,
+        local_node: "macbook",
+        local_agent_state: "stopped",
+        reason: "The local agent is stopped; Take over starts it.",
+      },
+    });
+
+    await user.click(await screen.findByTestId("writer-take-over"));
+    const dialog = await screen.findByRole("alertdialog", {
+      name: "Take over from macbook?",
+    });
+    expect(takeOver).not.toHaveBeenCalled();
+    expect(ensure).not.toHaveBeenCalled();
+
+    await user.click(within(dialog).getByRole("button", { name: "Take over" }));
+
+    expect(await screen.findByTestId("writer-release")).toBeInTheDocument();
+    expect(ensure).toHaveBeenCalledTimes(1);
+    expect(takeOver).toHaveBeenCalledWith("global", true);
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
   });
 
   it("shows the node-hosted reason and never offers a takeover action", async () => {
@@ -310,7 +404,7 @@ describe("chat writer takeover", () => {
 
     await user.click(trigger);
     let dialog = await screen.findByRole("alertdialog", {
-      name: "Take over this session?",
+      name: "Take over from macbook?",
     });
     const cancel = within(dialog).getByRole("button", { name: "Cancel" });
     const confirm = within(dialog).getByRole("button", { name: "Take over" });
@@ -327,7 +421,7 @@ describe("chat writer takeover", () => {
 
     await user.click(trigger);
     dialog = await screen.findByRole("alertdialog", {
-      name: "Take over this session?",
+      name: "Take over from macbook?",
     });
     expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus();
     await user.keyboard("{Escape}");
@@ -395,7 +489,7 @@ describe("chat writer takeover", () => {
     expectNoLeaks();
 
     await user.click(screen.getByTestId("writer-take-over"));
-    await screen.findByRole("alertdialog", { name: "Take over this session?" });
+    await screen.findByRole("alertdialog", { name: "Take over from macbook?" });
     expectNoLeaks();
 
     await user.click(
@@ -420,7 +514,7 @@ describe("chat writer takeover", () => {
       await expectNoWcagViolations();
 
       await user.click(screen.getByTestId("writer-take-over"));
-      await screen.findByRole("alertdialog", { name: "Take over this session?" });
+      await screen.findByRole("alertdialog", { name: "Take over from macbook?" });
       await expectNoWcagViolations();
 
       await user.click(

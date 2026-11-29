@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 
 import { errorTitle, toSpiritError, type SpiritError } from "../bridge/errors";
+import type { SessionTakeoverCapability } from "../bridge/SpiritBridge";
 import type {
   ChatModelView,
   ChatOwnershipView,
@@ -595,6 +596,11 @@ function writerErrorCopy(error: SpiritError): string {
   }
 }
 
+/** The node (or label) to name in "Take over from <node>?". */
+function ownerNodeName(owner: ChatOwnershipView | null): string {
+  return owner?.node?.trim() || owner?.label?.trim() || "another app";
+}
+
 /** A live holder needs the replace confirmation; a stale row is replaced without it. */
 function ownerLeaseIsLive(owner: ChatOwnershipView | null): boolean {
   if (!owner) return false;
@@ -738,6 +744,8 @@ function WriterControl({
   state,
   ownership,
   canOfferTakeOver,
+  takeOverLabel,
+  capabilityReason,
   canRelease,
   error,
   takeOverRef,
@@ -749,6 +757,8 @@ function WriterControl({
   state: ChatWriterState | null;
   ownership: ChatOwnershipView | null;
   canOfferTakeOver: boolean;
+  takeOverLabel: string;
+  capabilityReason: string | null;
   canRelease: boolean;
   error: SpiritError | null;
   takeOverRef: RefObject<HTMLButtonElement | null>;
@@ -806,8 +816,7 @@ function WriterControl({
     );
   }
 
-  const canOffer =
-    state === "available" && canOfferTakeOver;
+  const canOffer = canOfferTakeOver;
   if (canOffer) {
     return (
       <div
@@ -817,10 +826,17 @@ function WriterControl({
         aria-label="Session writer"
       >
         <span className="nx-writer__status" data-testid="writer-status">
-          {ownership
-            ? "This window is read-only. Take over to write here."
-            : "No one is writing in this session."}
+          {takeOverLabel === "Pair this Mac"
+            ? "This Mac is not paired yet. Pairing happens as part of this click."
+            : ownership
+              ? "This window is read-only. Take over to write here."
+              : "No one is writing in this session."}
         </span>
+        {capabilityReason && takeOverLabel !== "Pair this Mac" ? (
+          <span className="nx-writer__hint" data-testid="writer-capability-reason">
+            {capabilityReason}
+          </span>
+        ) : null}
         <button
           ref={takeOverRef}
           type="button"
@@ -828,7 +844,7 @@ function WriterControl({
           onClick={onTakeOver}
           data-testid="writer-take-over"
         >
-          Take over
+          {takeOverLabel}
         </button>
         {error ? (
           <p className="nx-writer__error" role="alert" data-testid="writer-error" data-code={error.code}>
@@ -1248,6 +1264,10 @@ export function ChatView({
   const [confirmingRelease, setConfirmingRelease] = useState(false);
   const [writerBusy, setWriterBusy] = useState<"takeOver" | "release" | null>(null);
   const [writerError, setWriterError] = useState<SpiritError | null>(null);
+  // The host's up-front answer, read once per session load. Reading it is side-effect
+  // free: nothing attaches, starts or pairs until the owner clicks.
+  const [capability, setCapability] = useState<SessionTakeoverCapability | null>(null);
+  const readCapability = bridge?.sessions?.takeoverCapability;
   const takeOverRef = useRef<HTMLButtonElement>(null);
   const releaseRef = useRef<HTMLButtonElement>(null);
   const focusAfterWriterAction = useRef<"takeOver" | "release" | null>(null);
@@ -1271,6 +1291,21 @@ export function ChatView({
   useEffect(() => {
     void open(session, project, "local");
   }, [open, session, project]);
+
+  useEffect(() => {
+    if (session === "setup" || session === "local" || !readCapability) return;
+    let cancelled = false;
+    readCapability()
+      .then((next) => {
+        if (!cancelled) setCapability(next);
+      })
+      .catch(() => {
+        if (!cancelled) setCapability(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [session, readCapability]);
 
   // Closing the chat view or switching sessions must not keep this app's lease. This is
   // only a release path: the Phase 3 Take over/Release controls and copy are unchanged.
@@ -1339,15 +1374,21 @@ export function ChatView({
       : writerBusy === "release"
         ? "releasing"
         : (writer?.state ?? null);
+  const unpairedMac =
+    capability !== null &&
+    capability.can_take_over &&
+    capability.local_agent_state === "unpaired";
+  const takeOverLabel = unpairedMac ? "Pair this Mac" : "Take over";
   const takeoverOffered =
     !isSetup &&
     !isLocal &&
     writerBusy === null &&
     Boolean(bridge?.chat?.takeOver) &&
     writer !== null &&
-    writer.state === "available" &&
-    writer.can_take_over &&
     writer.reason !== "node_hosted" &&
+    writer.reason !== "vowp_too_old" &&
+    ((writer.state === "available" && (writer.can_take_over || unpairedMac)) ||
+      (unpairedMac && writer.state === "unavailable" && writer.reason === "not_home")) &&
     Boolean(view?.attached);
   const canRelease =
     writer !== null && writer.can_release && Boolean(bridge?.chat?.releaseWriter);
@@ -1435,6 +1476,12 @@ export function ChatView({
     setWriterBusy("takeOver");
     setWriterError(null);
     try {
+      // One explicit ensure-and-attach: start the agent and pair this Mac when needed,
+      // then acquire the writer lease. Nothing here runs on open, focus or reconnect.
+      const ensure = bridge?.sessions?.ensureTakeover;
+      if (ensure && capability && capability.local_agent_state !== "running") {
+        setCapability(await ensure(session));
+      }
       const next = await action(session, replaceHolder);
       useConversations.setState((current) => ({
         views: { ...current.views, [session]: next },
@@ -1471,7 +1518,12 @@ export function ChatView({
   function requestTakeOver() {
     if (writerBusy !== null) return;
     setWriterError(null);
-    setConfirmingTakeOver(true);
+    // Only another node that is actively writing needs a confirmation.
+    if (ownerLeaseIsLive(ownership)) {
+      setConfirmingTakeOver(true);
+      return;
+    }
+    void runTakeOver(false);
   }
 
   function requestRelease() {
@@ -1627,6 +1679,8 @@ export function ChatView({
           state={writerState}
           ownership={ownership}
           canOfferTakeOver={takeoverOffered}
+          takeOverLabel={takeOverLabel}
+          capabilityReason={capability?.reason ?? null}
           canRelease={canRelease}
           error={writerError}
           takeOverRef={takeOverRef}
@@ -1643,7 +1697,7 @@ export function ChatView({
       ) : null}
       {confirmingTakeOver ? (
         <WriterConfirmDialog
-          title="Take over this session?"
+          title={`Take over from ${ownerNodeName(ownership)}?`}
           confirmLabel="Take over"
           onCancel={() => setConfirmingTakeOver(false)}
           onConfirm={() => void runTakeOver(ownerLeaseIsLive(ownership))}

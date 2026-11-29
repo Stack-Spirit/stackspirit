@@ -404,6 +404,14 @@ export class TauriBridge implements SpiritBridge {
       call("asif_import", { options }),
     takeoverSession: (sessionId: string): Promise<SessionTakeoverResult> =>
       call("session_takeover", { sessionId }),
+    takeoverCapability: (): ReturnType<
+      NonNullable<NonNullable<SpiritBridge["sessions"]>["takeoverCapability"]>
+    > => call("session_takeover_capability"),
+    ensureTakeover: (
+      sessionId: string,
+    ): ReturnType<
+      NonNullable<NonNullable<SpiritBridge["sessions"]>["ensureTakeover"]>
+    > => call("session_takeover_ensure", { sessionId }),
   };
 
   localOrchestrators = {
