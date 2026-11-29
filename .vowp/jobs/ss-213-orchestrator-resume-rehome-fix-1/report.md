@@ -1,24 +1,41 @@
 ---
 job: ss-213-orchestrator-resume-rehome-fix-1
-status: blocked
+status: done
 branch: job/ss-213-orchestrator-resume-rehome
-commits: []
-tests: "cargo test -p spirit-core --locked: 165 passed, 0 failed (no code changed this round)"
+commits: [93fc9eb]
+tests: "scripts/cargo-gate.sh test -p spirit-core --locked: 165 unit tests and every integration suite pass, incl. 43 local_orchestrator tests with the 3 d6_resume_* cases; scripts/cargo-gate.sh fmt --all -- --check: clean; scripts/cargo-gate.sh clippy --workspace --all-targets -- -D warnings: clean"
 ---
 
-## Finding 1 (owns_respected): not fixed, needs a supervisor decision
+## Finding 1 (owns_respected): resolved by widening owns
 
-`crates/spirit-core/src/service.rs` is outside the `owns` list, but only because of a typo in it.
-`owns` lists `crates/spirit-core/src/engine/service.rs`, which does not exist. The brief itself says
-the change belongs in "the service resume path (service.rs orchestrator_resume)" and says
-"Widen owns accordingly".
+The owner widened the job's `owns` to include `crates/spirit-core/src/service.rs` (confirmed in the
+supervisor job record), where `orchestrator_resume` lives. No code changed this round; the retry
+re-runs the checks against the existing commit `93fc9eb`.
 
-I did not do either of the following:
-- **Revert the `service.rs` change.** That is where `orchestrator_resume` lives, so the feature
-  (one-click re-home of a stopped card, other-node refusal, explicit takeover) would be removed and
-  the three `d6_resume_*` tests would fail.
-- **Edit `owns` in the brief or move the logic elsewhere.** The `owns` list is the supervisor's
-  gate input, and this round said not to widen scope.
+Every path changed on this branch is now inside the widened owns:
 
-Please either correct `owns` to `crates/spirit-core/src/service.rs` and re-run the gate, or tell me
-to drop the `service.rs` change.
+- `crates/spirit-core/src/engine/local.rs`
+- `crates/spirit-core/src/service.rs`
+- `crates/spirit-core/tests/local_orchestrator.rs`
+- `docs/RELEASE-D6.md`
+- `.vowp/jobs/ss-213-orchestrator-resume-rehome-fix-1/report.md` (job report, exempt as usual)
+
+## Re-run commands
+
+- `scripts/cargo-gate.sh test -p spirit-core --locked` — all pass. The 43 `local_orchestrator`
+  tests include `d6_resume_rehomes_a_stopped_card_naming_a_stale_node`,
+  `d6_resume_refuses_a_live_orchestrator_owned_by_another_node`, and
+  `d6_resume_on_the_active_node_does_not_move`.
+- `scripts/cargo-gate.sh fmt --all -- --check` — clean.
+- `scripts/cargo-gate.sh clippy --workspace --all-targets -- -D warnings` — clean.
+
+## What changed originally (commit 93fc9eb)
+
+- `engine/local.rs`: `LocalOrchestratorGuard::active_node()` and
+  `LocalOrchestratorState::drop_stale_node()`.
+- `service.rs` (`orchestrator_resume`): a stopped card naming a stale node is dropped, the guard is
+  re-checked against the active node, and the orchestrator is moved to the active node then resumed
+  in one click. A live card owned by another node still refuses with `node_name` and points at the
+  explicit `orchestrator_takeover`; a card on the active node resumes with no move.
+- Tests and `docs/RELEASE-D6.md` distinguish stale stopped cards (eligible for re-home) from active
+  other-node ownership (still refused).
