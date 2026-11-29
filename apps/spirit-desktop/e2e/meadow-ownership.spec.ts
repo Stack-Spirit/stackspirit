@@ -27,39 +27,20 @@ async function openGlobal(page: Page, scenario: string, theme: "light" | "dark")
 }
 
 for (const theme of ["light", "dark"] as const) {
-  test(`an idle owner is taken over in one click (${theme})`, async ({ page }) => {
+  test(`the badge names the surface and offers no second Take over (${theme})`, async ({ page }) => {
     await openGlobal(page, "owner-idle", theme);
     const banner = page.getByTestId("ownership-banner");
     await expect(banner).toContainText("Active on OpenCode · macbook");
     await expect(page.getByTestId("ownership-activity")).toHaveText("Idle");
-    await expectNoWcagViolations(page);
-
-    await banner.getByRole("button", { name: "Take over" }).click();
-    await expect(page.getByRole("alertdialog")).toHaveCount(0);
-    await expect(banner).toHaveCount(0);
+    await expect(banner.getByRole("button")).toHaveCount(0);
     await expectNoWcagViolations(page);
   });
 
-  test(`a running owner needs an extra confirmation (${theme})`, async ({ page }) => {
+  test(`a running owner shows Running and no legacy takeover error (${theme})`, async ({ page }) => {
     await openGlobal(page, "owner-running", theme);
-    const banner = page.getByTestId("ownership-banner");
     await expect(page.getByTestId("ownership-activity")).toHaveText("Running");
-
-    await banner.getByRole("button", { name: "Take over" }).click();
-    const dialog = page.getByRole("alertdialog", { name: "Confirm take over" });
-    await expect(dialog).toContainText(
-      "OpenCode · macbook is currently running a turn. Taking over will fence its writes and tell it to stop. Take over anyway?",
-    );
-    await expect(banner).toBeVisible();
-    await expectNoWcagViolations(page);
-
-    await dialog.getByRole("button", { name: "Cancel" }).click();
-    await expect(dialog).toHaveCount(0);
-    await expect(banner).toBeVisible();
-
-    await banner.getByRole("button", { name: "Take over" }).click();
-    await dialog.getByRole("button", { name: "Take over anyway" }).click();
-    await expect(banner).toHaveCount(0);
+    await expect(page.getByTestId("ownership-error")).toHaveCount(0);
+    await expect(page.getByText(/Pair this computer as a local node/)).toHaveCount(0);
   });
 
   test(`no banner when StackSpirit owns the session or no owner is known (${theme})`, async ({

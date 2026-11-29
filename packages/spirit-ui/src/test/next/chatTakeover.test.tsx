@@ -223,6 +223,12 @@ describe("chat writer takeover", () => {
     expect(screen.getByTestId("writer-status")).toHaveTextContent(
       "You are writing here.",
     );
+    // Local <-> Home: while this Mac writes, the one badge says so; one Take over only.
+    expect(screen.getByTestId("surface-badge")).toHaveTextContent(
+      "Running on this Mac (Desktop)",
+    );
+    expect(screen.queryByTestId("ownership-error")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Pair this computer as a local node/)).not.toBeInTheDocument();
     expect(screen.queryByTestId("readonly-notice")).not.toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Message" })).toBeEnabled();
 
@@ -232,6 +238,7 @@ describe("chat writer takeover", () => {
     expect(releaseWriter).toHaveBeenCalledTimes(1);
     expect(screen.queryByTestId("session-writer")).not.toBeInTheDocument();
     expect(screen.getByTestId("readonly-notice")).toBeInTheDocument();
+    expect(screen.queryByTestId("surface-badge")).not.toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Message" })).toBeDisabled();
   });
 
@@ -457,7 +464,7 @@ describe("chat writer takeover", () => {
     });
 
     expect(await screen.findByTestId("writer-reason")).toHaveTextContent(
-      "newer VOWP",
+      "newer stackspirit-agent",
     );
     expect(screen.queryByTestId("writer-take-over")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Take over" })).not.toBeInTheDocument();

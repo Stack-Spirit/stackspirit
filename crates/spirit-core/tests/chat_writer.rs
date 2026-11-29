@@ -784,6 +784,41 @@ async fn a_release_then_new_takeover_gets_a_new_surface_and_token() {
     let _ = writer.release().await;
 }
 
+/// Home VPS -> this Mac -> Home VPS: a confirmed takeover replaces the active surface,
+/// the release hands the session back to the home (Available again, no child left), and a
+/// later takeover starts a fresh surface rather than reusing the old lease.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_local_takeover_then_hand_back_to_home_switches_surface_cleanly() {
+    let fake = FakeVowp::new();
+    let app = tempfile::tempdir().unwrap();
+    let writer = writer_for(&fake);
+    assert_eq!(writer.probe().await.state, ChatWriterState::Available);
+
+    let held = writer.take_over(true).await.expect("confirmed takeover");
+    assert_eq!(held.state, ChatWriterState::Held);
+    assert!(held.can_release);
+    let calls = fake.attach_calls();
+    assert!(
+        calls[0].iter().any(|arg| arg == "--takeover"),
+        "a confirmed switch must replace the active surface: {calls:?}"
+    );
+
+    let handed_back = writer.release().await;
+    assert_eq!(handed_back.state, ChatWriterState::Available);
+    assert!(!handed_back.can_release);
+    assert!(
+        wait_until(|| fake.released(), Duration::from_secs(2)).await,
+        "the hand back must release the Mac's lease"
+    );
+
+    writer.take_over(false).await.expect("take over again");
+    let ids = fake.surface_ids();
+    assert_eq!(ids.len(), 2);
+    assert_ne!(ids[0], ids[1], "the second switch must use a new surface");
+    fake.assert_no_token_leak(app.path());
+    let _ = writer.release().await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn dropping_the_writer_releases_the_child_without_blocking() {
     let fake = FakeVowp::new();

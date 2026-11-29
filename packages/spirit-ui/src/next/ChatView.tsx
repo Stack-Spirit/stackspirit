@@ -551,11 +551,11 @@ function ReadOnlyNotice({ owner }: { owner: ChatOwnershipView | null }) {
 function writerReasonCopy(writer: ChatWriterView): string {
   switch (writer.reason) {
     case "node_hosted":
-      return "Take over isn't available because this orchestrator runs on a node. VOWP can only take over a home-hosted orchestrator, so this window stays read-only.";
+      return "Take over isn't available because this orchestrator runs on a node. StackSpirit can only take over a home-hosted orchestrator, so this window stays read-only.";
     case "vowp_too_old":
-      return "Take over needs a newer VOWP that supports session takeover. This window stays read-only.";
+      return "Take over needs a newer stackspirit-agent that supports session takeover. This window stays read-only.";
     case "not_home":
-      return "Take over needs StackSpirit on the same computer as the VOWP home; this chat is not configured for takeover here. This window stays read-only.";
+      return "Take over needs StackSpirit on the same computer as the Home server; this chat is not configured for takeover here. This window stays read-only.";
     case "orchestrator_stopped":
       return "The orchestrator is stopped. Resume it, then try Take over again. This window stays read-only.";
     case "attach_refused":
@@ -584,7 +584,7 @@ function writerErrorCopy(error: SpiritError): string {
     return "Someone started writing while you were deciding. Nothing changed here; you can take over again if you still want to.";
   }
   if (error.code === "chat_takeover_unsupported" || /chat_takeover_unsupported/.test(typed)) {
-    return "This VOWP does not support session takeover. This window stays read-only.";
+    return "This stackspirit-agent does not support session takeover. This window stays read-only.";
   }
   if (error.code === "chat_takeover_unavailable" || /chat_takeover_unavailable/.test(typed)) {
     return "Session takeover isn't available right now. This window stays read-only.";
@@ -784,6 +784,9 @@ function WriterControl({
         role="group"
         aria-label="Session writer"
       >
+        <span className="nx-writer__badge" data-testid="surface-badge">
+          Running on this Mac (Desktop)
+        </span>
         <span className="nx-writer__status" data-testid="writer-status">
           {canRelease
             ? "You are writing here. Release the session to let another app write."
@@ -882,75 +885,20 @@ function WriterControl({
 }
 
 
-function confirmCopy(owner: SessionOwnerView): string {
-  if (owner.activity === "running") {
-    return `${owner.label} is currently running a turn. Taking over will fence its writes and tell it to stop. Take over anyway?`;
-  }
-  return `${owner.label} is ${owner.activity === "waiting" ? "waiting on an answer" : "still active"}. Taking over will fence its writes and tell it to stop. Take over anyway?`;
-}
-
 function isNotSupported(code: string, message: string): boolean {
   return code === "gate" && /not_supported|chat_gated/.test(message);
 }
 
-/** Calm Meadow status bar: who holds this session, what they are doing, and Take over. */
-function OwnershipBanner({
-  session,
-  hideTakeOver = false,
-}: {
-  session: SessionId;
-  /** The chat writer action is visible; do not show a second, different Take over. */
-  hideTakeOver?: boolean;
-}) {
+/**
+ * Calm Meadow current-surface badge: which surface holds this session and what it is doing.
+ * It is display only. The one Take over action lives in WriterControl, so there is no
+ * second takeover path (and no second error) to disagree with it.
+ */
+function OwnershipBanner({ session }: { session: SessionId }) {
   const fleet = useFleetStore((state) => state.fleet);
-  const bridge = useFleetStore((state) => state.bridge);
-  const [confirming, setConfirming] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [unsupported, setUnsupported] = useState(false);
-
   const found = foreignOwner(fleet, session);
   if (!found) return null;
-  const { sessionId, owner } = found;
-  const takeover = bridge?.sessions?.takeoverSession;
-  const canAct = Boolean(takeover) && !fleet?.stale && !unsupported && !hideTakeOver;
-  const idle = owner.activity === "idle";
-
-  async function run() {
-    if (!bridge?.sessions?.takeoverSession || busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await bridge.sessions.takeoverSession(sessionId);
-      setConfirming(false);
-      try {
-        await bridge.fleet.refresh();
-      } catch {
-        // The next snapshot shows the new owner; the takeover itself succeeded.
-      }
-    } catch (caught) {
-      const failure = toSpiritError(caught);
-      setConfirming(false);
-      if (isNotSupported(failure.code, failure.message)) {
-        setUnsupported(true);
-        setError(
-          /chat_gated/.test(failure.message)
-            ? "Pair this computer as a local node in Settings to take sessions over. This session stays read-only until then."
-            : "Take over isn't available with this StackSpirit yet. This session stays read-only.",
-        );
-      } else {
-        setError(failure.message);
-      }
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function onTakeOver() {
-    if (idle) void run();
-    else setConfirming(true);
-  }
-
+  const { owner } = found;
   return (
     <div
       className="nx-owner"
@@ -968,58 +916,7 @@ function OwnershipBanner({
         >
           {activityLabel(owner.activity)}
         </span>
-        {!confirming && !hideTakeOver ? (
-          <button
-            type="button"
-            className="nx-btn nx-btn--sm"
-            onClick={onTakeOver}
-            disabled={!canAct || busy}
-            title={
-              canAct
-                ? undefined
-                : "Take over is unavailable until a fresh snapshot is loaded."
-            }
-          >
-            {busy ? "Taking over…" : "Take over"}
-          </button>
-        ) : null}
       </div>
-      {confirming ? (
-        <div
-          className="nx-owner__confirm"
-          role="alertdialog"
-          aria-label="Confirm take over"
-        >
-          <p>{confirmCopy(owner)}</p>
-          <div className="nx-owner__actions">
-            <button
-              type="button"
-              className="nx-btn nx-btn--sm"
-              onClick={() => void run()}
-              disabled={busy}
-            >
-              {busy ? "Taking over…" : "Take over anyway"}
-            </button>
-            <button
-              type="button"
-              className="nx-btn nx-btn--quiet nx-btn--sm"
-              onClick={() => setConfirming(false)}
-              disabled={busy}
-            >
-              Cancel
-            </button>
-          </div>
-        </div>
-      ) : null}
-      {error ? (
-        <p
-          className="nx-owner__error"
-          role="alert"
-          data-testid="ownership-error"
-        >
-          {error}
-        </p>
-      ) : null}
     </div>
   );
 }
@@ -1702,10 +1599,7 @@ export function ChatView({
         />
       ) : null}
       {session !== "setup" && session !== "local" ? (
-        <OwnershipBanner
-          session={session}
-          hideTakeOver={takeoverOffered || writerHeld}
-        />
+        <OwnershipBanner session={session} />
       ) : null}
       {confirmingTakeOver ? (
         <WriterConfirmDialog

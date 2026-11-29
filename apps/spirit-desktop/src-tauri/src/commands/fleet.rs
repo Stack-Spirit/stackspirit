@@ -426,7 +426,7 @@ async fn start_local_agent(state: &AppState) -> Result<(), SpiritError> {
             SpiritErrorCode::Gate,
             "chat_gated: the local agent could not be started",
         )
-        .with_hint("Install or repair VOWP on this Mac, then try again.")
+        .with_hint("Install or repair stackspirit-agent on this Mac, then try again.")
     })?;
     let local = state.local_agent();
     for _ in 0..20 {

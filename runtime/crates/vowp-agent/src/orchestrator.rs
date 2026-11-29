@@ -296,6 +296,7 @@ pub struct OrchestratorHost {
     /// Optional PATH used to resolve a default app program. Tests point it at a private
     /// directory so a fake `vowp` or `opencode` never touches the owner's real binaries.
     path_lookup: Option<PathBuf>,
+    app_home: Option<PathBuf>,
 }
 
 impl OrchestratorHost {
@@ -308,6 +309,7 @@ impl OrchestratorHost {
             command_override: None,
             stdin_holds: Arc::new(Mutex::new(HashMap::new())),
             path_lookup: None,
+            app_home: None,
         }
     }
 
@@ -333,6 +335,13 @@ impl OrchestratorHost {
             program: program.into(),
             args,
         });
+        self
+    }
+
+    /// Overrides the home directory searched for per-user app installs in the capability
+    /// pre-check (default: `$HOME` plus the system app directories), so a test is independent of the developer's machine.
+    pub fn with_app_home(mut self, dir: impl Into<PathBuf>) -> Self {
+        self.app_home = Some(dir.into());
         self
     }
 
@@ -473,8 +482,8 @@ impl OrchestratorHost {
     /// The pairing file written when the surface was paired is the home-issued authority:
     /// when the local config names a surface, its `surfaces/<id>/session` value wins over a
     /// stale `config.session`. A revoked, `needs_pair` or missing surface is ignored, and
-    /// the one remaining active pairing is used instead. More than one active pairing
-    /// without a configured surface is `surface_ambiguous`; none is `None`, which a start
+    /// the most recent remaining active pairing is used instead. More than one active pairing
+    /// without a configured surface resolves to the most recently paired or active one; none is `None`, which a start
     /// reports as `surface_missing` and never replaces with a locally minted session id.
     pub fn resolve_current_binding(&self, name: &str) -> Result<Option<SurfaceBinding>, OrchestratorError> {
         validate_name(name)?;
@@ -486,7 +495,8 @@ impl OrchestratorHost {
                 }
             }
         }
-        single_active_pairing(&self.state_dir)
+        let session = self.config(name)?.and_then(|config| config.session);
+        single_active_pairing(&self.state_dir, session.as_ref())
     }
 
     /// Prepares a `Start` or `Resume` without attaching the surface.
@@ -1129,7 +1139,23 @@ impl OrchestratorHost {
         if program != default_program {
             return Ok(());
         }
-        if resolve_program(program, self.path_lookup.as_deref()).is_some() {
+        let found = if let Some(home) = self.app_home.as_deref() {
+            // An explicit app home is a sandbox: only it and the lookup PATH are searched.
+            resolve_program(program, self.path_lookup.as_deref()).is_some()
+                || APP_HOME_DIRS
+                    .iter()
+                    .any(|rel| is_executable_file(&home.join(rel).join(program)))
+        } else {
+            let home = std::env::var_os("HOME");
+            let resolved = resolve_app_program(
+                program,
+                config.app,
+                self.path_lookup.as_deref(),
+                home.as_deref().map(Path::new),
+            )?;
+            resolved.contains('/') || resolve_program(program, self.path_lookup.as_deref()).is_some()
+        };
+        if found {
             return Ok(());
         }
         Err(OrchestratorError::new(
@@ -1261,9 +1287,10 @@ fn resolve_binding(state_dir: &Path, config: &mut OrchestratorConfig) -> Result<
         }
         // A revoked, needs_pair or missing surface is never started again.
     }
+    let configured_session = config.session.clone();
     config.surface = None;
     config.session = None;
-    let Some(binding) = single_active_pairing(state_dir)? else {
+    let Some(binding) = single_active_pairing(state_dir, configured_session.as_ref())? else {
         return Err(import_error(
             "surface_missing",
             "pair a surface for this orchestrator before starting it",
@@ -1307,8 +1334,13 @@ fn pairing_is_active(dir: &Path) -> bool {
     }
 }
 
-/// Returns the one active paired surface, or refuses an ambiguous set.
-fn single_active_pairing(state_dir: &Path) -> Result<Option<SurfaceBinding>, OrchestratorError> {
+/// Returns the most recently paired or active surface, or `None` when none is paired.
+///
+/// When `prefer` is given, surfaces bound to that session win over newer ones bound elsewhere.
+fn single_active_pairing(
+    state_dir: &Path,
+    prefer: Option<&SessionId>,
+) -> Result<Option<SurfaceBinding>, OrchestratorError> {
     let mut found = Vec::new();
     let dir = AgentConfig::surfaces_dir(state_dir);
     let entries = match fs::read_dir(dir) {
@@ -1334,17 +1366,21 @@ fn single_active_pairing(state_dir: &Path) -> Result<Option<SurfaceBinding>, Orc
         let Ok(session) = SessionId::parse(text.trim()) else {
             continue;
         };
-        found.push(SurfaceBinding { surface, session });
+        let recency = [
+            crate::config::SURFACE_SESSION_FILE,
+            crate::surface_state::SURFACE_STATE_FILE,
+        ]
+        .iter()
+        .filter_map(|file| fs::metadata(path.join(file)).and_then(|meta| meta.modified()).ok())
+        .max()
+        .unwrap_or(std::time::UNIX_EPOCH);
+        found.push((SurfaceBinding { surface, session }, recency));
     }
-    match found.len() {
-        0 => Ok(None),
-        1 => Ok(found.pop()),
-        _ => Err(OrchestratorError::new(
-            "surface_ambiguous",
-            "more than one paired surface could own this orchestrator; set one in the local config",
-            false,
-        )),
-    }
+    // Never refuse because several surfaces are paired: the most recently paired or active
+    // one wins, and the surface id breaks a timestamp tie so the choice is deterministic.
+    let rank = |binding: &SurfaceBinding| prefer.is_some_and(|session| &binding.session == session);
+    found.sort_by(|a, b| (rank(&a.0), a.1, a.0.surface.0.as_str()).cmp(&(rank(&b.0), b.1, b.0.surface.0.as_str())));
+    Ok(found.pop().map(|(binding, _)| binding))
 }
 
 fn binding_from(session: Option<SessionId>, surface: Option<SurfaceId>) -> Result<SurfaceBinding, OrchestratorError> {
@@ -1372,15 +1408,67 @@ fn is_executable_file(path: &Path) -> bool {
     fs::metadata(path).is_ok_and(|metadata| metadata.is_file() && metadata.permissions().mode() & 0o111 != 0)
 }
 
-/// Common per-user install locations for `opencode`, relative to `$HOME`.
-const OPENCODE_HOME_PATHS: [&str; 2] = [".local/bin/opencode", ".opencode-v2/bin/opencode"];
-const OPENCODE_ABSOLUTE_PATHS: [&str; 1] = ["/opt/homebrew/bin/opencode"];
+/// Per-user install directories searched (relative to `$HOME`) when a bare app name is not on
+/// `PATH`, as under macOS launchd where `PATH` is only `/usr/bin:/bin:/usr/sbin:/sbin`.
+const APP_HOME_DIRS: [&str; 6] = [
+    ".local/bin",
+    ".opencode-v2/bin",
+    ".opencode/bin",
+    ".claude/local",
+    ".cargo/bin",
+    "bin",
+];
+/// Absolute install directories: Homebrew, `/usr/local` and the app bundles that ship the CLIs.
+const APP_ABSOLUTE_DIRS: [&str; 9] = [
+    "/opt/homebrew/bin",
+    "/usr/local/bin",
+    "/Applications/StackSpirit.app/Contents/MacOS",
+    "/Applications/StackSpirit.app/Contents/Resources/bin",
+    "/Applications/StackSpirit.app/Contents/Resources/binaries",
+    "/Applications/OpenCode.app/Contents/MacOS",
+    "/Applications/OpenCode.app/Contents/Resources/bin",
+    "/Applications/Claude.app/Contents/MacOS",
+    "/usr/bin",
+];
 
-/// Validates an app program and fills in a usable default for an empty `opencode` command.
+/// Returns the extra directories worth searching for app binaries, in priority order.
+fn app_search_dirs(home: Option<&Path>) -> Vec<PathBuf> {
+    home.into_iter()
+        .flat_map(|home| APP_HOME_DIRS.iter().map(move |rel| home.join(rel)))
+        .chain(APP_ABSOLUTE_DIRS.iter().map(PathBuf::from))
+        .collect()
+}
+
+/// Builds the `PATH` handed to an app: the base search path first, then the directory of the
+/// resolved program and the common install directories, without duplicates.
+fn enriched_path(base: Option<&Path>, program: &str, home: Option<&Path>) -> Option<std::ffi::OsString> {
+    let mut dirs: Vec<PathBuf> = base
+        .map(|dir| dir.as_os_str().to_owned())
+        .or_else(|| std::env::var_os("PATH"))
+        .map(|path| std::env::split_paths(&path).collect())
+        .unwrap_or_default();
+    let mut extra = Vec::new();
+    if let Some(parent) = Path::new(program).parent()
+        && program.contains('/')
+        && !parent.as_os_str().is_empty()
+    {
+        extra.push(parent.to_path_buf());
+    }
+    extra.extend(app_search_dirs(home));
+    for dir in extra {
+        if dir.is_dir() && !dirs.contains(&dir) {
+            dirs.push(dir);
+        }
+    }
+    std::env::join_paths(dirs).ok()
+}
+
+/// Validates an app program and resolves it to a spawnable path.
 ///
-/// A NUL byte or control character is always rejected. An empty program is only repaired for
-/// `OrchestratorApp::Opencode`: `PATH` is tried first, then common user install paths, and
-/// finally the bare name so the spawn reports its own error.
+/// A NUL byte or control character is always rejected. A path containing `/` is kept as is.
+/// A bare name (or, for `opencode`, an empty one) is looked up on `PATH` first, then in the
+/// common user, Homebrew and app-bundle install directories; when nothing is found the bare
+/// name is kept so the spawn reports its own error.
 fn resolve_app_program(
     program: &str,
     app: OrchestratorApp,
@@ -1391,26 +1479,27 @@ fn resolve_app_program(
     if program.contains('\0') || program.chars().any(char::is_control) {
         return Err(unusable());
     }
-    if !program.trim().is_empty() {
+    let name = if program.trim().is_empty() {
+        if app != OrchestratorApp::Opencode {
+            return Err(unusable());
+        }
+        "opencode"
+    } else if program.contains('/') {
         return Ok(program.to_owned());
-    }
-    if app != OrchestratorApp::Opencode {
-        return Err(unusable());
-    }
-    if resolve_program("opencode", path_lookup).is_some() {
+    } else {
+        program
+    };
+    if resolve_program(name, path_lookup).is_some() {
         // Keep the bare name when PATH finds it, so the PATH override still applies.
-        return Ok("opencode".to_owned());
+        return Ok(name.to_owned());
     }
-    let candidates = home
-        .into_iter()
-        .flat_map(|home| OPENCODE_HOME_PATHS.iter().map(move |rel| home.join(rel)))
-        .chain(OPENCODE_ABSOLUTE_PATHS.iter().map(PathBuf::from));
-    for candidate in candidates {
+    for dir in app_search_dirs(home) {
+        let candidate = dir.join(name);
         if is_executable_file(&candidate) {
             return Ok(candidate.display().to_string());
         }
     }
-    Ok("opencode".to_owned())
+    Ok(name.to_owned())
 }
 
 /// A freshly spawned app and its optional startup-output reader.
@@ -1492,9 +1581,7 @@ fn spawn_app(
             .env("STACKSPIRIT_AGENT_HOME", state_dir)
             .env("VOWP_AGENT_HOME", state_dir);
     }
-    if let Some(path) = path_lookup
-        && !program.contains('/')
-    {
+    if let Some(path) = enriched_path(path_lookup, program, std::env::var_os("HOME").as_deref().map(Path::new)) {
         command.env("PATH", path);
     }
     let mut child = command
@@ -2186,5 +2273,80 @@ mod default_program_tests {
     fn explicit_program_is_kept() {
         let got = resolve_app_program("/usr/bin/custom", OrchestratorApp::Opencode, None, None).unwrap();
         assert_eq!(got, "/usr/bin/custom");
+    }
+}
+
+#[cfg(test)]
+mod surface_switch_tests {
+    use super::*;
+
+    const SURFACE_A: &str = "01J00000000000000000000001";
+    const SURFACE_B: &str = "01J00000000000000000000002";
+    const SESSION_A: &str = "01J0000000000000000000000A";
+    const SESSION_B: &str = "01J0000000000000000000000B";
+
+    fn scratch(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("vowp-ss217-{tag}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn make_exec(path: &Path) {
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, "#!/bin/sh\n").unwrap();
+        fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    fn pair(state: &Path, surface: &str, session: &str) {
+        let dir = state.join("surfaces").join(surface);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join(crate::config::SURFACE_SESSION_FILE), session).unwrap();
+    }
+
+    #[test]
+    fn launchd_minimal_path_finds_bare_programs_in_user_and_bundle_dirs() {
+        let home = scratch("home");
+        let bin = home.join(".opencode-v2/bin/opencode");
+        make_exec(&bin);
+        let empty = scratch("emptypath");
+        for program in ["opencode", ""] {
+            let resolved = resolve_app_program(program, OrchestratorApp::Opencode, Some(&empty), Some(&home)).unwrap();
+            assert_eq!(resolved, bin.display().to_string(), "{program:?}");
+        }
+        let claude = home.join(".local/bin/claude");
+        make_exec(&claude);
+        let resolved = resolve_app_program("claude", OrchestratorApp::ClaudeCode, Some(&empty), Some(&home)).unwrap();
+        assert_eq!(resolved, claude.display().to_string());
+        // An unknown program stays bare so the spawn reports its own error.
+        let resolved = resolve_app_program("nothing-here", OrchestratorApp::Chat, Some(&empty), Some(&home)).unwrap();
+        assert_eq!(resolved, "nothing-here");
+    }
+
+    #[test]
+    fn enriched_path_adds_program_dir_and_install_dirs() {
+        let home = scratch("enrich");
+        let local = home.join(".local/bin");
+        fs::create_dir_all(&local).unwrap();
+        let path = enriched_path(
+            Some(Path::new("/usr/bin:/bin")),
+            "/somewhere/missing/opencode",
+            Some(&home),
+        )
+        .unwrap();
+        let dirs: Vec<PathBuf> = std::env::split_paths(&path).collect();
+        assert!(dirs.contains(&PathBuf::from("/usr/bin")));
+        assert!(dirs.contains(&local));
+    }
+
+    #[test]
+    fn several_pairings_resolve_to_the_most_recent_instead_of_refusing() {
+        let state = scratch("pairs");
+        pair(&state, SURFACE_A, SESSION_A);
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        pair(&state, SURFACE_B, SESSION_B);
+        let binding = single_active_pairing(&state, None).unwrap().expect("a binding");
+        assert_eq!(binding.surface.0, SURFACE_B);
+        assert_eq!(binding.session.as_str(), SESSION_B);
     }
 }

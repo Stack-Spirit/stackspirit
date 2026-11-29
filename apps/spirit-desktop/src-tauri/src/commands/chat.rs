@@ -333,9 +333,9 @@ async fn ensure_local_writer_session(
 fn chat_gated_writer_error() -> SpiritError {
     SpiritError::new(
         SpiritErrorCode::Gate,
-        "chat_gated: the session writer is only available for a local VOWP orchestrator",
+        "chat_gated: the session writer is only available for a local StackSpirit orchestrator",
     )
-    .with_hint("Connect to the VOWP home that hosts the orchestrator, then retry.")
+    .with_hint("Connect to the Home server that hosts the orchestrator, then retry.")
 }
 
 #[cfg(test)]
