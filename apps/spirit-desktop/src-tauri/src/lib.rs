@@ -63,6 +63,22 @@ pub async fn shutdown_on_signal(_runtime: Arc<dyn EngineRuntime>) -> bool {
     false
 }
 
+/// Longest the main window may stay hidden at startup. The frontend normally shows it
+/// after its first styled frame; this timer guarantees it can never stay invisible.
+const SHOW_WINDOW_FALLBACK: std::time::Duration = std::time::Duration::from_millis(4000);
+
+/// Shows the main window. Called by the frontend once its first styled frame is up.
+#[tauri::command]
+fn show_main_window(app: tauri::AppHandle) {
+    reveal_main_window(&app);
+}
+
+fn reveal_main_window(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+    }
+}
+
 /// Builds and runs the desktop application.
 pub fn run() {
     let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
@@ -84,6 +100,11 @@ pub fn run() {
             app.manage(harnesses::HarnessConnects::default());
             app.manage(tools::ToolsRuntime::default());
             // SIGTERM/SIGINT: stop the sidecar, then leave through Tauri's normal exit.
+            let reveal = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                tokio::time::sleep(SHOW_WINDOW_FALLBACK).await;
+                reveal_main_window(&reveal);
+            });
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
                 if shutdown_on_signal(runtime).await {
@@ -93,6 +114,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            show_main_window,
             commands::hosts::list_hosts,
             commands::hosts::add_host,
             commands::hosts::update_host,

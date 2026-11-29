@@ -31,6 +31,18 @@ import { ConnectPrompt, Welcome } from "./Welcome";
 import { WorkersPage } from "./WorkersPage";
 import "./theme.css";
 
+/**
+ * Calm startup: a centered mark that fades in, then the live cockpit fades in over the
+ * same Meadow background on the first snapshot. Motion is dropped for reduced-motion users.
+ */
+const BOOT_CSS = `
+.nx-boot { grid-auto-flow: row; align-content: center; justify-items: center; gap: 14px; background: var(--nx-page); animation: nx-boot-fade 360ms ease-out both; }
+.nx-boot__label { color: var(--nx-muted); font-size: 13px; letter-spacing: 0.01em; }
+.nx-boot-enter { animation: nx-boot-fade 280ms ease-out both; }
+@keyframes nx-boot-fade { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .nx-boot, .nx-boot-enter { animation: none; } }
+`;
+
 async function resolveLocalNode(bridge: SpiritBridge): Promise<string | null> {
   try {
     const agent = await bridge.localOrchestrators?.agentStatus();
@@ -152,7 +164,13 @@ export function NextShell({ bridge }: { bridge: SpiritBridge }) {
     null;
 
   if (!hostsLoaded) {
-    return <div className="nx-welcome" aria-busy="true" />;
+    return (
+      <div className="nx-welcome nx-boot" aria-busy="true" role="status" data-testid="loading-shell">
+        <style>{BOOT_CSS}</style>
+        <SpiritMark size={36} />
+        <span className="nx-boot__label">Starting StackSpirit…</span>
+      </div>
+    );
   }
 
   const addServerDialog = adding ? <AddHostWizard title="Add a server" onClose={() => setAdding(false)} /> : null;
@@ -280,10 +298,11 @@ export function NextShell({ bridge }: { bridge: SpiritBridge }) {
 
   return (
     <div
-      className={`nx${side.dragging || drawer.dragging ? " nx--resizing" : ""}${navOpen ? " nx--nav-open" : ""}`}
+      className={`nx nx-boot-enter${side.dragging || drawer.dragging ? " nx--resizing" : ""}${navOpen ? " nx--nav-open" : ""}`}
       data-testid="next-shell"
       style={{ "--nx-side-w": `${side.width}px`, "--nx-panel-w": `${drawer.width}px` } as CSSProperties}
     >
+      <style>{BOOT_CSS}</style>
       <div className="nx-mobilebar" data-testid="mobile-bar">
         <button
           type="button"
