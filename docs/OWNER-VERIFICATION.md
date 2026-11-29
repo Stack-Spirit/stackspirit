@@ -755,6 +755,39 @@ Failure recovery: Re-probe enabled while disconnected/stale → fail; a cached R
 previous host shown after reconnect → fail; Re-probe returns without a new time → record
 the error and retry once.
 
+### 4.7 Harness-backed Local chat (owner-run, currently unexecuted)
+
+**H1. Check the app-owned Local chat on a real ACP harness.** Status: **owner-run,
+currently unexecuted.** No real ACP harness turn has been run, so none of the checks below
+is recorded as passed. Record `NOT RUN` until you run them. Do not use a paid model
+unless you choose to.
+
+- Do: with a harness you installed and signed in to yourself, work through these:
+  1. The OpenCode Setup Assistant is still the default. The Settings **Chat transport**
+     default applies only to **new** Local chats, never to existing sessions or the Setup
+     Assistant.
+  2. Select the installed and authenticated ACP harness, open **Local chat**, and
+     complete one turn.
+  3. The harness chip names the harness this chat is bound to.
+  4. Trigger a tool action that needs approval. An explicit permission card appears and
+     the turn stays paused. **Reject once** blocks the action; **Allow once** runs it once
+     and asks again next time. Enter does not allow, and nothing is auto-approved.
+  5. Abort a long turn. The app stops honestly and cleans up the harness process; it does
+     not report success for a turn that did not finish.
+  6. A node-hosted or unconfigured harness stays gated with its reason shown, and no child
+     process is started.
+  7. No token, native session id, path or endpoint appears in the UI, a log or an error.
+- Full matrix: `docs/HARNESS-CHAT.md` §7.5 (permission wording in §4.10.7). Print it with
+  `node scripts/verify-harness-chat.mjs --checklist`. This table is not repeated here.
+  `--check` is a repository-only static check and is not owner evidence.
+- Evidence: redacted screenshots of the chip, the permission card and the gated state;
+  record the harness name and `--version` only. Use step ID `H1` in the §6.1 table.
+
+Failure recovery: Enter or a timeout allows an action → fail; an action runs after
+**Reject once** → fail; a gated harness starts a child process → fail; any token, native
+id, path or endpoint visible → fail (treat as a leak and follow §5.1).
+
+
 ---
 
 ## 5. Security checks
@@ -953,7 +986,7 @@ per step. The example row is a shape, not a result.
 | | | | | |
 
 Suggested IDs: `M1`–`M7` for §2.2, `L1`/`L2` for §2.3 Path A/B, `W1` for §2.4,
-`F1`–`F10` for §3, `E1`–`E6` for §4, `S1`–`S6` for §5.
+`F1`–`F10` for §3, `E1`–`E6` and `H1` for §4, `S1`–`S6` for §5.
 
 **Redaction reminder:** before saving any evidence, replace the real host name/IP with
 `<vps-host>`, the SSH user with `<ssh-user>`, absolute paths with `<path>`, fingerprints
@@ -1041,6 +1074,7 @@ Overall result:        PASS / PASS WITH EXCEPTION / FAIL / BLOCKED
 macOS build (M1–M7):   PASS / FAIL / BLOCKED
 Functional (F1–F10):   PASS / FAIL / BLOCKED
 Engine/D4 (E1–E6):     PASS / FAIL / BLOCKED
+Harness chat (H1):     NOT RUN / PASS / FAIL / BLOCKED (separate from D1–D4)
 Security (S1–S6):      PASS / FAIL / BLOCKED
 Linux build path:      L1 native / L2 container / not run
 Windows (optional):    N/A / PASS / FAIL
