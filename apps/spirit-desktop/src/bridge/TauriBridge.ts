@@ -406,12 +406,12 @@ export class TauriBridge implements SpiritBridge {
       call("session_takeover", { sessionId }),
     takeoverCapability: (): ReturnType<
       NonNullable<NonNullable<SpiritBridge["sessions"]>["takeoverCapability"]>
-    > => call("session_takeover_capability"),
+    > => call("session_takeover", { action: "capability" }),
     ensureTakeover: (
       sessionId: string,
     ): ReturnType<
       NonNullable<NonNullable<SpiritBridge["sessions"]>["ensureTakeover"]>
-    > => call("session_takeover_ensure", { sessionId }),
+    > => call("session_takeover", { sessionId, action: "ensure" }),
   };
 
   localOrchestrators = {

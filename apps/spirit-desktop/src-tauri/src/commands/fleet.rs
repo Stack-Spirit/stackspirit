@@ -235,6 +235,30 @@ pub async fn session_tail(
 #[tauri::command]
 pub async fn session_takeover(
     state: State<'_, AppState>,
+    session_id: Option<String>,
+    action: Option<String>,
+) -> CommandResult<serde_json::Value> {
+    let required = || {
+        session_id
+            .clone()
+            .ok_or_else(|| SpiritError::new(SpiritErrorCode::InvalidInput, "sessionId is required"))
+    };
+    let value = match action.as_deref() {
+        None | Some("attach") => serde_json::to_value(attach_session(&state, required()?).await?),
+        Some("capability") => serde_json::to_value(session_takeover_capability(&state).await?),
+        Some("ensure") => serde_json::to_value(session_takeover_ensure(&state, required()?).await?),
+        Some(_) => {
+            return Err(SpiritError::new(
+                SpiritErrorCode::InvalidInput,
+                "unknown take-over action",
+            ));
+        }
+    };
+    value.map_err(|error| SpiritError::new(SpiritErrorCode::Internal, error.to_string()))
+}
+
+async fn attach_session(
+    state: &AppState,
     session_id: String,
 ) -> CommandResult<SessionTakeoverResult> {
     SessionId::parse(&session_id)?;
@@ -251,7 +275,7 @@ pub async fn session_takeover(
             )
             .with_hint("Refresh the fleet view and try again.")
         })?;
-    let node = resolve_local_node(&state, client.as_ref(), Some(project.as_str())).await?;
+    let node = resolve_local_node(state, client.as_ref(), Some(project.as_str())).await?;
     let label = Some(format!("StackSpirit \u{b7} {node}"));
     client
         .session_takeover(SessionTakeoverRequest {
@@ -330,11 +354,8 @@ async fn read_capability(state: &AppState) -> CommandResult<SessionTakeoverCapab
 
 /// Reads the take-over capability without changing anything. The chat view calls it on
 /// load only; it never attaches, starts the agent or pairs.
-#[tauri::command]
-pub async fn session_takeover_capability(
-    state: State<'_, AppState>,
-) -> CommandResult<SessionTakeoverCapability> {
-    read_capability(state.inner()).await
+async fn session_takeover_capability(state: &AppState) -> CommandResult<SessionTakeoverCapability> {
+    read_capability(state).await
 }
 
 /// The ensure half of Take over: starts the local agent when stopped and pairs this Mac
@@ -342,13 +363,12 @@ pub async fn session_takeover_capability(
 ///
 /// Home-side pairing issues a one-time code that is redeemed here and never returned to
 /// the renderer.
-#[tauri::command]
-pub async fn session_takeover_ensure(
-    state: State<'_, AppState>,
+async fn session_takeover_ensure(
+    state: &AppState,
     session_id: String,
 ) -> CommandResult<SessionTakeoverCapability> {
     SessionId::parse(&session_id)?;
-    let mut capability = read_capability(state.inner()).await?;
+    let mut capability = read_capability(state).await?;
     if !capability.can_take_over {
         return Err(SpiritError::new(
             SpiritErrorCode::Gate,
@@ -357,12 +377,12 @@ pub async fn session_takeover_ensure(
         .with_hint(capability.reason.clone().unwrap_or_default()));
     }
     if capability.local_agent_state == "stopped" {
-        start_local_agent(state.inner()).await?;
-        capability = read_capability(state.inner()).await?;
+        start_local_agent(state).await?;
+        capability = read_capability(state).await?;
     }
     if capability.local_agent_state == "unpaired" {
-        pair_this_mac(state.inner(), &session_id).await?;
-        capability = read_capability(state.inner()).await?;
+        pair_this_mac(state, &session_id).await?;
+        capability = read_capability(state).await?;
     }
     Ok(capability)
 }
