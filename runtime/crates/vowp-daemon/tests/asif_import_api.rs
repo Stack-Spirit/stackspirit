@@ -276,6 +276,51 @@ fn post(
     request(address, "POST", path, Some(body), &headers, &authorization_ref)
 }
 
+/// True for errors that mean the peer closed the connection early.
+fn is_peer_close(error: &std::io::Error) -> bool {
+    matches!(
+        error.kind(),
+        std::io::ErrorKind::ConnectionReset | std::io::ErrorKind::ConnectionAborted | std::io::ErrorKind::BrokenPipe
+    )
+}
+
+/// Reads until EOF. A reset/abort (macOS reports ECONNRESET when the server closes with
+/// unread request bytes) counts as end-of-stream only once a complete response was received.
+fn read_response(stream: &mut TcpStream) -> Vec<u8> {
+    let mut response = Vec::new();
+    let mut chunk = [0u8; 8192];
+    loop {
+        match stream.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(n) => response.extend_from_slice(&chunk[..n]),
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(error) if is_peer_close(&error) && response_is_complete(&response) => break,
+            Err(error) => panic!("read response: {error}"),
+        }
+    }
+    response
+}
+
+/// True when `response` holds a full header block and the whole body it declares.
+fn response_is_complete(response: &[u8]) -> bool {
+    let Some(split) = response.windows(4).position(|w| w == b"\r\n\r\n") else {
+        return false;
+    };
+    let head = String::from_utf8_lossy(&response[..split]).to_ascii_lowercase();
+    let body = &response[split + 4..];
+    if head.contains("transfer-encoding: chunked") {
+        return body.ends_with(b"0\r\n\r\n");
+    }
+    match head
+        .lines()
+        .find_map(|line| line.strip_prefix("content-length:"))
+        .and_then(|value| value.trim().parse::<usize>().ok())
+    {
+        Some(length) => body.len() >= length,
+        None => false,
+    }
+}
+
 /// Issues one raw HTTP request and reads the exact response bytes.
 fn request(
     address: SocketAddr,
@@ -305,10 +350,13 @@ fn request(
     }
     write!(stream, "\r\n").expect("write header terminator");
     if let Some(body) = body {
-        stream.write_all(body).expect("write body");
+        // The server may answer 415/401/503 and close before it drains the body; the
+        // resulting EPIPE/ECONNRESET on write is expected, the response is still readable.
+        if let Err(error) = stream.write_all(body) {
+            assert!(is_peer_close(&error), "write body: {error}");
+        }
     }
-    let mut response = Vec::new();
-    stream.read_to_end(&mut response).expect("read response");
+    let response = read_response(&mut stream);
     let split = response
         .windows(4)
         .position(|window| window == b"\r\n\r\n")
