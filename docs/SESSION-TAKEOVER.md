@@ -1064,6 +1064,30 @@ make takeover live on a node-hosted deployment.
 - A test that only asserts `true`, or that skips the token-leak assertion, is not
   a writer test.
 
+## 7.7 Cross-surface verification checklist (ss-219)
+
+Run on 2026-11-29 with `scripts/verify-cross-surface.sh [stage1|stage2|stage3|workspace|all]`.
+Every test is hermetic (temp dirs, fake clocks, fake adapters, fake `vowp`); nothing
+reads `.env`, the keychain or `~/.vowp*`, opens a real server profile, or touches the
+live global orchestrator session. This is automated evidence, not the owner-run §7.5
+check against a live home.
+
+| Stage | What is verified | Command | Result |
+|---|---|---|---|
+| 1. VPS <-> VPS | An isolated project orchestrator moves Home surface A -> B -> A with atomic DB epoch fencing (the stale writer is rejected) and the Universal Session transcript is kept | `cargo test -p vowp-core --test universal_session_e2e` (`vps_surface_a_to_b_and_back_fences_writers_and_keeps_transcript`) | pass |
+| 2. Local <-> Local | Several paired surfaces resolve to the most recent one instead of `surface_ambiguous`; the opencode binary resolves from user and bundle dirs under a minimal launchd `PATH` (no `spawn_failed`); the capability check honors app search dirs | `cargo test -p vowp-agent --test orchestrator` (36) and `--lib orchestrator` (11) | pass |
+| 3. Local <-> VPS <-> Local | Home -> Local Desktop take over -> back to Home switches surface cleanly; one Take over action, display-only surface badge | `cargo test -p spirit-core --test chat_writer` (27, incl. `a_local_takeover_then_hand_back_to_home_switches_surface_cleanly`); vitest `chatTakeover`, `ownershipBanner` (20) | pass |
+| Workspace | runtime `cargo test --workspace` (3144 passed across the run's cargo suites, 0 failed); `cargo test -p spirit-core`; spirit-ui vitest (71 files, 655 tests); spirit-desktop typecheck and vitest (10 files, 25 tests) | `scripts/verify-cross-surface.sh workspace` | pass |
+
+Checklist:
+
+- [x] Stage 1: epoch fencing and transcript continuity, VPS A -> B -> A.
+- [x] Stage 2: no `surface_ambiguous` with multiple pairings.
+- [x] Stage 2: explicit opencode PATH resolution, no launchd `spawn_failed`.
+- [x] Stage 3: Home VPS -> Local Desktop -> Home VPS surface switch.
+- [x] Workspace suites green (runtime, spirit-core, spirit-ui, spirit-desktop).
+- [ ] Owner-run §7.5 against a live home: still unrun. Live Local chat stays read-only.
+
 ## 8. What this design deliberately does not do
 
 - It does not take over a node-hosted, remote-home or stopped orchestrator. Those
