@@ -109,9 +109,8 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Run workspace tests
         env:
-          # macOS runner TMPDIR (/var/folders/...) canonicalizes to 57+ bytes, pushing private
-          # tmux Unix sockets over the 104-byte SUN_LEN limit.
-          TMPDIR: ${{ runner.os == 'macOS' && '/tmp' || '' }}
+          # Keep private tmux Unix sockets under the 104-byte macOS SUN_LEN limit.
+          TMPDIR: /tmp
         run: cargo test --workspace --no-fail-fast
 
   runtime-packaging:

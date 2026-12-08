@@ -2224,16 +2224,23 @@ fn up_replace_respawns_every_managed_window() {
     }
     for (project, path) in [("test", env.project_path()), ("second", second.path())] {
         let session = format!("stackspirit-{project}");
+        let canonical_expected = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
         for name in ["board", "supervisor", "planner", "keeper", "inbox"] {
             expected.push((session.clone(), name.to_owned()));
+            let mut actual = fake_window_spec(&windows, &session, name).argv.clone();
+            if let Some(proj_arg) = actual.get_mut(4) {
+                if let Ok(canon) = std::fs::canonicalize(&*proj_arg) {
+                    *proj_arg = canon.display().to_string();
+                }
+            }
             assert_eq!(
-                fake_window_spec(&windows, &session, name).argv,
+                actual,
                 vec![
                     exe.clone(),
                     "--home".to_owned(),
                     home.clone(),
                     "--project".to_owned(),
-                    path.display().to_string(),
+                    canonical_expected.display().to_string(),
                     "__window".to_owned(),
                     name.to_owned(),
                 ],
