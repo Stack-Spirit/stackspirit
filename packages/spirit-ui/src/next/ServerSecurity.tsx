@@ -12,7 +12,7 @@ function draftFor(profile: HostProfile): HostDraft {
     ssh: profile.ssh,
     // The host resolves the app key itself; never send the profile's path back.
     identity_file: null,
-    vowp_home: profile.vowp_home,
+    stackspirit_home: profile.stackspirit_home,
     default_project: profile.default_project,
   };
 }

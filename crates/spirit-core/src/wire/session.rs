@@ -49,15 +49,15 @@ pub struct SessionSurfaceCard {
     pub active_surface: Option<SurfaceRef>,
     /// Time of the newest event.
     pub last_event_at: Timestamp,
-    /// Structured session ownership (VOWP 0.5.1). Absent on older snapshots.
+    /// Structured session ownership (StackSpirit 0.5.1). Absent on older snapshots.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub owner: Option<SessionOwner>,
 }
 
-/// The read projection of a session's ownership record (VOWP `SessionOwner`).
+/// The read projection of a session's ownership record (StackSpirit `SessionOwner`).
 ///
 /// It never carries a lease token. Every liveness field is tolerant of older or newer
-/// VOWP spellings, so the raw strings are kept.
+/// StackSpirit spellings, so the raw strings are kept.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SessionOwner {
     /// Session the owner holds.

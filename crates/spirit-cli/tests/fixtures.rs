@@ -42,9 +42,12 @@ async fn fixture_fleet_capacity_and_gates_return_core_json() {
     let gates: GateSnapshot = serde_json::from_str(&out).expect("gate snapshot JSON");
     assert!(matches!(
         gates.local_orchestrator,
-        LocalOrchestratorGate::WaitingForVowpPhase3 { .. }
+        LocalOrchestratorGate::WaitingForStackspiritPhase3 { .. }
     ));
-    assert!(matches!(gates.asif, AsifGate::WaitingForVowpAsif { .. }));
+    assert!(matches!(
+        gates.asif,
+        AsifGate::WaitingForStackspiritAsif { .. }
+    ));
     assert!(!gates.features.asif_actions);
     assert!(!gates.features.local_orchestrator_actions);
 

@@ -1,0 +1,19 @@
+{
+  "name": "stackspirit",
+  "displayName": "StackSpirit",
+  "description": "Read-only StackSpirit fleet cockpit and session takeover for Antigravity, served by the local stackspirit MCP proxy.",
+  "mcpServer": "stackspirit",
+  "config": "mcp_config.snippet.json",
+  "ui": {
+    "resource": "ui://stackspirit/fleet-status",
+    "tool": "fleet_dashboard",
+    "entrypoints": [
+      "aux_pane",
+      "global"
+    ]
+  },
+  "prompts": [
+    "session_takeover"
+  ],
+  "icon": "icon.svg"
+}

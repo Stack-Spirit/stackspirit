@@ -23,6 +23,8 @@
 //! carries the shell-free sign-in command. The desktop host owns both child processes.
 
 pub mod acp;
+pub mod capabilities;
+mod continuity;
 pub mod manifest;
 pub mod probe;
 mod store;
@@ -34,14 +36,24 @@ pub use acp::{
     AcpObserver, AcpPermissionDecision, AcpPermissionOption, AcpPermissionRequest,
     AcpPromptOutcome, AcpPromptResult, AcpSessionUpdate, AcpUpdate, CollectingObserver,
 };
+pub use capabilities::{
+    CAPABILITY_IDS, HarnessCapabilities, Placement, RemoteChatMode, Supports, harness_capability,
+    harness_capability_matrix,
+};
+pub use continuity::{
+    ContinuityAffordance, ContinuityLevel, HarnessContinuity, mcp_client_continuity,
+    validate_continuity,
+};
 pub use manifest::{
     BUILTIN_HARNESS_IDS, DEFAULT_HARNESS_ID, HarnessAuthMode, HarnessManifest, HarnessProtocol,
     HarnessSurface, builtin_harnesses,
 };
 pub use probe::{
-    AUTH_TIMEOUT, FORWARD_TIMEOUT, HarnessAuthState, HarnessBinaryState, HarnessConnectPlan,
+    AUTH_TIMEOUT, BundledEngineSnapshot, FORWARD_TIMEOUT, HARNESS_POPULARITY, HarnessAuthState,
+    HarnessBinaryState, HarnessCapability, HarnessCardStatus, HarnessConnectPlan,
     HarnessConnectPlanView, HarnessProbe, HarnessProbeReport, HarnessProbeTarget, HarnessReadiness,
-    HarnessTargetKind, LoopbackForwardPlan, PROBE_TIMEOUT, build_connect_plan,
-    loopback_forward_plan, parse_auth_argv, probe_harness,
+    HarnessTargetKind, LoopbackForwardPlan, PROBE_OVERALL_TIMEOUT, PROBE_TIMEOUT,
+    build_connect_plan, classify_login_exit, harness_popularity_rank, loopback_forward_plan,
+    parse_auth_argv, parse_auth_list_providers, probe_harness, probe_harness_with_bundled,
 };
 pub use store::{HarnessListView, HarnessRegistry, default_harness_dir};

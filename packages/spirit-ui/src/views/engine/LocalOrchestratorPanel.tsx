@@ -248,7 +248,7 @@ export function LocalOrchestratorPanel({
           </p>
         ) : (
           <p className="muted small">
-            VOWP is ready and the local agent is connected. Every action re-checks the
+            StackSpirit is ready and the local agent is connected. Every action re-checks the
             gate, the agent and the path map on the backend.
           </p>
         )}
@@ -291,7 +291,7 @@ export function LocalOrchestratorPanel({
 
         {!live ? (
           <p className="muted small">
-            Connect to a VOWP home to read local surfaces and orchestrators.
+            Connect to a StackSpirit home to read local surfaces and orchestrators.
           </p>
         ) : null}
 
@@ -309,7 +309,7 @@ export function LocalOrchestratorPanel({
               {overview.paths.length === 0 ? (
                 <p className="muted small">
                   No project path map is configured on this Mac. Map one with{" "}
-                  <span className="mono">vowp agent paths add</span> before creating a
+                  <span className="mono">stackspirit agent paths add</span> before creating a
                   project-bound orchestrator.
                 </p>
               ) : (
@@ -341,7 +341,7 @@ export function LocalOrchestratorPanel({
                 <EmptyState
                   icon="◇"
                   title="No local orchestrators"
-                  body="Create one when VOWP is ready and the local agent is connected."
+                  body="Create one when StackSpirit is ready and the local agent is connected."
                 />
               ) : (
                 <ul className="local-orchestrators__list" aria-label="Local orchestrators">
@@ -553,7 +553,7 @@ export function LocalOrchestratorPanel({
           </label>
           <p className="muted small">
             The backend re-checks the gate, the connected agent, the validated node and the
-            project path map before VOWP materializes anything.
+            project path map before StackSpirit materializes anything.
           </p>
         </div>
       </Modal>
@@ -646,8 +646,8 @@ export function LocalOrchestratorPanel({
             </div>
           ) : (
             <p className="muted small">
-              VOWP prints the pairing code once. The Mac agent redeems it locally with
-              <span className="mono"> vowp agent pair --code-file -</span>.
+              StackSpirit prints the pairing code once. The Mac agent redeems it locally with
+              <span className="mono"> stackspirit agent pair --code-file -</span>.
             </p>
           )}
         </div>

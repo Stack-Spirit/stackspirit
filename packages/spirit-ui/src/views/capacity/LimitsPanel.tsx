@@ -15,7 +15,7 @@ export function LimitsPanel({ capacity }: { capacity: CapacityView }) {
       data-report-loaded={capacity.report_loaded ? "true" : "false"}
     >
       <p className="muted small">
-        Provider limits are separate from disk, RAM and CPU. VOWP keeps the provider
+        Provider limits are separate from disk and RAM. StackSpirit keeps the provider
         authoritative.
       </p>
 

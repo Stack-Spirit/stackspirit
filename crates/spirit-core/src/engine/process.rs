@@ -205,6 +205,21 @@ pub fn serve_args(port: u16) -> Vec<String> {
     ]
 }
 
+/// Environment variable carrying the inline OpenCode config that overrides file config.
+pub const ENGINE_CONFIG_CONTENT_ENV: &str = "OPENCODE_CONFIG_CONTENT";
+
+/// Inline config for the bundled engine. Inline content outranks global and project config
+/// files, so this disables any inherited `stackspirit` MCP server at startup without
+/// touching `~/.config/opencode/` on disk. StackSpirit Desktop registers its own
+/// `stackspirit` entry (with its own surface) through the engine API afterwards.
+#[must_use]
+pub fn bundled_engine_config_content() -> String {
+    serde_json::json!({
+        "mcp": { "stackspirit": { "type": "local", "command": ["true"], "enabled": false } },
+    })
+    .to_string()
+}
+
 /// A bounded, redacted log ring.
 #[derive(Debug)]
 pub struct EngineLogBuffer {
@@ -357,7 +372,7 @@ the composer bar. It opens the app-owned Secure server details card, verifies th
 fingerprint, creates an app-owned ed25519 key in the Keychain, installs it, and can turn \
 off password login.
 - Add a server that already has SSH key auth: click `Settings -> Add server` (or `Add \
-server` on Welcome) and enter Host, User, Port, Identity file and VOWP home.
+server` on Welcome) and enter Host, User, Port, Identity file and StackSpirit home.
 - Add another machine or scale workers: once two or more servers are saved, open the \
 Server page or the sidebar Server `...` menu and click `Form a cluster`. A cluster has \
 1 Home and 1 or more Worker/Backup servers for pooled worker capacity, scheduled backups \
@@ -653,6 +668,16 @@ impl ProcessEngineRuntime {
                 Command::env(&mut command, name, value);
             }
             command.current_dir(&tree.setup_workspace);
+        }
+        if probe_root.is_none() {
+            // Whatever `opencode.json` the engine discovers (including the owner's global
+            // `~/.config/opencode/`), an inherited `stackspirit` MCP entry must not start at
+            // boot: only the Desktop surface registered later over the API may run.
+            Command::env(
+                &mut command,
+                ENGINE_CONFIG_CONTENT_ENV,
+                bundled_engine_config_content(),
+            );
         }
         if let Some(auth_content) = auth_content {
             // The engine reads this as an in-memory auth document. It is an environment
@@ -1641,6 +1666,61 @@ mod tests {
             classify_message_response(not_json),
             KeyVerification::Unverified
         );
+    }
+
+    #[test]
+    fn bundled_engine_config_disables_inherited_stackspirit_mcp() {
+        let value: Value = serde_json::from_str(&bundled_engine_config_content()).unwrap();
+        assert_eq!(value["mcp"]["stackspirit"]["enabled"], Value::Bool(false));
+        assert_eq!(value["mcp"].as_object().unwrap().len(), 1);
+        // No Desktop surface id may be baked in: registration supplies it later.
+        assert!(!bundled_engine_config_content().contains("--surface"));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn bundled_spawn_overrides_inherited_stackspirit_mcp_and_keeps_global_config() {
+        use std::os::unix::fs::PermissionsExt;
+        let _guard = PROCESS_TEST_LOCK.lock().await;
+        let dir = tempfile::tempdir().unwrap();
+        let out = dir.path().join("env.txt");
+        let sequence = FAKE_ENGINE_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let binary = dir.path().join(format!("opencode-env-{sequence}"));
+        std::fs::write(
+            &binary,
+            format!(
+                "#!/bin/sh\nprintf '%s' \"$OPENCODE_CONFIG_CONTENT\" > '{}'\nsleep 30\n",
+                out.display()
+            ),
+        )
+        .unwrap();
+        std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o755)).unwrap();
+        // A pre-existing global config the owner uses with standalone OpenCode.
+        let global = dir.path().join("home/.config/opencode/opencode.json");
+        std::fs::create_dir_all(global.parent().unwrap()).unwrap();
+        let global_body = r#"{"mcp":{"stackspirit":{"type":"local","command":["stackspirit","mcp","--surface","OpenCode Desktop"],"enabled":true}}}"#;
+        std::fs::write(&global, global_body).unwrap();
+
+        for private in [false, true] {
+            let mut runtime = ProcessEngineRuntime::with_binary(binary.clone());
+            if private {
+                runtime = runtime.with_private_state(dir.path().join("app-data"));
+            }
+            let _ = std::fs::remove_file(&out);
+            let (mut child, _) = runtime.spawn_child(0, None, None).unwrap();
+            let mut seen = String::new();
+            for _ in 0..100 {
+                seen = std::fs::read_to_string(&out).unwrap_or_default();
+                if !seen.is_empty() {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            let _ = child.kill();
+            let _ = child.wait();
+            assert_eq!(seen, bundled_engine_config_content(), "private={private}");
+        }
+        assert_eq!(std::fs::read_to_string(&global).unwrap(), global_body);
     }
 
     #[test]

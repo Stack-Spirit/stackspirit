@@ -33,12 +33,12 @@ Exported by `stackspirit schema MigrationReport` and generated from the protocol
       "type": "object"
     },
     "ProjectName": {
-      "description": "Project name slug, for example `vowp`.\n\n`_node` is the reserved project that owns project-less session runs.",
+      "description": "Project name slug, for example `stackspirit`.\n\n`_node` is the reserved project that owns project-less session runs.",
       "type": "string"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "Output of `vowp migrate`.",
+  "description": "Output of `stackspirit migrate`.",
   "properties": {
     "backup": {
       "description": "Pre-migration backup path.",

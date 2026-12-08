@@ -35,10 +35,10 @@ If `scan.sh --public-tree` reports the six unowned files from the audit, the own
 scripts/audit/fix-unowned-private-paths.sh              # dry run: 6 files
 scripts/audit/fix-unowned-private-paths.sh --execute    # owner action
 git diff                                                # review only these six files
-git add crates/vowp-protocol/tests/domain.rs \
-        crates/vowp-protocol/tests/fixtures/event_log_lines.jsonl \
-        crates/vowp-protocol/tests/fixtures/job_n04_graph.json \
-        crates/vowp-protocol/tests/report.rs \
+git add crates/stackspirit-protocol/tests/domain.rs \
+        crates/stackspirit-protocol/tests/fixtures/event_log_lines.jsonl \
+        crates/stackspirit-protocol/tests/fixtures/job_n04_graph.json \
+        crates/stackspirit-protocol/tests/report.rs \
         docs/design/adapters.md \
         docs/design/types.md
 git commit -m "tests, docs: use the conventional /home/user placeholder"
@@ -227,8 +227,8 @@ script waits for each crate to appear in the index before the next one.
 **Verify** in a clean directory/container:
 
 ```sh
-cargo search vowp-protocol --limit 1
-cargo install vowp-cli --version 0.1.0 --locked
+cargo search stackspirit-protocol --limit 1
+cargo install stackspirit-cli --version 0.1.0 --locked
 vowp --version                             # vowp 0.1.0
 ```
 

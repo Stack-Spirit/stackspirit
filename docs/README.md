@@ -22,11 +22,15 @@ contracts.
   brand: owner decisions, real versus preview, next steps.
 - [`HARNESSES.md`](HARNESSES.md) — Universal Harness Registry: presets, protocols, auth modes and
   one-click connect.
+- [`HARNESS-CONTINUITY.md`](HARNESS-CONTINUITY.md) — continuity tiers per harness, the proof needed to
+  claim one, the UI sentences and the MCP bridge tools.
+- [`HARNESS-PROVIDERS.md`](HARNESS-PROVIDERS.md) — provider browser, what `connected` may claim, and
+  Connect through the embedded terminal.
 - [`ORCHESTRATOR-CHAT.md`](ORCHESTRATOR-CHAT.md) — orchestrator chat contract: bundled OpenCode
-  server, VOWP endpoint, non-streaming caveat and Server/Local gates.
+  server, StackSpirit endpoint, non-streaming caveat and Server/Local gates.
 - [`WEB.md`](WEB.md) — Web/PWA contract and route rules; the W1 pre-build contract is historical,
   with the current 0.6.1 state in §11.
-- [`CLUSTER.md`](CLUSTER.md) — pooled compute and Home promotion: typed cluster model, VOWP
+- [`CLUSTER.md`](CLUSTER.md) — pooled compute and Home promotion: typed cluster model, StackSpirit
   commands and desktop UI.
 - [`SERVER-CHAT-OPTIONS.md`](SERVER-CHAT-OPTIONS.md) — decision note on the Server chat transport;
   options and recommendation, not an implementation.
@@ -35,8 +39,12 @@ contracts.
 
 - [`MCP.md`](MCP.md) — `stackspirit mcp` stdio server, fleet tools, dashboard widget, local proxy
   and safety.
-- [`VOWP-CONTRACT.md`](VOWP-CONTRACT.md) — frozen read contract for the VOWP commands, JSON
+- [`VOWP-CONTRACT.md`](VOWP-CONTRACT.md) — frozen read contract for the StackSpirit commands, JSON
   documents and view-model mapping the desktop depends on.
+- [`SHARED-BRAIN.md`](SHARED-BRAIN.md) — local Shared Brain: storage, Hindsight fail-open fallback,
+  lifecycle hooks, CLI/MCP tools; implemented, owner evidence pending.
+- [`HEADROOM.md`](HEADROOM.md) — external Headroom compression sidecar: CLI, Settings card, fail-open
+  rules; routing not yet wired, owner evidence pending.
 - [`D6-READINESS.md`](D6-READINESS.md) — D6 local-orchestrator readiness and gate evidence; live
   execution remains owner-gated.
 - [`runtime/README.md`](../runtime/README.md) — runtime workspace: engine, CLI, daemons, MCP and
@@ -69,5 +77,5 @@ contracts.
 
 - [`PLAN.md`](PLAN.md) — historical D1–D4 engineering baseline (2026-11-14); superseded for current
   decisions by `STRATEGY.md` and `HANDOFF-DESKTOP-UI.md`.
-- [`runtime/docs/design/`](../runtime/docs/design/) — design records for the VOWP engine
+- [`runtime/docs/design/`](../runtime/docs/design/) — design records for the StackSpirit engine
   (architecture, schema, types and decisions), not current contracts.

@@ -116,7 +116,7 @@ export function SetupPanel({ error, runtime = null }: SetupPanelProps) {
               </p>
             ) : null}
             <p className="muted small">
-              Set <span className="mono">VITE_VOWP_DAEMON_URL</span> at build time, or open this
+              Set <span className="mono">VITE_STACKSPIRIT_DAEMON_URL</span> at build time, or open this
               page with <span className="mono">?daemon=</span> and the same-origin proxy
               origin. The address is stored in session storage and removed from the address
               bar.

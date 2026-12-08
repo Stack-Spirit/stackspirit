@@ -1,6 +1,6 @@
 //! Gate probes: ASIF and local-orchestrator capability evidence, never version-only.
 //!
-//! The D6 probes mirror the shipped VOWP v0.4.0 CLI surface: `surface pair|ls|revoke|rotate`,
+//! The D6 probes mirror the shipped STACKSPIRIT v0.4.0 CLI surface: `surface pair|ls|revoke|rotate`,
 //! `agent pair|run|paths|status|service|doctor|trust`, `orchestrator new|ls|stop|resume`, and
 //! `mcp --agent-socket`. `agent surface start|attach|detach` is a design sketch, not a
 //! command in the shipped CLI, so it must never be required or accepted. `agent trust` is an
@@ -17,23 +17,23 @@ use spirit_core::ssh::command::{CommandOutput, CommandSpec};
 use spirit_core::ssh::{CommandRunner, SshOptions, SshTarget};
 use spirit_core::time::Timestamp;
 
-const GATE_PHASE3_READY: &str = include_str!("../fixtures/vowp/gate-phase3-ready.json");
-const GATE_PHASE3_WAITING: &str = include_str!("../fixtures/vowp/gate-phase3-waiting.json");
-const GATE_ASIF_READY: &str = include_str!("../fixtures/vowp/gate-asif-ready.json");
-const GATE_NODE_LIST_V03: &str = include_str!("../fixtures/vowp/gate-node-list-v0.3.json");
+const GATE_PHASE3_READY: &str = include_str!("../fixtures/stackspirit/gate-phase3-ready.json");
+const GATE_PHASE3_WAITING: &str = include_str!("../fixtures/stackspirit/gate-phase3-waiting.json");
+const GATE_ASIF_READY: &str = include_str!("../fixtures/stackspirit/gate-asif-ready.json");
+const GATE_NODE_LIST_V03: &str = include_str!("../fixtures/stackspirit/gate-node-list-v0.3.json");
 const GATE_NODE_SHOW_HOME_OFFLINE_V03: &str =
-    include_str!("../fixtures/vowp/gate-node-show-v0.3-home-offline.json");
+    include_str!("../fixtures/stackspirit/gate-node-show-v0.3-home-offline.json");
 const GATE_PHASE3_AGENT_ONLINE: &str =
-    include_str!("../fixtures/vowp/gate-phase3-agent-online.json");
+    include_str!("../fixtures/stackspirit/gate-phase3-agent-online.json");
 const GATE_PHASE3_HOME_OFFLINE: &str =
-    include_str!("../fixtures/vowp/gate-phase3-home-offline.json");
+    include_str!("../fixtures/stackspirit/gate-phase3-home-offline.json");
 
-/// A pre-0.4.0 `vowp orchestrator new --help` output: `--node` appears only as the global
+/// A pre-0.4.0 `stackspirit orchestrator new --help` output: `--node` appears only as the global
 /// SSH selector. `--project`/`--home` values are the CLI defaults, not a host.
 const ORCHESTRATOR_NEW_HELP_GLOBAL_NODE_ONLY: &str = "\
 Create and start an orchestrator
 
-Usage: vowp orchestrator new [OPTIONS] --app <APP>
+Usage: stackspirit orchestrator new [OPTIONS] --app <APP>
 
 Options:
       --json                 Print one machine-readable JSON document on stdout
@@ -42,7 +42,7 @@ Options:
       --project <NAME>       Project to bind, when any
       --app <APP>            App to run: `opencode`, `claude-code` or `chat`
       --executor <EXECUTOR>  Executor to use
-      --home <DIR>           Node home (default `$VOWP_HOME`, else `~/.vowp`)
+      --home <DIR>           Node home (default `$STACKSPIRIT_HOME`, else `~/.stackspirit`)
       --force                Replace an orchestrator with the same name
       --no-color             Disable colour even when stdout is a terminal
   -q, --quiet                Suppress non-essential human output
@@ -50,12 +50,12 @@ Options:
   -h, --help                 Print help
 ";
 
-/// The shipped `vowp 0.4.0` `orchestrator new --help` output: the local-node after-help is
+/// The shipped `stackspirit 0.4.0` `orchestrator new --help` output: the local-node after-help is
 /// present. Captured read-only from the installed binary on 2026-11-18.
 const ORCHESTRATOR_NEW_HELP_0_4_0: &str = "\
 Create and start an orchestrator
 
-Usage: vowp orchestrator new [OPTIONS] --app <APP>
+Usage: stackspirit orchestrator new [OPTIONS] --app <APP>
 
 Options:
       --json                 Print one machine-readable JSON document on stdout
@@ -64,7 +64,7 @@ Options:
       --project <NAME>       Project to bind, when any
       --app <APP>            App to run: `opencode`, `claude-code` or `chat`
       --executor <EXECUTOR>  Executor to use
-      --home <DIR>           Node home (default `$VOWP_HOME`, else `~/.vowp`)
+      --home <DIR>           Node home (default `$STACKSPIRIT_HOME`, else `~/.stackspirit`)
       --force                Replace an orchestrator with the same name
       --no-color             Disable colour even when stdout is a terminal
   -q, --quiet                Suppress non-essential human output
@@ -74,12 +74,12 @@ Options:
 For `orchestrator new`, --node <name> names the node that runs the app, not an SSH redirect.
 ";
 
-/// The shipped `vowp 0.4.0` `surface pair --help` output, including `--replace` and the
+/// The shipped `stackspirit 0.4.0` `surface pair --help` output, including `--replace` and the
 /// local-node after-help. Captured read-only from the installed binary on 2026-11-18.
 const SURFACE_PAIR_HELP_0_4_0: &str = "\
 Create a pending surface and print its one-time pairing code
 
-Usage: vowp surface pair [OPTIONS] --session <ID> --kind <KIND>
+Usage: stackspirit surface pair [OPTIONS] --session <ID> --kind <KIND>
 
 Options:
       --json                  Print one machine-readable JSON document on stdout
@@ -87,8 +87,8 @@ Options:
       --kind <KIND>           Surface kind: `opencode` or `chat`
       --node <NAME>           Run the command on that node over ssh
       --app <APP>             Application name carried into the token scopes
-      --project <NAME|PATH>   Project name or path; defaults to the nearest ancestor with `vowp.toml`
-      --home <DIR>            Node home (default `$VOWP_HOME`, else `~/.vowp`)
+      --project <NAME|PATH>   Project name or path; defaults to the nearest ancestor with `stackspirit.toml`
+      --home <DIR>            Node home (default `$STACKSPIRIT_HOME`, else `~/.stackspirit`)
       --replace <SURFACE-ID>  Revoke this surface and create the replacement pending surface in one transaction
       --no-color              Disable colour even when stdout is a terminal
   -q, --quiet                 Suppress non-essential human output
@@ -98,11 +98,11 @@ Options:
 For this command --node <name> names the node the surface runs on, not an SSH redirect.
 ";
 
-/// A pre-0.4.0 `vowp surface pair --help`: the after-help is present but `--replace` is not.
+/// A pre-0.4.0 `stackspirit surface pair --help`: the after-help is present but `--replace` is not.
 const SURFACE_PAIR_HELP_PRE_0_4_0: &str = "\
 Create a pending surface and print its one-time pairing code
 
-Usage: vowp surface pair [OPTIONS] --session <ID> --kind <KIND>
+Usage: stackspirit surface pair [OPTIONS] --session <ID> --kind <KIND>
 
 Options:
       --session <ID>  Session the surface will mirror
@@ -115,13 +115,13 @@ For this command --node <name> names the node the surface runs on, not an SSH re
 const SURFACE_LS_HELP: &str = "\
 List surfaces, their scopes and token expiry
 
-Usage: vowp surface ls [OPTIONS]
+Usage: stackspirit surface ls [OPTIONS]
 ";
 
 const SURFACE_REVOKE_HELP: &str = "\
 Revoke a surface and every token it holds
 
-Usage: vowp surface revoke [OPTIONS] <ID>
+Usage: stackspirit surface revoke [OPTIONS] <ID>
 
 Arguments:
   <ID>  Surface id
@@ -131,23 +131,23 @@ Options:
       --yes                  Revoke without asking for confirmation
 ";
 
-/// The shipped `vowp 0.4.0` `surface rotate --help`; `--wait`/`--grace` and the command
+/// The shipped `stackspirit 0.4.0` `surface rotate --help`; `--wait`/`--grace` and the command
 /// after-help are the required capability text. Captured read-only on 2026-11-18.
 const SURFACE_ROTATE_HELP: &str = "\
 Rotate a surface token, keeping the old token for a ten-minute overlap
 
-Usage: vowp surface rotate [OPTIONS] <ID>
+Usage: stackspirit surface rotate [OPTIONS] <ID>
 
 Arguments:
-  <ID>  Surface id printed by `vowp surface pair`
+  <ID>  Surface id printed by `stackspirit surface pair`
 
 Options:
       --json                 Print one machine-readable JSON document on stdout
       --wait <DURATION>      Poll the outbox for this long and exit 7 with `rotation_pending` if still queued
       --grace <DURATION>     Shorten the old tokens to `now + grace` instead of the ten-minute default (max 24 h)
       --node <NAME>          Run the command on that node over ssh
-      --project <NAME|PATH>  Project name or path; defaults to the nearest ancestor with `vowp.toml`
-      --home <DIR>           Node home (default `$VOWP_HOME`, else `~/.vowp`)
+      --project <NAME|PATH>  Project name or path; defaults to the nearest ancestor with `stackspirit.toml`
+      --home <DIR>           Node home (default `$STACKSPIRIT_HOME`, else `~/.stackspirit`)
       --no-color             Disable colour even when stdout is a terminal
   -q, --quiet                Suppress non-essential human output
   -v, --verbose...           Increase log verbosity (`-v`, `-vv`)
@@ -159,17 +159,17 @@ For this command --node <name> names the node the surface runs on, not an SSH re
 const MCP_HELP: &str = "\
 Run the stdio MCP server or the Mac-side proxy
 
-Usage: vowp mcp [OPTIONS] --surface <ID>
+Usage: stackspirit mcp [OPTIONS] --surface <ID>
 
 Options:
       --json                 Print one machine-readable JSON document on stdout
       --session <ID>         Session the server writes to (home mode; not with --agent-socket)
       --node <NAME>          Run the command on that node over ssh
       --surface <ID>         Surface id this server represents
-      --project <NAME|PATH>  Project name or path; defaults to the nearest ancestor with `vowp.toml`
+      --project <NAME|PATH>  Project name or path; defaults to the nearest ancestor with `stackspirit.toml`
       --token-file <FILE>    File that holds the lease token (home mode; not with --agent-socket)
-      --agent-socket <PATH>  Unix socket served by `vowp agent run`; selects the local MCP proxy
-      --home <DIR>           Node home (default `$VOWP_HOME`, else `~/.vowp`)
+      --agent-socket <PATH>  Unix socket served by `stackspirit agent run`; selects the local MCP proxy
+      --home <DIR>           Node home (default `$STACKSPIRIT_HOME`, else `~/.stackspirit`)
       --no-color             Disable colour even when stdout is a terminal
   -q, --quiet                Suppress non-essential human output
   -v, --verbose...           Increase log verbosity (`-v`, `-vv`)
@@ -179,29 +179,29 @@ Options:
 const ORCHESTRATOR_STOP_HELP: &str = "\
 Stop an orchestrator's host and release its lease
 
-Usage: vowp orchestrator stop [OPTIONS] <NAME>
+Usage: stackspirit orchestrator stop [OPTIONS] <NAME>
 ";
 
 const ORCHESTRATOR_RESUME_HELP: &str = "\
 Start an orchestrator's host again
 
-Usage: vowp orchestrator resume [OPTIONS] <NAME>
+Usage: stackspirit orchestrator resume [OPTIONS] <NAME>
 ";
 
 const AGENT_PAIR_HELP: &str = "\
 Redeem a home surface pairing code and store the token
 
-Usage: vowp agent pair [OPTIONS] --code-file <PATH|-> --surface <ID> --session <ID>
+Usage: stackspirit agent pair [OPTIONS] --code-file <PATH|-> --surface <ID> --session <ID>
 
 Options:
       --code-file <PATH|->   File holding the one-time pairing code, or `-` for stdin
       --json                 Print one machine-readable JSON document on stdout
       --node <NAME>          Run the command on that node over ssh
-      --surface <ID>         Surface id printed by `vowp surface pair`
-      --project <NAME|PATH>  Project name or path; defaults to the nearest ancestor with `vowp.toml`
-      --session <ID>         Session id printed by `vowp surface pair`
+      --surface <ID>         Surface id printed by `stackspirit surface pair`
+      --project <NAME|PATH>  Project name or path; defaults to the nearest ancestor with `stackspirit.toml`
+      --session <ID>         Session id printed by `stackspirit surface pair`
       --app <APP>            Application name; defaults to `agent` when the home did not bind one
-      --home <DIR>           Node home (default `$VOWP_HOME`, else `~/.vowp`)
+      --home <DIR>           Node home (default `$STACKSPIRIT_HOME`, else `~/.stackspirit`)
       --no-color             Disable colour even when stdout is a terminal
   -q, --quiet                Suppress non-essential human output
   -v, --verbose...           Increase log verbosity (`-v`, `-vv`)
@@ -211,16 +211,16 @@ Options:
 const AGENT_RUN_HELP: &str = "\
 Run the agent client until revoked or superseded
 
-Usage: vowp agent run [OPTIONS]
+Usage: stackspirit agent run [OPTIONS]
 
 Options:
       --foreground           Keep the process in the terminal (the Phase 0 default)
       --json                 Print one machine-readable JSON document on stdout
       --node <NAME>          Run the command on that node over ssh
       --role <ROLE>          Agent role: `surface`, `executor` or `both`
-      --project <NAME|PATH>  Project name or path; defaults to the nearest ancestor with `vowp.toml`
+      --project <NAME|PATH>  Project name or path; defaults to the nearest ancestor with `stackspirit.toml`
       --service              Run under the service manager: write the `run` marker and drain on SIGTERM
-      --home <DIR>           Node home (default `$VOWP_HOME`, else `~/.vowp`)
+      --home <DIR>           Node home (default `$STACKSPIRIT_HOME`, else `~/.stackspirit`)
       --no-color             Disable colour even when stdout is a terminal
   -q, --quiet                Suppress non-essential human output
   -v, --verbose...           Increase log verbosity (`-v`, `-vv`)
@@ -230,7 +230,7 @@ Options:
 const AGENT_PATHS_HELP: &str = "\
 Add, remove or list the local project path map
 
-Usage: vowp agent paths [OPTIONS] <COMMAND>
+Usage: stackspirit agent paths [OPTIONS] <COMMAND>
 
 Commands:
   add  Add or update one project checkout
@@ -240,8 +240,8 @@ Commands:
 Options:
       --json                 Print one machine-readable JSON document on stdout
       --node <NAME>          Run the command on that node over ssh
-      --project <NAME|PATH>  Project name or path; defaults to the nearest ancestor with `vowp.toml`
-      --home <DIR>           Node home (default `$VOWP_HOME`, else `~/.vowp`)
+      --project <NAME|PATH>  Project name or path; defaults to the nearest ancestor with `stackspirit.toml`
+      --home <DIR>           Node home (default `$STACKSPIRIT_HOME`, else `~/.stackspirit`)
       --no-color             Disable colour even when stdout is a terminal
   -q, --quiet                Suppress non-essential human output
   -v, --verbose...           Increase log verbosity (`-v`, `-vv`)
@@ -251,41 +251,41 @@ Options:
 const AGENT_SERVICE_HELP: &str = "\
 Install, remove or inspect the launchd or systemd-user service
 
-Usage: vowp agent service [OPTIONS] <COMMAND>
+Usage: stackspirit agent service [OPTIONS] <COMMAND>
 
 Commands:
   install    Write exactly one launchd plist or systemd user unit
-  uninstall  Stop the unit and remove only a VOWP-generated file
+  uninstall  Stop the unit and remove only a STACKSPIRIT-generated file
   status     Show the unit path and the manager's reported state
 ";
 
 const AGENT_DOCTOR_HELP: &str = "\
 Report local agent warnings without failing on them
 
-Usage: vowp agent doctor [OPTIONS]
+Usage: stackspirit agent doctor [OPTIONS]
 ";
 
-/// The shipped `vowp 0.4.0` `agent trust --help` output. Trust is a local-only,
+/// The shipped `stackspirit 0.4.0` `agent trust --help` output. Trust is a local-only,
 /// owner-confirmed security action for a changed system-mode WSS leaf fingerprint. The
 /// probe records this help as optional evidence and never runs the command itself.
 const AGENT_TRUST_HELP: &str = "\
 Confirm a changed system-mode WSS leaf fingerprint after verifying it out of band
 
-Usage: vowp agent trust [OPTIONS] --fingerprint <SHA256:HEX>
+Usage: stackspirit agent trust [OPTIONS] --fingerprint <SHA256:HEX>
 
 Options:
       --fingerprint <SHA256:HEX>  New leaf fingerprint (`sha256:<64 lowercase hex>`), verified through a trusted channel
       --json                      Print one machine-readable JSON document on stdout
       --node <NAME>               Run the command on that node over ssh
-      --project <NAME|PATH>       Project name or path; defaults to the nearest ancestor with `vowp.toml`
-      --home <DIR>                Node home (default `$VOWP_HOME`, else `~/.vowp`)
+      --project <NAME|PATH>       Project name or path; defaults to the nearest ancestor with `stackspirit.toml`
+      --home <DIR>                Node home (default `$STACKSPIRIT_HOME`, else `~/.stackspirit`)
       --no-color                  Disable colour even when stdout is a terminal
   -q, --quiet                     Suppress non-essential human output
   -v, --verbose...                Increase log verbosity (`-v`, `-vv`)
   -h, --help                      Print help
 ";
 
-/// The shipped `vowp 0.4.0` fresh-home `node show` card for the local home node. Presence is
+/// The shipped `stackspirit 0.4.0` fresh-home `node show` card for the local home node. Presence is
 /// online, but `kind: home` is not an agent and must not satisfy the gate.
 const NODE_SHOW_V0_4_0_HOME_ONLINE: &str = r#"{"name":"local","kind":"home","status":"active","presence":"online","labels":[],"capacity":null,"runs":0,"mapped":[],"agent_version":null,"protocol":null,"last_error":null,"last_seen_at":"2026-11-18T16:48:56.078Z"}"#;
 
@@ -364,16 +364,16 @@ fn options() -> GateProbeOptions {
         target: SshTarget::new("owner", "192.0.2.10", 22).unwrap(),
         ssh: SshOptions::new("/tmp/opencode/known_hosts"),
         home: None,
-        active_project: Some("vowp".to_owned()),
+        active_project: Some("stackspirit".to_owned()),
     }
 }
 
 fn version_route() -> Route {
     // The installed v0.4.0 build reports 0.4.0; a version string is still never evidence
-    // by itself. `parse_version_line` also accepts `vowp version`'s build/schema suffix.
+    // by itself. `parse_version_line` also accepts `stackspirit version`'s build/schema suffix.
     Route {
         needles: vec!["--version"],
-        output: ok("vowp 0.4.0\n"),
+        output: ok("stackspirit 0.4.0\n"),
     }
 }
 
@@ -397,13 +397,13 @@ fn home_routes() -> Vec<Route> {
         Route {
             needles: vec!["node", "ls"],
             output: ok(
-                r#"[{"name":"mac-studio","ssh_target":null,"is_local":false,"capabilities":{"vowp":"0.4.0"},"last_seen_at":"2026-11-18T16:48:56.078Z","created_at":"2026-11-18T16:48:56.078Z"}]"#,
+                r#"[{"name":"mac-studio","ssh_target":null,"is_local":false,"capabilities":{"stackspirit":"0.4.0"},"last_seen_at":"2026-11-18T16:48:56.078Z","created_at":"2026-11-18T16:48:56.078Z"}]"#,
             ),
         },
         Route {
             needles: vec!["node", "show", "mac-studio"],
             output: ok(
-                r##"{"name":"mac-studio","kind":"agent","status":"active","presence":"online","labels":[],"runs":0,"mapped":["vowp"],"agent_version":"0.4.0","protocol":"vowp-agent/1","last_error":null,"last_seen_at":"2026-11-18T16:48:56.078Z"}"##,
+                r##"{"name":"mac-studio","kind":"agent","status":"active","presence":"online","labels":[],"runs":0,"mapped":["stackspirit"],"agent_version":"0.4.0","protocol":"stackspirit-agent/1","last_error":null,"last_seen_at":"2026-11-18T16:48:56.078Z"}"##,
             ),
         },
         Route {
@@ -453,14 +453,14 @@ fn home_routes() -> Vec<Route> {
 
 /// The live 2026-11-18 home read: the home node comes before the online `kind: agent`
 /// node, and the agent reports `agent_version: "0.3.0"` while the home CLI is 0.4.0.
-/// The home card is allowed evidence, but only the Mac `vowp agent status` proves the
+/// The home card is allowed evidence, but only the Mac `stackspirit agent status` proves the
 /// local connection.
 fn live_home_routes() -> Vec<Route> {
     let mut routes = home_routes();
     for route in &mut routes {
         if route.needles == ["node", "ls"] {
             route.output = ok(
-                r#"[{"name":"home-node","ssh_target":null,"is_local":true,"capabilities":{"role":"home","vowp":"0.4.0"},"last_seen_at":"2026-11-13T00:00:00.000Z","created_at":"2026-11-13T00:00:00.000Z"},{"name":"agent-node","ssh_target":null,"is_local":false,"capabilities":{"agent_version":"0.3.0"},"last_seen_at":"2026-11-18T00:00:00.000Z","created_at":"2026-11-17T00:00:00.000Z"}]"#,
+                r#"[{"name":"home-node","ssh_target":null,"is_local":true,"capabilities":{"role":"home","stackspirit":"0.4.0"},"last_seen_at":"2026-11-13T00:00:00.000Z","created_at":"2026-11-13T00:00:00.000Z"},{"name":"agent-node","ssh_target":null,"is_local":false,"capabilities":{"agent_version":"0.3.0"},"last_seen_at":"2026-11-18T00:00:00.000Z","created_at":"2026-11-17T00:00:00.000Z"}]"#,
             );
         }
         if route.needles == ["node", "show", "mac-studio"] {
@@ -494,7 +494,7 @@ fn local_routes() -> Vec<Route> {
     vec![
         Route {
             needles: vec!["agent", "status"],
-            output: ok(&status_json("connected", Some("vowp-agent/1"), true)),
+            output: ok(&status_json("connected", Some("stackspirit-agent/1"), true)),
         },
         Route {
             needles: vec!["agent", "pair", "--help"],
@@ -542,13 +542,13 @@ async fn gates_asif_probe_waiting_when_export_flag_is_unsupported() {
     let runner = RouteRunner::new(
         asif_routes(
             failed(2, "error: invalid value 'asif' for '--format <FORMAT>'"),
-            ok("Usage: vowp session import <path>"),
+            ok("Usage: stackspirit session import <path>"),
         ),
         failed(1, "unexpected"),
     );
     let gate = probe_asif(&runner, &options()).await;
     match gate {
-        AsifGate::WaitingForVowpAsif {
+        AsifGate::WaitingForStackspiritAsif {
             missing,
             detected_version,
             ..
@@ -568,7 +568,7 @@ async fn gates_asif_probe_ready_export_only_when_import_help_is_ambiguous() {
     let runner = RouteRunner::new(
         asif_routes(
             failed(3, "session not found"),
-            ok("Usage: vowp session import <path> --format <FORMAT>"),
+            ok("Usage: stackspirit session import <path> --format <FORMAT>"),
         ),
         failed(1, "unexpected"),
     );
@@ -588,7 +588,7 @@ async fn gates_asif_probe_ready_both_when_export_and_import_are_proven() {
         asif_routes(
             failed(3, "session not found"),
             ok(
-                "Usage: vowp session import <path> --format <FORMAT>\n\nPossible values: asif, native",
+                "Usage: stackspirit session import <path> --format <FORMAT>\n\nPossible values: asif, native",
             ),
         ),
         failed(1, "unexpected"),
@@ -616,7 +616,7 @@ async fn gates_asif_probe_never_ready_from_version_alone() {
     assert!(!matches!(gate, AsifGate::Ready { .. }));
     assert!(matches!(
         gate,
-        AsifGate::WaitingForVowpAsif { .. } | AsifGate::Unknown
+        AsifGate::WaitingForStackspiritAsif { .. } | AsifGate::Unknown
     ));
 
     let mut no_project = options();
@@ -630,7 +630,7 @@ async fn gates_asif_probe_marks_inconsistent_help_as_incompatible() {
     let runner = RouteRunner::new(
         asif_routes(
             failed(2, "error: invalid value 'asif' for '--format <FORMAT>'"),
-            ok("Usage: vowp session import <path> --format <FORMAT>\nPossible values: asif"),
+            ok("Usage: stackspirit session import <path> --format <FORMAT>\nPossible values: asif"),
         ),
         failed(1, "unexpected"),
     );
@@ -639,7 +639,7 @@ async fn gates_asif_probe_marks_inconsistent_help_as_incompatible() {
 }
 
 #[tokio::test]
-async fn gates_phase3_probe_ready_with_the_installed_vowp_0_4_0_surface() {
+async fn gates_phase3_probe_ready_with_the_installed_stackspirit_0_4_0_surface() {
     let runner = RouteRunner::new(home_routes(), failed(1, "unexpected"));
     let agent = local_runner();
     let (gate, local) = probe_local_orchestrator(&runner, Some(&agent), &options()).await;
@@ -650,7 +650,7 @@ async fn gates_phase3_probe_ready_with_the_installed_vowp_0_4_0_surface() {
             capabilities,
             evidence,
         } => {
-            assert_eq!(agent_protocol, "vowp-agent/1");
+            assert_eq!(agent_protocol, "stackspirit-agent/1");
             assert_eq!(node.as_deref(), Some("mac-studio"));
             for capability in [
                 "node_card",
@@ -678,22 +678,22 @@ async fn gates_phase3_probe_ready_with_the_installed_vowp_0_4_0_surface() {
             assert!(
                 evidence
                     .iter()
-                    .any(|line| line.contains("vowp surface pair --help: exit 0"))
+                    .any(|line| line.contains("stackspirit surface pair --help: exit 0"))
             );
             assert!(
                 evidence
                     .iter()
-                    .any(|line| line.contains("vowp surface rotate --help: exit 0"))
+                    .any(|line| line.contains("stackspirit surface rotate --help: exit 0"))
             );
             assert!(
                 evidence
                     .iter()
-                    .any(|line| line.contains("vowp orchestrator new --help: exit 0"))
+                    .any(|line| line.contains("stackspirit orchestrator new --help: exit 0"))
             );
             assert!(
                 evidence
                     .iter()
-                    .any(|line| line.contains("vowp agent trust --help: exit 0 (optional)"))
+                    .any(|line| line.contains("stackspirit agent trust --help: exit 0 (optional)"))
             );
             assert!(
                 evidence
@@ -728,7 +728,7 @@ async fn gates_phase3_probe_ready_with_the_installed_vowp_0_4_0_surface() {
             .iter()
             .all(|spec| !spec.args.iter().any(|arg| arg == "trust")
                 || spec.args.iter().any(|arg| arg == "--help")),
-        "the probe must never run `vowp agent trust` without --help"
+        "the probe must never run `stackspirit agent trust` without --help"
     );
 }
 
@@ -743,7 +743,7 @@ async fn gates_phase3_probe_treats_agent_trust_as_optional_evidence() {
     match gate {
         LocalOrchestratorGate::Ready { evidence, .. } => {
             assert!(evidence.iter().any(|line| {
-                line.contains("vowp agent trust --help:")
+                line.contains("stackspirit agent trust --help:")
                     && line.contains("(optional)")
                     && !line.contains("exit 0 (optional)")
             }));
@@ -756,7 +756,7 @@ async fn gates_phase3_probe_treats_agent_trust_as_optional_evidence() {
     for route in &mut routes {
         if route.needles == ["agent", "trust", "--help"] {
             route.output = ok(
-                "Confirm a changed system-mode WSS leaf fingerprint\n\nUsage: vowp agent trust [OPTIONS]\n",
+                "Confirm a changed system-mode WSS leaf fingerprint\n\nUsage: stackspirit agent trust [OPTIONS]\n",
             );
         }
     }
@@ -766,7 +766,9 @@ async fn gates_phase3_probe_treats_agent_trust_as_optional_evidence() {
     match gate {
         LocalOrchestratorGate::Ready { evidence, .. } => {
             assert!(evidence.iter().any(|line| {
-                line.contains("vowp agent trust --help: required flag not advertised (optional)")
+                line.contains(
+                    "stackspirit agent trust --help: required flag not advertised (optional)",
+                )
             }));
         }
         other => panic!("expected ready with an unproven trust help, got {other:?}"),
@@ -774,7 +776,7 @@ async fn gates_phase3_probe_treats_agent_trust_as_optional_evidence() {
 }
 
 #[tokio::test]
-async fn gates_phase3_probe_rejects_an_online_home_node_from_vowp_0_4_0() {
+async fn gates_phase3_probe_rejects_an_online_home_node_from_stackspirit_0_4_0() {
     // The shipped 0.4.0 fresh home reports its only node as kind=home, status=active,
     // presence=online. Presence alone is never proof of a local agent.
     let routes = vec![
@@ -782,7 +784,7 @@ async fn gates_phase3_probe_rejects_an_online_home_node_from_vowp_0_4_0() {
         Route {
             needles: vec!["node", "ls"],
             output: ok(
-                r#"[{"name":"local","ssh_target":null,"is_local":true,"capabilities":{"vowp":"0.4.0"},"last_seen_at":"2026-11-18T16:48:56.078Z","created_at":"2026-11-18T16:48:56.078Z"}]"#,
+                r#"[{"name":"local","ssh_target":null,"is_local":true,"capabilities":{"stackspirit":"0.4.0"},"last_seen_at":"2026-11-18T16:48:56.078Z","created_at":"2026-11-18T16:48:56.078Z"}]"#,
             ),
         },
         Route {
@@ -793,7 +795,7 @@ async fn gates_phase3_probe_rejects_an_online_home_node_from_vowp_0_4_0() {
     let runner = RouteRunner::new(routes, failed(2, "unknown command"));
     let (gate, _) = probe_local_orchestrator(&runner, None, &options()).await;
     match gate {
-        LocalOrchestratorGate::WaitingForVowpPhase3 {
+        LocalOrchestratorGate::WaitingForStackspiritPhase3 {
             missing,
             detected_version,
             evidence,
@@ -815,11 +817,11 @@ async fn gates_phase3_probe_rejects_an_online_home_node_from_vowp_0_4_0() {
 async fn gates_phase3_probe_selects_the_live_agent_card_but_still_requires_the_local_connection() {
     // The live home card is home-side evidence only. The probe must select the online
     // `kind: agent` card even when the offline home node is listed first, and must still
-    // report Waiting until the Mac-side `vowp agent status` is connected.
+    // report Waiting until the Mac-side `stackspirit agent status` is connected.
     let runner = RouteRunner::new(live_home_routes(), failed(1, "unexpected"));
     let (gate, local) = probe_local_orchestrator(&runner, None, &options()).await;
     match gate {
-        LocalOrchestratorGate::WaitingForVowpPhase3 {
+        LocalOrchestratorGate::WaitingForStackspiritPhase3 {
             missing, evidence, ..
         } => {
             assert_eq!(missing, vec!["local agent connection".to_owned()]);
@@ -872,7 +874,7 @@ async fn gates_phase3_probe_selects_the_live_agent_card_but_still_requires_the_l
             node,
             ..
         } => {
-            assert_eq!(agent_protocol, "vowp-agent/1");
+            assert_eq!(agent_protocol, "stackspirit-agent/1");
             assert_eq!(node.as_deref(), Some("agent-node"));
         }
         other => panic!("expected ready with the Mac half connected, got {other:?}"),
@@ -892,7 +894,7 @@ async fn gates_phase3_probe_waits_when_surface_pair_cannot_mint_a_replacement() 
     let agent = local_runner();
     let (gate, _) = probe_local_orchestrator(&runner, Some(&agent), &options()).await;
     match gate {
-        LocalOrchestratorGate::WaitingForVowpPhase3 {
+        LocalOrchestratorGate::WaitingForStackspiritPhase3 {
             missing, evidence, ..
         } => {
             assert!(missing.contains(&"surface pairing".to_owned()));
@@ -918,7 +920,7 @@ async fn gates_phase3_probe_waits_when_offload_status_is_not_the_documented_shap
     let agent = local_runner();
     let (gate, _) = probe_local_orchestrator(&runner, Some(&agent), &options()).await;
     match gate {
-        LocalOrchestratorGate::WaitingForVowpPhase3 {
+        LocalOrchestratorGate::WaitingForStackspiritPhase3 {
             missing, evidence, ..
         } => {
             assert!(missing.contains(&"offload executor (Phase 2)".to_owned()));
@@ -950,7 +952,7 @@ async fn gates_phase3_probe_waits_when_each_home_surface_command_is_absent() {
         let agent = local_runner();
         let (gate, _) = probe_local_orchestrator(&runner, Some(&agent), &options()).await;
         match gate {
-            LocalOrchestratorGate::WaitingForVowpPhase3 { missing, .. } => {
+            LocalOrchestratorGate::WaitingForStackspiritPhase3 { missing, .. } => {
                 assert!(
                     missing.contains(&missing_label.to_owned()),
                     "missing {missing_label}: {missing:?}"
@@ -966,14 +968,14 @@ async fn gates_phase3_probe_waits_when_mcp_agent_socket_is_not_advertised() {
     let mut routes = home_routes();
     for route in &mut routes {
         if route.needles == ["mcp", "--help"] {
-            route.output = ok("Usage: vowp mcp [OPTIONS] --surface <ID>\n");
+            route.output = ok("Usage: stackspirit mcp [OPTIONS] --surface <ID>\n");
         }
     }
     let runner = RouteRunner::new(routes, failed(1, "unexpected"));
     let agent = local_runner();
     let (gate, _) = probe_local_orchestrator(&runner, Some(&agent), &options()).await;
     match gate {
-        LocalOrchestratorGate::WaitingForVowpPhase3 {
+        LocalOrchestratorGate::WaitingForStackspiritPhase3 {
             missing, evidence, ..
         } => {
             assert!(missing.contains(&"MCP proxy".to_owned()));
@@ -999,7 +1001,7 @@ async fn gates_phase3_probe_rejects_the_global_ssh_node_as_local_node_proof() {
     let agent = local_runner();
     let (gate, _) = probe_local_orchestrator(&runner, Some(&agent), &options()).await;
     match gate {
-        LocalOrchestratorGate::WaitingForVowpPhase3 {
+        LocalOrchestratorGate::WaitingForStackspiritPhase3 {
             missing, evidence, ..
         } => {
             assert!(missing.contains(&"orchestrator materialization".to_owned()));
@@ -1024,7 +1026,7 @@ async fn gates_phase3_probe_rejects_the_global_ssh_node_on_surface_rotate_help()
     for route in &mut routes {
         if route.needles == ["surface", "rotate"] {
             route.output = ok(
-                "Rotate a surface token\n\nUsage: vowp surface rotate [OPTIONS] <ID>\n\nOptions:\n      --wait <DURATION>   Poll the outbox\n      --grace <DURATION>  Shorten the old tokens\n      --node <NAME>       Run the command on that node over ssh\n",
+                "Rotate a surface token\n\nUsage: stackspirit surface rotate [OPTIONS] <ID>\n\nOptions:\n      --wait <DURATION>   Poll the outbox\n      --grace <DURATION>  Shorten the old tokens\n      --node <NAME>       Run the command on that node over ssh\n",
             );
         }
     }
@@ -1032,7 +1034,7 @@ async fn gates_phase3_probe_rejects_the_global_ssh_node_on_surface_rotate_help()
     let agent = local_runner();
     let (gate, _) = probe_local_orchestrator(&runner, Some(&agent), &options()).await;
     match gate {
-        LocalOrchestratorGate::WaitingForVowpPhase3 { missing, .. } => {
+        LocalOrchestratorGate::WaitingForStackspiritPhase3 { missing, .. } => {
             assert!(missing.contains(&"surface rotation".to_owned()));
         }
         other => panic!("expected waiting, got {other:?}"),
@@ -1051,7 +1053,7 @@ async fn gates_phase3_probe_waits_when_orchestrator_read_model_is_not_an_array()
     let agent = local_runner();
     let (gate, _) = probe_local_orchestrator(&runner, Some(&agent), &options()).await;
     match gate {
-        LocalOrchestratorGate::WaitingForVowpPhase3 {
+        LocalOrchestratorGate::WaitingForStackspiritPhase3 {
             missing, evidence, ..
         } => {
             assert!(missing.contains(&"orchestrator read model".to_owned()));
@@ -1066,17 +1068,18 @@ async fn gates_phase3_probe_waits_when_local_agent_is_not_connected() {
     let runner = RouteRunner::new(home_routes(), failed(1, "unexpected"));
     let (gate, local) = probe_local_orchestrator(&runner, None, &options()).await;
     match gate {
-        LocalOrchestratorGate::WaitingForVowpPhase3 { missing, .. } => {
+        LocalOrchestratorGate::WaitingForStackspiritPhase3 { missing, .. } => {
             assert!(missing.contains(&"local agent connection".to_owned()));
         }
         other => panic!("expected waiting, got {other:?}"),
     }
     assert_eq!(local.state, LocalAgentState::NotInstalled);
 
-    let stopped = local_runner_with_status(&status_json("stopped", Some("vowp-agent/1"), true));
+    let stopped =
+        local_runner_with_status(&status_json("stopped", Some("stackspirit-agent/1"), true));
     let (gate, local) = probe_local_orchestrator(&runner, Some(&stopped), &options()).await;
     match gate {
-        LocalOrchestratorGate::WaitingForVowpPhase3 { missing, .. } => {
+        LocalOrchestratorGate::WaitingForStackspiritPhase3 { missing, .. } => {
             assert!(missing.contains(&"local agent connection".to_owned()));
         }
         other => panic!("expected waiting for stopped agent, got {other:?}"),
@@ -1097,7 +1100,7 @@ async fn gates_phase3_probe_waits_when_local_agent_commands_or_cache_are_missing
         let runner = RouteRunner::new(home_routes(), failed(1, "unexpected"));
         let (gate, _) = probe_local_orchestrator(&runner, Some(&agent), &options()).await;
         match gate {
-            LocalOrchestratorGate::WaitingForVowpPhase3 { missing, .. } => {
+            LocalOrchestratorGate::WaitingForStackspiritPhase3 { missing, .. } => {
                 assert!(
                     missing.contains(&missing_label.to_owned()),
                     "missing {missing_label}: {missing:?}"
@@ -1107,11 +1110,15 @@ async fn gates_phase3_probe_waits_when_local_agent_commands_or_cache_are_missing
         }
     }
 
-    let no_cache = local_runner_with_status(&status_json("connected", Some("vowp-agent/1"), false));
+    let no_cache = local_runner_with_status(&status_json(
+        "connected",
+        Some("stackspirit-agent/1"),
+        false,
+    ));
     let runner = RouteRunner::new(home_routes(), failed(1, "unexpected"));
     let (gate, _) = probe_local_orchestrator(&runner, Some(&no_cache), &options()).await;
     match gate {
-        LocalOrchestratorGate::WaitingForVowpPhase3 {
+        LocalOrchestratorGate::WaitingForStackspiritPhase3 {
             missing, evidence, ..
         } => {
             assert!(missing.contains(&"local cache".to_owned()));
@@ -1131,7 +1138,7 @@ async fn gates_phase3_probe_waits_when_local_protocol_is_missing() {
     let runner = RouteRunner::new(home_routes(), failed(1, "unexpected"));
     let (gate, _) = probe_local_orchestrator(&runner, Some(&agent), &options()).await;
     match gate {
-        LocalOrchestratorGate::WaitingForVowpPhase3 { missing, .. } => {
+        LocalOrchestratorGate::WaitingForStackspiritPhase3 { missing, .. } => {
             assert!(missing.contains(&"local agent protocol".to_owned()));
         }
         other => panic!("expected waiting, got {other:?}"),
@@ -1144,7 +1151,7 @@ async fn gates_phase3_probe_never_ready_from_version_alone() {
     let agent = local_runner();
     let (gate, _) = probe_local_orchestrator(&only_version, Some(&agent), &options()).await;
     match gate {
-        LocalOrchestratorGate::WaitingForVowpPhase3 {
+        LocalOrchestratorGate::WaitingForStackspiritPhase3 {
             detected_version, ..
         } => assert_eq!(detected_version.as_deref(), Some("0.4.0")),
         other => panic!("expected waiting from version alone, got {other:?}"),
@@ -1166,7 +1173,7 @@ async fn gates_phase3_probe_waits_on_the_v0_3_offline_home_node() {
     let runner = RouteRunner::new(routes, failed(1, "unexpected"));
     let (gate, _) = probe_local_orchestrator(&runner, None, &options()).await;
     match gate {
-        LocalOrchestratorGate::WaitingForVowpPhase3 {
+        LocalOrchestratorGate::WaitingForStackspiritPhase3 {
             missing, evidence, ..
         } => {
             assert!(missing.contains(&"no active local agent node".to_owned()));
@@ -1182,7 +1189,7 @@ async fn gates_phase3_probe_waits_on_the_v0_3_offline_home_node() {
 
 #[tokio::test]
 async fn gates_phase3_probe_does_not_accept_an_offline_agent_or_a_missing_agent_version() {
-    let offline_agent = r#"{"name":"mac-studio","kind":"agent","status":"active","presence":"offline","agent_version":"0.4.0","protocol":"vowp-agent/1"}"#;
+    let offline_agent = r#"{"name":"mac-studio","kind":"agent","status":"active","presence":"offline","agent_version":"0.4.0","protocol":"stackspirit-agent/1"}"#;
     let mut routes = home_routes();
     for route in &mut routes {
         if route.needles.contains(&"show") {
@@ -1192,7 +1199,7 @@ async fn gates_phase3_probe_does_not_accept_an_offline_agent_or_a_missing_agent_
     let runner = RouteRunner::new(routes, failed(1, "unexpected"));
     let (gate, _) = probe_local_orchestrator(&runner, None, &options()).await;
     match gate {
-        LocalOrchestratorGate::WaitingForVowpPhase3 {
+        LocalOrchestratorGate::WaitingForStackspiritPhase3 {
             missing, evidence, ..
         } => {
             assert!(missing.contains(&"no active local agent node".to_owned()));
@@ -1201,7 +1208,7 @@ async fn gates_phase3_probe_does_not_accept_an_offline_agent_or_a_missing_agent_
         other => panic!("expected waiting, got {other:?}"),
     }
 
-    let no_agent_version = r#"{"name":"mac-studio","kind":"agent","status":"active","presence":"online","agent_version":null,"protocol":"vowp-agent/1"}"#;
+    let no_agent_version = r#"{"name":"mac-studio","kind":"agent","status":"active","presence":"online","agent_version":null,"protocol":"stackspirit-agent/1"}"#;
     let mut routes = home_routes();
     for route in &mut routes {
         if route.needles.contains(&"show") {
@@ -1211,7 +1218,7 @@ async fn gates_phase3_probe_does_not_accept_an_offline_agent_or_a_missing_agent_
     let runner = RouteRunner::new(routes, failed(1, "unexpected"));
     let (gate, _) = probe_local_orchestrator(&runner, None, &options()).await;
     match gate {
-        LocalOrchestratorGate::WaitingForVowpPhase3 {
+        LocalOrchestratorGate::WaitingForStackspiritPhase3 {
             missing, evidence, ..
         } => {
             assert!(missing.contains(&"agent version not reported".to_owned()));
@@ -1227,7 +1234,7 @@ async fn gates_phase3_probe_incompatible_on_wrong_agent_protocol() {
     for route in &mut routes {
         if route.needles.contains(&"show") {
             route.output = ok(
-                r#"{"name":"mac-studio","kind":"agent","status":"active","presence":"online","protocol":"vowp-agent/2"}"#,
+                r#"{"name":"mac-studio","kind":"agent","status":"active","presence":"online","protocol":"stackspirit-agent/2"}"#,
             );
         }
     }
@@ -1238,8 +1245,8 @@ async fn gates_phase3_probe_incompatible_on_wrong_agent_protocol() {
         LocalOrchestratorGate::Incompatible {
             detected, required, ..
         } => {
-            assert_eq!(detected, "vowp-agent/2");
-            assert_eq!(required, "vowp-agent/1");
+            assert_eq!(detected, "stackspirit-agent/2");
+            assert_eq!(required, "stackspirit-agent/1");
         }
         other => panic!("expected incompatible, got {other:?}"),
     }
@@ -1256,7 +1263,7 @@ async fn gates_phase3_probe_does_not_accept_agent_status_and_node_model_alone() 
         Route {
             needles: vec!["node", "show", "mac-studio"],
             output: ok(
-                r#"{"name":"mac-studio","kind":"agent","status":"active","presence":"online","protocol":"vowp-agent/1"}"#,
+                r#"{"name":"mac-studio","kind":"agent","status":"active","presence":"online","protocol":"stackspirit-agent/1"}"#,
             ),
         },
     ];
@@ -1265,7 +1272,7 @@ async fn gates_phase3_probe_does_not_accept_agent_status_and_node_model_alone() 
     let (gate, local) = probe_local_orchestrator(&runner, Some(&agent), &options()).await;
     assert!(matches!(
         gate,
-        LocalOrchestratorGate::WaitingForVowpPhase3 { .. }
+        LocalOrchestratorGate::WaitingForStackspiritPhase3 { .. }
     ));
     assert_eq!(local.state, LocalAgentState::Connected);
 }
@@ -1284,7 +1291,7 @@ async fn gates_phase3_probe_passes_the_active_project_to_node_reads() {
             .find(|command| command.contains(needle))
             .unwrap_or_else(|| panic!("no {needle} call"));
         assert!(
-            command.contains("'--project' 'vowp'"),
+            command.contains("'--project' 'stackspirit'"),
             "project not passed to {needle}: {command}"
         );
     }
@@ -1297,7 +1304,7 @@ async fn gates_phase3_probe_waits_without_a_project_and_skips_global_node_reads(
     no_project.active_project = None;
     let (gate, _) = probe_local_orchestrator(&runner, None, &no_project).await;
     match gate {
-        LocalOrchestratorGate::WaitingForVowpPhase3 {
+        LocalOrchestratorGate::WaitingForStackspiritPhase3 {
             missing, evidence, ..
         } => {
             assert_eq!(missing, vec!["active project".to_owned()]);
@@ -1330,7 +1337,7 @@ async fn gates_phase3_probe_never_requires_node_paths_and_reads_cache_from_agent
         calls
             .iter()
             .all(|spec| !remote_argv(spec).contains("'node' 'paths'")),
-        "the merged CLI has no `vowp node paths`; local cache is a Mac-side read"
+        "the merged CLI has no `stackspirit node paths`; local cache is a Mac-side read"
     );
 }
 
@@ -1364,7 +1371,7 @@ async fn gates_phase3_probe_separates_home_capability_from_local_agent_status() 
     let (gate, local) = probe_local_orchestrator(&runner, None, &options()).await;
     assert!(matches!(
         gate,
-        LocalOrchestratorGate::WaitingForVowpPhase3 { .. }
+        LocalOrchestratorGate::WaitingForStackspiritPhase3 { .. }
     ));
     assert_eq!(local.state, LocalAgentState::NotInstalled);
 
@@ -1387,7 +1394,7 @@ async fn gates_local_agent_states_map_exactly() {
         ("stopped", LocalAgentState::Stopped),
         ("unknown", LocalAgentState::Unknown),
     ] {
-        let status = status_json(connection, Some("vowp-agent/1"), true);
+        let status = status_json(connection, Some("stackspirit-agent/1"), true);
         let agent = local_runner_with_status(&status);
         let (_, local) = probe_local_orchestrator(&runner, Some(&agent), &options()).await;
         assert_eq!(local.state, expected, "{connection}");
@@ -1396,14 +1403,14 @@ async fn gates_local_agent_states_map_exactly() {
     let (_, local) = probe_local_orchestrator(&runner, Some(&not_enrolled), &options()).await;
     assert_eq!(local.state, LocalAgentState::NotEnrolled);
     let wrong_protocol =
-        local_runner_with_status(&status_json("connected", Some("vowp-agent/2"), true));
+        local_runner_with_status(&status_json("connected", Some("stackspirit-agent/2"), true));
     let (_, local) = probe_local_orchestrator(&runner, Some(&wrong_protocol), &options()).await;
     assert_eq!(local.state, LocalAgentState::Incompatible);
 }
 
 #[tokio::test]
 async fn gates_local_agent_last_error_is_scrubbed_before_display() {
-    let status = r#"{"connection":"connected","node":"mac-studio","home":"home-1","protocol":"vowp-agent/1","last_heartbeat":"2026-11-14T12:05:00.000Z","last_error":"open /Users/example/.vowp-agent/state failed; refresh_token=abcdef","cache_entries":0,"cache_bytes":0}"#;
+    let status = r#"{"connection":"connected","node":"mac-studio","home":"home-1","protocol":"stackspirit-agent/1","last_heartbeat":"2026-11-14T12:05:00.000Z","last_error":"open /Users/example/.stackspirit-agent/state failed; refresh_token=abcdef","cache_entries":0,"cache_bytes":0}"#;
     let agent = local_runner_with_status(status);
     let runner = RouteRunner::new(home_routes(), failed(1, "unexpected"));
     let (_, local) = probe_local_orchestrator(&runner, Some(&agent), &options()).await;
@@ -1419,7 +1426,7 @@ async fn gates_gate_evidence_has_no_paths_or_secrets() {
     let (gate, _) = probe_local_orchestrator(&runner, Some(&agent), &options()).await;
     let evidence = match gate {
         LocalOrchestratorGate::Ready { evidence, .. }
-        | LocalOrchestratorGate::WaitingForVowpPhase3 { evidence, .. }
+        | LocalOrchestratorGate::WaitingForStackspiritPhase3 { evidence, .. }
         | LocalOrchestratorGate::Incompatible { evidence, .. } => evidence,
         other => panic!("unexpected {other:?}"),
     };
@@ -1465,7 +1472,7 @@ fn gates_gate_cache_expires_and_downgrades() {
     let downgraded = cache.get(probed.plus_secs(701)).unwrap();
     assert!(matches!(
         downgraded.local_orchestrator,
-        LocalOrchestratorGate::WaitingForVowpPhase3 { .. }
+        LocalOrchestratorGate::WaitingForStackspiritPhase3 { .. }
     ));
 }
 

@@ -7,6 +7,7 @@ import { InboxView } from "./InboxView";
 import { JobRows } from "./JobRows";
 import { DagMap, Whiteboard } from "./NodeMap";
 import { PageHeader } from "./PageHeader";
+import { EmptyState, Row } from "../ui";
 import { useShellUi } from "./shellUi";
 import { historyJobs, openInbox, jobName, LANE_INFO, projectJobs, projectSummaries } from "./summary";
 
@@ -49,7 +50,7 @@ export function WorkersPage({ project, onOpenSession }: { project: string; onOpe
         title={`${project} · Workers`}
         sub={
           summary
-            ? `${summary.running} running · ${summary.ready} queued · ${summary.review} in review${
+            ? `${summary.running} running · ${summary.ready} ready · ${summary.queued} queued · ${summary.review} in review${
                 summary.blocked ? ` · ${summary.blocked} need attention` : ""
               }`
             : undefined
@@ -96,14 +97,14 @@ export function WorkersPage({ project, onOpenSession }: { project: string; onOpe
       />
       <div className="nx-page">
         {tab === "inbox" ? (
-          <div className="nx-page__inner" data-testid="project-inbox">
+          <div className="nx-page__inner nx-page__inner--flush" data-testid="project-inbox">
             <InboxView
               scope={{ project }}
               onOpenSession={() => onOpenSession()}
             />
           </div>
         ) : tab === "history" ? (
-          <div className="nx-page__inner" data-testid="history-view">
+          <div className="nx-page__inner nx-page__inner--flush" data-testid="history-view">
             <div className="nx-block">
               <div className="nx-block__head">
                 <h2>History</h2>
@@ -125,21 +126,20 @@ export function WorkersPage({ project, onOpenSession }: { project: string; onOpe
                   setLoadedHistoryIds(new Set(jobs.map((job) => job.job_id)))
                 }
               />
-              {pendingHistory.length === 0 ? null : (
+              {pendingHistory.length === 0 ? (
+                history.length === 0 && (summary?.done ?? 0) === 0 ? (
+                  <EmptyState title="No history yet" description="Finished and cancelled jobs are listed here." />
+                ) : null
+              ) : (
                 <ul className="nx-rows__list" data-testid="history-fleet-list">
                   {pendingHistory.map((job, index) => (
                     <li key={`${job.job_id}:${index}`}>
-                      <div className="nx-row">
-                        <span className="nx-row__dot nx-tone--faint" aria-hidden="true" />
-                        <span className="nx-row__text">
-                          <span className="nx-row__title">{jobName(job)}</span>
-                          <span className="nx-row__sub">
-                            {job.gate ? `Gate failed: ${job.gate}` : job.state}
-                            {job.gate_evidence ? ` · ${job.gate_evidence}` : ""}
-                          </span>
-                        </span>
-                        <span className="nx-row__id">{job.job_id}</span>
-                      </div>
+                      <Row
+                        lines={2}
+                        title={jobName(job)}
+                        detail={`${job.gate ? `Gate failed: ${job.gate}` : job.state}${job.gate_evidence ? ` · ${job.gate_evidence}` : ""}`}
+                        meta={job.job_id}
+                      />
                     </li>
                   ))}
                 </ul>
@@ -147,11 +147,11 @@ export function WorkersPage({ project, onOpenSession }: { project: string; onOpe
             </div>
           </div>
         ) : mode === "board" ? (
-          <div className="nx-page__inner nx-page__inner--wide">
+          <div className="nx-page__inner nx-page__inner--wide nx-page__inner--flush">
             <FleetCanvas />
           </div>
         ) : (
-          <div className="nx-page__inner">
+          <div className="nx-page__inner nx-page__inner--flush">
             <div className="nx-block">
               <div className="nx-block__head">
                 <h2>Structure</h2>
@@ -183,9 +183,6 @@ export function WorkersPage({ project, onOpenSession }: { project: string; onOpe
               />
             </div>
             <div className="nx-block">
-              <div className="nx-block__head">
-                <h2>Jobs</h2>
-              </div>
               <JobRows
                 jobs={jobs}
                 selectedId={selectedId}

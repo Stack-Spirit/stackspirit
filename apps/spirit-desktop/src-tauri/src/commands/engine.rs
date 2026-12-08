@@ -1,6 +1,6 @@
 //! Local engine boundary. The bundled sidecar, model catalog, keychain and external
 //! harness picker all live in `spirit-core`; this module only adapts them to Tauri.
-//! No command ever forwards a provider key to VOWP.
+//! No command ever forwards a provider key to StackSpirit.
 
 use std::path::PathBuf;
 

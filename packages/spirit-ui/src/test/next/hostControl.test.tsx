@@ -62,7 +62,10 @@ describe("session host control", () => {
       expect(screen.getByTestId("orchestrator-host")).toHaveTextContent("Local · local-mac"),
     );
     expect(screen.getByTestId("orchestrator-host-note")).toHaveTextContent(
-      "Moved to local-mac. Reconnect the chat to use the new host.",
+      "Moved to local-mac.",
+    );
+    expect(screen.getByTestId("orchestrator-host-capability")).toHaveTextContent(
+      "Local · has your logins",
     );
     expect(screen.queryByRole("group", { name: "Choose session host" })).not.toBeInTheDocument();
   });
@@ -82,8 +85,14 @@ describe("session host control", () => {
       expect(within(panel).getByRole("button", { name: "Local · local-mac" })).toBeDisabled(),
     );
     await user.click(within(panel).getByRole("button", { name: "Home (this server)" }));
+    // Leaving local reach is confirmed first.
+    expect(bridge.orchestratorMoves).toHaveLength(1);
+    await user.click(await screen.findByRole("button", { name: "Move to Home" }));
     await waitFor(() =>
       expect(screen.getByTestId("orchestrator-host")).toHaveTextContent("Home"),
+    );
+    expect(screen.getByTestId("orchestrator-host-capability")).toHaveTextContent(
+      "Home · keeps running",
     );
     expect(bridge.orchestratorMoves.at(-1)).toEqual({
       name: "local-chat",
@@ -122,5 +131,92 @@ describe("session host control", () => {
     await user.click(screen.getByTestId("connect-prompt-connect"));
     await screen.findByRole("heading", { name: "Global orchestrator", level: 1 });
     expect(screen.queryByTestId("orchestrator-host")).not.toBeInTheDocument();
+  });
+
+  it("parks on Home only after an explicit confirmation that warns about lost local access", async () => {
+    const { user, bridge } = await openProject("owner-project");
+    expect(screen.queryByTestId("orchestrator-park")).not.toBeInTheDocument();
+    await user.click(await screen.findByTestId("orchestrator-host"));
+    await user.click(await screen.findByRole("button", { name: "Local · local-mac" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("orchestrator-host-capability")).toHaveTextContent(
+        "Local · has your logins",
+      ),
+    );
+
+    await user.click(screen.getByTestId("orchestrator-park"));
+    const dialog = await screen.findByTestId("writer-dialog");
+    expect(dialog).toHaveTextContent("loses your local logins, files and tools");
+    // Nothing moves until the owner confirms.
+    expect(bridge.orchestratorMoves).toHaveLength(1);
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(bridge.orchestratorMoves).toHaveLength(1);
+
+    await user.click(screen.getByTestId("orchestrator-park"));
+    await user.click(await screen.findByRole("button", { name: "Move to Home" }));
+    await waitFor(() => expect(bridge.orchestratorMoves).toHaveLength(2));
+    expect(bridge.orchestratorMoves[1]?.target).toEqual({ kind: "home" });
+    await waitFor(() =>
+      expect(screen.getByTestId("orchestrator-host-capability")).toHaveTextContent(
+        "Home · keeps running",
+      ),
+    );
+    expect(screen.queryByTestId("orchestrator-park")).not.toBeInTheDocument();
+    // The chat reconnected on its own: no manual Reconnect button.
+    expect(screen.getByTestId("orchestrator-host-note")).toHaveTextContent("reconnected");
+    expect(screen.queryByRole("button", { name: "Reconnect" })).not.toBeInTheDocument();
+  });
+
+  function injectOwner(kind: string) {
+    const fleet = useFleetStore.getState().fleet!;
+    const orchestrator = fleet.orchestrators.find((row) => row.name === "local-chat")!;
+    useFleetStore.setState({
+      fleet: {
+        ...fleet,
+        session_owners: [
+          {
+            session_id: orchestrator.session_id,
+            surface_id: null,
+            label: "Other surface",
+            holder: "someone",
+            kind,
+            node: "other",
+            activity: "running",
+            mode: "interactive",
+            state: "active",
+            epoch: 1,
+            acquired_at: "2026-11-28T09:00:00Z",
+            heartbeat_at: "2026-11-28T09:00:01Z",
+            expires_at: "2026-11-28T09:05:00Z",
+          },
+        ],
+      },
+    });
+  }
+
+  it("needs two confirmations to take over a running stoppable surface", async () => {
+    const { user, bridge } = await openProject("owner-project");
+    injectOwner("desktop");
+    await user.click(await screen.findByTestId("orchestrator-host"));
+    await user.click(await screen.findByRole("button", { name: "Local · local-mac" }));
+    expect(await screen.findByTestId("host-holder-stoppable")).toBeInTheDocument();
+    expect(bridge.orchestratorMoves).toEqual([]);
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByTestId("host-stop-confirm")).toBeInTheDocument();
+    expect(bridge.orchestratorMoves).toEqual([]);
+    await user.click(screen.getByRole("button", { name: "Move" }));
+    await waitFor(() => expect(bridge.orchestratorMoves).toHaveLength(1));
+  });
+
+  it("explains an external running surface cannot be stopped remotely and does not move", async () => {
+    const { user, bridge } = await openProject("owner-project");
+    injectOwner("claude_desktop");
+    await user.click(await screen.findByTestId("orchestrator-host"));
+    await user.click(await screen.findByRole("button", { name: "Local · local-mac" }));
+    expect(await screen.findByTestId("host-holder-external")).toHaveTextContent(
+      "cannot stop remotely",
+    );
+    expect(screen.getByRole("button", { name: "Move" })).toBeDisabled();
+    expect(bridge.orchestratorMoves).toEqual([]);
   });
 });

@@ -8,6 +8,7 @@
 use std::collections::BTreeMap;
 
 use crate::error::SpiritError;
+use crate::harnesses::continuity::HarnessContinuity;
 use crate::harnesses::manifest::{
     HarnessAuthMode, HarnessManifest, HarnessProtocol, HarnessSurface,
 };
@@ -39,6 +40,12 @@ pub(crate) fn manifest_to_toml(manifest: &HarnessManifest) -> String {
             .collect::<Vec<_>>();
         push_string_array(&mut out, "chat_argv", &argv);
     }
+    let tiers = manifest
+        .continuity
+        .iter()
+        .map(|tier| tier.as_str())
+        .collect::<Vec<_>>();
+    push_string_array(&mut out, "continuity", &tiers);
     push_string(&mut out, "protocol", manifest.protocol.as_str());
     push_string(&mut out, "surface", manifest.surface.as_str());
     push_bool(
@@ -110,6 +117,7 @@ pub(crate) fn manifest_from_toml(input: &str) -> Result<HarnessManifest, SpiritE
                     | "install_cmd"
                     | "auth_cmd"
                     | "chat_argv"
+                    | "continuity"
                     | "protocol"
                     | "surface"
                     | "supports_embedded_chat"
@@ -132,6 +140,15 @@ pub(crate) fn manifest_from_toml(input: &str) -> Result<HarnessManifest, SpiritE
     let install_cmd = take_string(&mut table, "install_cmd")?;
     let auth_cmd = take_string(&mut table, "auth_cmd")?;
     let chat_argv = take_optional_string_array(&mut table, "chat_argv")?.unwrap_or_default();
+    // A file without `continuity` predates the field: it gets the honest floor
+    // `capsule_seed`. An explicit `continuity = []` declares a display-only harness.
+    let continuity = match take_optional_string_array(&mut table, "continuity")? {
+        Some(values) => values
+            .iter()
+            .map(|tier| HarnessContinuity::parse(tier))
+            .collect::<Result<Vec<_>, _>>()?,
+        None => vec![HarnessContinuity::CapsuleSeed],
+    };
     let protocol = HarnessProtocol::parse(&take_string(&mut table, "protocol")?)?;
     let supports_embedded_chat = take_bool(&mut table, "supports_embedded_chat")?;
     // Older custom files predate `surface`; derive it from the legacy boolean instead
@@ -175,6 +192,7 @@ pub(crate) fn manifest_from_toml(input: &str) -> Result<HarnessManifest, SpiritE
         docs_url,
         oauth_callback_port,
         builtin,
+        continuity,
     };
     manifest.validate()?;
     Ok(manifest)
@@ -446,6 +464,29 @@ mod tests {
         let encoded = manifest_to_toml(&manifest);
         let decoded = manifest_from_toml(&encoded).unwrap();
         assert_eq!(decoded, manifest);
+    }
+
+    #[test]
+    fn continuity_defaults_to_capsule_seed_and_honours_an_empty_list() {
+        let mut manifest = builtin_harnesses().remove(0);
+        manifest.id = "legacy".to_owned();
+        manifest.builtin = false;
+        let encoded = manifest_to_toml(&manifest);
+        let legacy: String = encoded
+            .lines()
+            .filter(|line| !line.starts_with("continuity"))
+            .map(|line| format!("{line}\n"))
+            .collect();
+        assert_eq!(
+            manifest_from_toml(&legacy).unwrap().continuity,
+            [HarnessContinuity::CapsuleSeed]
+        );
+        let explicit = format!("{legacy}continuity = []\n");
+        assert!(manifest_from_toml(&explicit).unwrap().continuity.is_empty());
+        let bad = format!("{legacy}continuity = [\"mcp_bridge\", \"native_resume\"]\n");
+        assert!(manifest_from_toml(&bad).is_err());
+        let unknown = format!("{legacy}continuity = [\"telepathy\"]\n");
+        assert!(manifest_from_toml(&unknown).is_err());
     }
 
     #[test]

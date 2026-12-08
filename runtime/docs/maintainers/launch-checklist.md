@@ -1,14 +1,16 @@
-# Launch checklist — VOWP 0.3.0
+# Launch checklist — StackSpirit 0.3.0
 
-This is the ordered runbook for the owner/orchestrator who publishes VOWP
+This is the ordered runbook for the owner/orchestrator who publishes StackSpirit
 0.3.0. It combines the public-tree audit
 ([`scripts/audit/go-public.md`](../../scripts/audit/go-public.md)), the release
 process ([`release-process.md`](release-process.md)), the crates.io procedure
-([`publishing.md`](publishing.md)) and the npm publish script
-([`packaging/npm/legacy-vowp/scripts/publish.sh`](../../packaging/npm/legacy-vowp/scripts/publish.sh)).
+([`publishing.md`](publishing.md)) and the npm package
+([`packaging/npm/stackspirit/`](../../packaging/npm/stackspirit/)). No npm
+publish script survives in the packaging tree; the npm steps follow the release
+process above.
 
-The public repository already exists from 0.1.0 (`syver777/vowp`; the old
-private repository is `syver777/vowp-private`). **Add a 0.3.0 release commit to
+The public repository already exists from 0.1.0 (`syver777/stackspirit`; the old
+private repository is `syver777/stackspirit-private`). **Add a 0.3.0 release commit to
 its `main`; do not recreate the repository and do not rewrite its published
 history.** The release version is **0.3.0** for every crate, the npm package and
 the tag. There is no website deploy, domain or Vercel step; GitHub, the README
@@ -31,14 +33,14 @@ version from `Cargo.toml` or the npm package.
 - [ ] The owner has a crates.io token and an npm token available to set as
       `CARGO_REGISTRY_TOKEN` and `NODE_AUTH_TOKEN` when the publish step starts.
       Refer to them by name only.
-- [ ] Repository names: the public repository is `syver777/vowp`; the old
-      private repository is `syver777/vowp-private`.
+- [ ] Repository names: the public repository is `syver777/stackspirit`; the old
+      private repository is `syver777/stackspirit-private`.
 - [ ] Release version and tag: `0.3.0` / `v0.3.0`.
 - [ ] No website: do not deploy `site/`, do not create a domain and do not add a
       site link to the README or release notes.
 - [ ] GitHub Discussions stays **off** unless the owner explicitly enables it;
       issues are the support entry point.
-- [ ] Do not publish a Homebrew tap for 0.3.0. `packaging/homebrew/vowp.rb` is a
+- [ ] Do not publish a Homebrew tap for 0.3.0. `packaging/homebrew/stackspirit.rb` is a
       template; the tap remains an owner decision for a later release.
 - [ ] The npm package version must be `0.3.0` before step 8. The public-release
       sweep sets the package version, its README status line,
@@ -48,8 +50,8 @@ version from `Cargo.toml` or the npm package.
       "not run" in `docs/release/0.3.0.md` unless the owner performs them from
       the release build; they are not waived.
 - [ ] The owner decides whether the prebuilt archives/npm package should ship
-      `vowp-daemon` inside the archive in a later release. For 0.3.0 the daemon
-      is a separate crate install and the archives contain `vowp` only; the
+      `stackspirit-daemon` inside the archive in a later release. For 0.3.0 the daemon
+      is a separate crate install and the archives contain `stackspirit` only; the
       release notes say so.
 
 ## 1. Pre-flight on the final `main`
@@ -114,7 +116,7 @@ if grep -RIn '0\.2\.0-' Cargo.toml crates/*/Cargo.toml crates/*/README.md \
   exit 1
 fi
 
-cargo run -q -p vowp-cli --bin vowp -- --version   # vowp 0.3.0
+cargo run -q -p stackspirit-cli --bin stackspirit -- --version   # stackspirit 0.3.0
 
 node -p 'require("./packaging/npm/package.json").version'   # must be 0.3.0
 
@@ -137,7 +139,7 @@ raw=$(git grep -nI '0\.2\.0' -- . \
     ':!Cargo.lock' \
     ':!THIRD-PARTY-LICENSES.md' \
     ':!crates/*/tests/*' \
-    ':!crates/vowp-protocol/src/snapshot.rs' \
+    ':!crates/stackspirit-protocol/src/snapshot.rs' \
     ':!scripts/acceptance' \
     ':!scripts/audit' \
     ':!scripts/dogfood' \
@@ -192,8 +194,8 @@ scripts/release/publish-crates.sh
 
 `check-packages.sh` must end with `RESULT: PASS (8 crates packaged and
 verified)`. `publish-crates.sh` repeats the checks and prints the publish order
-without uploading. The order is `vowp-protocol`, `vowp-store`, `vowp-graph`,
-`vowp-tmux`, `vowp-adapters`, `vowp-core`, `vowp-daemon`, `vowp-cli`.
+without uploading. The order is `stackspirit-protocol`, `stackspirit-store`, `stackspirit-graph`,
+`stackspirit-tmux`, `stackspirit-adapters`, `stackspirit-core`, `stackspirit-daemon`, `stackspirit-cli`.
 
 ```sh
 cd packaging/npm
@@ -227,12 +229,12 @@ The scanner covers home paths, e-mails, tokens, private hosts, SSH hosts, large
 files and build markers. It cannot judge prose. Review these before publication:
 
 ```sh
-git grep -nI 'vowp-night' -- .
+git grep -nI 'stackspirit-night' -- .
 git grep -nI 'v2-[a-z0-9]' -- crates framework packaging README.md \
   docs/tests docs/reference docs/guides docs/concepts docs/setup docs/design
 ```
 
-The remaining `vowp-night` hits are the product/workflow name in `AGENTS.md`,
+The remaining `stackspirit-night` hits are the product/workflow name in `AGENTS.md`,
 this checklist's review command and the audit text that searches for it. The
 `v2-*` check must find no shipping job id in a source comment, fixture or
 public document. Do not reintroduce
@@ -244,8 +246,8 @@ hostname before tagging.
 
 MIT, Apache-2.0, BSD, ISC, Unicode and Zlib all require notices when their code
 is redistributed in a binary. The reviewed root `THIRD-PARTY-LICENSES.md` ships
-in every archive alongside `vowp`, `LICENSE` and `README.md`; it is generated
-from the locked dependency tree. The new `vowp-daemon` crate adds `axum`,
+in every archive alongside `stackspirit`, `LICENSE` and `README.md`; it is generated
+from the locked dependency tree. The new `stackspirit-daemon` crate adds `axum`,
 `tokio` and `futures-util`, so regenerate and review the bundle for 0.3.0
 before tagging:
 
@@ -295,18 +297,18 @@ Everything else in the repository is allowed, subject to the manifest's
 required list. `docs/release/0.3.0.md` is a product document and ships; it is
 the release body the workflow uses.
 
-The public repository already has the `VOWP 0.1.0` and `VOWP 0.2.0` commits.
-Add one `VOWP 0.3.0` child commit from the audited tree; do not replace the
+The public repository already has the `StackSpirit 0.1.0` and `StackSpirit 0.2.0` commits.
+Add one `StackSpirit 0.3.0` child commit from the audited tree; do not replace the
 branch or force-push an old release. From the clean release checkout:
 
 ```sh
-git remote add public git@github.com:syver777/vowp.git 2>/dev/null || true
-git remote set-url public git@github.com:syver777/vowp.git
+git remote add public git@github.com:syver777/stackspirit.git 2>/dev/null || true
+git remote set-url public git@github.com:syver777/stackspirit.git
 git fetch public
 PUBLIC_BASE=$(git rev-parse public/main)
 echo "$PUBLIC_BASE"
 
-tmp=$(mktemp -d "${TMPDIR:-/tmp}/vowp-public-0.3.0.XXXXXX")
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/stackspirit-public-0.3.0.XXXXXX")
 GIT_INDEX_FILE=$tmp/index git read-tree --empty
 GIT_INDEX_FILE=$tmp/index git add -A
 
@@ -326,7 +328,7 @@ commit=$(GIT_AUTHOR_NAME='Syver-August' \
   GIT_AUTHOR_EMAIL='92798051+syver777@users.noreply.github.com' \
   GIT_COMMITTER_NAME='Syver-August' \
   GIT_COMMITTER_EMAIL='92798051+syver777@users.noreply.github.com' \
-  git commit-tree "$tree" -p "$PUBLIC_BASE" -m 'VOWP 0.3.0')
+  git commit-tree "$tree" -p "$PUBLIC_BASE" -m 'StackSpirit 0.3.0')
 git update-ref refs/heads/public-main "$commit"
 ```
 
@@ -334,8 +336,8 @@ Then verify the candidate before any push:
 
 ```sh
 git log --oneline --decorate -3 public-main
-git rev-list --count public-main                 # 3: VOWP 0.1.0 + 0.2.0 + 0.3.0
-git log -1 --format='%an <%ae>%n%s' public-main  # owner identity, "VOWP 0.3.0"
+git rev-list --count public-main                 # 3: StackSpirit 0.1.0 + 0.2.0 + 0.3.0
+git log -1 --format='%an <%ae>%n%s' public-main  # owner identity, "StackSpirit 0.3.0"
 git ls-tree -r --name-only public-main | wc -l
 scripts/audit/public-tree-check.sh --rev public-main
 scripts/audit/scan.sh --rev public-main
@@ -365,21 +367,21 @@ no new branches or tags beyond the release tag you are about to create.
 
 This runs the same build/checksum jobs without creating a release. It costs CI
 time but catches a broken workflow before the tag exists. The release workflow
-builds `vowp-cli` for four targets; it does not build `vowp-daemon`, which is a
+builds `stackspirit-cli` for four targets; it does not build `stackspirit-daemon`, which is a
 separate crate install in 0.3.0.
 
 ```sh
-gh workflow run release.yml --repo syver777/vowp --ref main -f version=0.3.0
+gh workflow run release.yml --repo syver777/stackspirit --ref main -f version=0.3.0
 
-RUN_ID=$(gh run list --repo syver777/vowp --workflow Release \
+RUN_ID=$(gh run list --repo syver777/stackspirit --workflow Release \
   --event workflow_dispatch --limit 1 --json databaseId --jq '.[0].databaseId')
 test "$RUN_ID" != "null"
-gh run watch "$RUN_ID" --repo syver777/vowp --compact --exit-status
+gh run watch "$RUN_ID" --repo syver777/stackspirit --compact --exit-status
 
-rm -rf /tmp/vowp-release-dry
-gh run download "$RUN_ID" --repo syver777/vowp --name release-assets \
-  --dir /tmp/vowp-release-dry
-cd /tmp/vowp-release-dry
+rm -rf /tmp/stackspirit-release-dry
+gh run download "$RUN_ID" --repo syver777/stackspirit --name release-assets \
+  --dir /tmp/stackspirit-release-dry
+cd /tmp/stackspirit-release-dry
 sha256sum -c SHA256SUMS
 sha256sum -c ./*.tar.gz.sha256
 cd "$RELEASE_ROOT"
@@ -391,7 +393,7 @@ dispatch never creates a tag or a release.
 ## 5. Tag `v0.3.0` and run the release workflow
 
 ```sh
-git tag -a v0.3.0 -m "VOWP 0.3.0" public-main
+git tag -a v0.3.0 -m "StackSpirit 0.3.0" public-main
 git push public v0.3.0
 git ls-remote --tags public v0.3.0
 ```
@@ -400,19 +402,19 @@ The tag push starts `.github/workflows/release.yml`. Watch the tag run (not the
 earlier manual-dispatch run):
 
 ```sh
-gh run list --repo syver777/vowp --workflow Release --event push --limit 5
+gh run list --repo syver777/stackspirit --workflow Release --event push --limit 5
 TAG_SHA=$(git rev-parse v0.3.0)
-RUN_ID=$(gh run list --repo syver777/vowp --workflow Release --event push \
+RUN_ID=$(gh run list --repo syver777/stackspirit --workflow Release --event push \
   --commit "$TAG_SHA" --limit 1 --json databaseId --jq '.[0].databaseId')
 test "$RUN_ID" != "null"
-gh run watch "$RUN_ID" --repo syver777/vowp --compact --exit-status
+gh run watch "$RUN_ID" --repo syver777/stackspirit --compact --exit-status
 ```
 
 Expected: the workflow is green and created a **draft** release named `0.3.0`
 with the four archives, their `.sha256` files and `SHA256SUMS`.
 
 ```sh
-gh release view v0.3.0 --repo syver777/vowp \
+gh release view v0.3.0 --repo syver777/stackspirit \
   --json isDraft,name,tagName,url,assets
 ```
 
@@ -421,9 +423,9 @@ gh release view v0.3.0 --repo syver777/vowp \
 ## 6. Verify the draft release, then publish it
 
 ```sh
-rm -rf /tmp/vowp-release && mkdir -p /tmp/vowp-release
-gh release download v0.3.0 --repo syver777/vowp --dir /tmp/vowp-release
-cd /tmp/vowp-release
+rm -rf /tmp/stackspirit-release && mkdir -p /tmp/stackspirit-release
+gh release download v0.3.0 --repo syver777/stackspirit --dir /tmp/stackspirit-release
+cd /tmp/stackspirit-release
 
 sha256sum -c SHA256SUMS
 sha256sum -c ./*.tar.gz.sha256
@@ -439,22 +441,22 @@ for archive in *.tar.gz; do
   tar -tzf "$archive"
 done
 
-tar -xzf vowp-0.3.0-x86_64-unknown-linux-gnu.tar.gz
-./vowp-0.3.0-x86_64-unknown-linux-gnu/vowp --version   # vowp 0.3.0
+tar -xzf stackspirit-0.3.0-x86_64-unknown-linux-gnu.tar.gz
+./stackspirit-0.3.0-x86_64-unknown-linux-gnu/stackspirit --version   # stackspirit 0.3.0
 ```
 
 On macOS extract and run the matching `apple-darwin` archive instead. The
 non-native archives cannot run here; the workflow smoke-tested each binary on a
 native runner and the checksums cover all four. Every archive must contain
-`vowp`, `LICENSE`, `README.md` and `THIRD-PARTY-LICENSES.md`; 0.3.0 archives do
-not contain `vowp-daemon`.
+`stackspirit`, `LICENSE`, `README.md` and `THIRD-PARTY-LICENSES.md`; 0.3.0 archives do
+not contain `stackspirit-daemon`.
 
 Publish the draft only after those checks pass:
 
 ```sh
-gh release edit v0.3.0 --repo syver777/vowp --draft=false --latest
-gh release view v0.3.0 --repo syver777/vowp --json isDraft,url,assets
-gh api repos/syver777/vowp/releases/latest --jq '.tag_name, .draft'
+gh release edit v0.3.0 --repo syver777/stackspirit --draft=false --latest
+gh release view v0.3.0 --repo syver777/stackspirit --json isDraft,url,assets
+gh api repos/syver777/stackspirit/releases/latest --jq '.tag_name, .draft'
 
 cd "$RELEASE_ROOT"
 ```
@@ -483,24 +485,24 @@ scripts/release/publish-crates.sh --execute
 unset CARGO_REGISTRY_TOKEN
 ```
 
-The order is `vowp-protocol`, `vowp-store`, `vowp-graph`, `vowp-tmux`,
-`vowp-adapters`, `vowp-core`, `vowp-daemon`, `vowp-cli`. The script waits for
+The order is `stackspirit-protocol`, `stackspirit-store`, `stackspirit-graph`, `stackspirit-tmux`,
+`stackspirit-adapters`, `stackspirit-core`, `stackspirit-daemon`, `stackspirit-cli`. The script waits for
 each version to appear in the crates.io index before continuing and stops at the
-first failure. There is no meta-crate: `cargo install vowp-cli` installs the
-`vowp` binary and `cargo install vowp-daemon` installs the daemon.
+first failure. There is no meta-crate: `cargo install stackspirit-cli` installs the
+`stackspirit` binary and `cargo install stackspirit-daemon` installs the daemon.
 
 Verify the index and the published metadata:
 
 ```sh
-for crate in vowp-protocol vowp-store vowp-graph vowp-tmux vowp-adapters vowp-core vowp-daemon vowp-cli; do
+for crate in stackspirit-protocol stackspirit-store stackspirit-graph stackspirit-tmux stackspirit-adapters stackspirit-core stackspirit-daemon stackspirit-cli; do
   cargo search "$crate" --limit 1
 done
 
-cargo info vowp-protocol
-cargo info vowp-daemon
+cargo info stackspirit-protocol
+cargo info stackspirit-daemon
 ```
 
-Open `https://docs.rs/vowp-protocol` and `https://docs.rs/vowp-daemon` and
+Open `https://docs.rs/stackspirit-protocol` and `https://docs.rs/stackspirit-daemon` and
 confirm the docs built. A published version cannot be deleted or replaced; only
 yanked.
 
@@ -528,59 +530,59 @@ unset NODE_AUTH_TOKEN
 Verify the registry:
 
 ```sh
-npm view vowp version                      # 0.3.0
-npm view vowp dist.tarball
+npm view stackspirit version                      # 0.3.0
+npm view stackspirit dist.tarball
 ```
 
-The npm package installs `vowp` only. The web window needs
-`cargo install vowp-daemon --version 0.3.0 --locked` or a daemon binary on
-`PATH`/`VOWP_DAEMON_BIN`; do not claim that npm installs the window.
+The npm package installs `stackspirit` only. The web window needs
+`cargo install stackspirit-daemon --version 0.3.0 --locked` or a daemon binary on
+`PATH`/`STACKSPIRIT_DAEMON_BIN`; do not claim that npm installs the window.
 
 ## 9. Post-publish verification in clean containers
 
 Run these in a clean environment, not the release checkout.
 
-### 9.1 `cargo install vowp-cli` and `vowp-daemon`
+### 9.1 `cargo install stackspirit-cli` and `stackspirit-daemon`
 
 ```sh
 docker run --rm rust:1.85-bookworm bash -lc '
   export CARGO_HOME=/tmp/cargo
-  cargo install vowp-cli --version 0.3.0 --locked
-  cargo install vowp-daemon --version 0.3.0 --locked
-  "$CARGO_HOME/bin/vowp" --version
-  "$CARGO_HOME/bin/vowp-daemon" --help
+  cargo install stackspirit-cli --version 0.3.0 --locked
+  cargo install stackspirit-daemon --version 0.3.0 --locked
+  "$CARGO_HOME/bin/stackspirit" --version
+  "$CARGO_HOME/bin/stackspirit-daemon" --help
 '
 ```
 
-Expected: `vowp 0.3.0` and the daemon usage. If `--locked` fails because a
+Expected: `stackspirit 0.3.0` and the daemon usage. If `--locked` fails because a
 published package has no lockfile, record the exact error and retry without
 `--locked`; then fix the package before announcing the release.
 
-### 9.2 `npm install -g vowp`
+### 9.2 `npm install -g stackspirit`
 
 ```sh
 docker run --rm node:22-bookworm bash -lc '
-  npm install -g vowp
-  vowp --version
+  npm install -g stackspirit
+  stackspirit --version
 '
 ```
 
-Expected: `vowp 0.3.0`. Repeat on arm64 only if an arm64 host or emulation is
+Expected: `stackspirit 0.3.0`. Repeat on arm64 only if an arm64 host or emulation is
 available; the npm package supports both Linux architectures.
 
 ### 9.3 Quickstart and example
 
-Set `VOWP_BIN` to the **absolute path** of the release binary you installed:
-`/tmp/cargo/bin/vowp` from 9.1, the npm-installed binary from 9.2, or the
-`vowp` file from a prebuilt archive. The block refuses a missing or
+Set `STACKSPIRIT_BIN` to the **absolute path** of the release binary you installed:
+`/tmp/cargo/bin/stackspirit` from 9.1, the npm-installed binary from 9.2, or the
+`stackspirit` file from a prebuilt archive. The block refuses a missing or
 non-executable path. The temporary `HOME` and repositories live in a subshell,
 so step 10 and later run with the original `HOME` and the owner's `gh`
 configuration.
 
 ```sh
-VOWP_BIN=${VOWP_BIN:?set VOWP_BIN to an installed vowp 0.3.0 binary}
-test -x "$VOWP_BIN" || exit 1
-"$VOWP_BIN" --version
+STACKSPIRIT_BIN=${STACKSPIRIT_BIN:?set STACKSPIRIT_BIN to an installed stackspirit 0.3.0 binary}
+test -x "$STACKSPIRIT_BIN" || exit 1
+"$STACKSPIRIT_BIN" --version
 
 (
   export HOME=$(mktemp -d)
@@ -589,22 +591,22 @@ test -x "$VOWP_BIN" || exit 1
   git init -q --bare "$WORK/origin.git"
   git -C "$WORK/repo" remote add origin "$WORK/origin.git"
   cd "$WORK/repo"
-  "$VOWP_BIN" init --name hello-vowp
+  "$STACKSPIRIT_BIN" init --name hello-stackspirit
 )
 ```
 
-`vowp init` must print the project summary. A full `vowp doctor` needs a
+`stackspirit init` must print the project summary. A full `stackspirit doctor` needs a
 signed-in Claude Code or opencode; in a bare container, either install one or use
 the repository's fake harnesses. Run the fake-adapter demo from a checkout as the
 end-to-end smoke test:
 
 ```sh
 cd "$RELEASE_ROOT"
-VOWP="$VOWP_BIN" FAKE=1 examples/hello-vowp/run.sh
+StackSpirit="$STACKSPIRIT_BIN" FAKE=1 examples/hello-stackspirit/run.sh
 ```
 
 Expected: all three jobs reach `done` and the merge queue leaves the three job
-commits on the example's `origin/main`. Nothing touches `~/.vowp` or the real
+commits on the example's `origin/main`. Nothing touches `~/.stackspirit` or the real
 tmux server.
 
 ### 9.4 Upgrade drill from a 0.2.0 home
@@ -614,16 +616,16 @@ production home) and confirm the 0.3.0 binary opens it, runs the fleet and keeps
 the sessions readable:
 
 ```sh
-DRILL=/tmp/vowp-020-upgrade-drill
+DRILL=/tmp/stackspirit-020-upgrade-drill
 rm -rf "$DRILL" && mkdir -p "$DRILL"
 # Copy a v0.2 home into $DRILL/home (or restore a 0.2.0 backup there).
 cp -a /path/to/a/v0.2/home "$DRILL/home"
 
-VOWP_BIN=${VOWP_BIN:?set VOWP_BIN to an installed vowp 0.3.0 binary}
-"$VOWP_BIN" --home "$DRILL/home" doctor
-"$VOWP_BIN" --home "$DRILL/home" status --json
-"$VOWP_BIN" --home "$DRILL/home" fleet status --json
-"$VOWP_BIN" --home "$DRILL/home" session ls --json
+STACKSPIRIT_BIN=${STACKSPIRIT_BIN:?set STACKSPIRIT_BIN to an installed stackspirit 0.3.0 binary}
+"$STACKSPIRIT_BIN" --home "$DRILL/home" doctor
+"$STACKSPIRIT_BIN" --home "$DRILL/home" status --json
+"$STACKSPIRIT_BIN" --home "$DRILL/home" fleet status --json
+"$STACKSPIRIT_BIN" --home "$DRILL/home" session ls --json
 ```
 
 Expected: no schema-migration prompt, `status`/`fleet status` exit 0, and the
@@ -632,17 +634,17 @@ same copy and confirm it still reads the home; no schema rollback is needed.
 
 ### 9.5 Web window and phone board
 
-Start the 0.3.0 home with the daemon installed and `VOWP_API_TOKEN` set in the
+Start the 0.3.0 home with the daemon installed and `STACKSPIRIT_API_TOKEN` set in the
 environment, then check:
 
 ```sh
-VOWP_BIN=${VOWP_BIN:?set VOWP_BIN to an installed vowp 0.3.0 binary}
-export VOWP_API_TOKEN=...      # from the owner's secret store; do not commit or print it
-"$VOWP_BIN" up --foreground
+STACKSPIRIT_BIN=${STACKSPIRIT_BIN:?set STACKSPIRIT_BIN to an installed stackspirit 0.3.0 binary}
+export STACKSPIRIT_API_TOKEN=...      # from the owner's secret store; do not commit or print it
+"$STACKSPIRIT_BIN" up --foreground
 ```
 
 In the printed output, record the `web window:` URL and the exact
-`vowp tunnel open window --remote-port <port>` hint. On the home:
+`stackspirit tunnel open window --remote-port <port>` hint. On the home:
 
 ```sh
 curl -fsS http://127.0.0.1:<port>/api/v1/health
@@ -668,7 +670,7 @@ ss -ltnp | grep '<port>'       # must show 127.0.0.1:<port>, never 0.0.0.0:<port
 The repository tests use a fake ACP server. A real ACP server check is an owner
 step and is **not run** by the release preparation. If an ACP server is
 available, configure `[harnesses.acp]` or an ACP profile rung in a disposable
-project, run `vowp doctor` and one prompt through `acp:<model>`, and record the
+project, run `stackspirit doctor` and one prompt through `acp:<model>`, and record the
 server name and result. Do not put a credential or a real provider key in the
 checkout.
 
@@ -677,9 +679,9 @@ checkout.
 With two disposable nodes/homes and the same session id present on both, run:
 
 ```sh
-vowp session pull --same-id <node> <session>   # expect exit 4 and both heads
-vowp --json session pull --same-id <node> <session>  # expect session_divergence
-vowp session pull --full <node> <session>      # expect exit 4 and both heads
+stackspirit session pull --same-id <node> <session>   # expect exit 4 and both heads
+stackspirit --json session pull --same-id <node> <session>  # expect session_divergence
+stackspirit session pull --full <node> <session>      # expect exit 4 and both heads
 ```
 
 Confirm the local home is unchanged after each refusal and no `sessions/<id>/`
@@ -691,13 +693,13 @@ two disposable nodes are available.**
 
 ```sh
 cd "$RELEASE_ROOT"
-gh repo view syver777/vowp \
+gh repo view syver777/stackspirit \
   --json name,visibility,description,repositoryTopics,defaultBranchRef,hasDiscussionsEnabled
-gh api repos/syver777/vowp/private-vulnerability-reporting
-gh release view v0.3.0 --repo syver777/vowp --json isDraft,url,assets
-gh release list --repo syver777/vowp --limit 5 --json tagName,isDraft,isLatest
-gh api repos/syver777/vowp/branches --jq '.[].name'
-gh api repos/syver777/vowp/tags --jq '.[].name'
+gh api repos/syver777/stackspirit/private-vulnerability-reporting
+gh release view v0.3.0 --repo syver777/stackspirit --json isDraft,url,assets
+gh release list --repo syver777/stackspirit --limit 5 --json tagName,isDraft,isLatest
+gh api repos/syver777/stackspirit/branches --jq '.[].name'
+gh api repos/syver777/stackspirit/tags --jq '.[].name'
 ```
 
 `gh release list` supplies `isLatest`; `gh release view --json` does not expose
@@ -709,10 +711,10 @@ that field.
 - [ ] The default branch is `main`; only `main` exists (no old branches).
 - [ ] Release `v0.3.0` is published, is the latest release, and every asset
       downloads.
-- [ ] crates.io shows all eight crates at `0.3.0`; npm shows `vowp@0.3.0`.
+- [ ] crates.io shows all eight crates at `0.3.0`; npm shows `stackspirit@0.3.0`.
 - [ ] The README leads with the 0.3.0 setup prompt and does not link to a site.
-- [ ] The public repository has the `VOWP 0.1.0`, `VOWP 0.2.0` and
-      `VOWP 0.3.0` commits and no private history, build metadata or maintainer
+- [ ] The public repository has the `StackSpirit 0.1.0`, `StackSpirit 0.2.0` and
+      `StackSpirit 0.3.0` commits and no private history, build metadata or maintainer
       pages.
 - [ ] `docs/release/0.3.0.md` is the published release body and its install
       commands match the artifacts that exist.
@@ -729,11 +731,11 @@ visible actions; use the table below if one of them is wrong.
 | Action | Can it be undone? | What to do |
 |---|---|---|
 | Public `main` commit is wrong, before the tag | Yes, but visible | Revert with a new commit or force-push only if the repository is new and nobody has cloned. Prefer a corrective commit. |
-| Draft release is wrong | Yes | `gh release delete v0.3.0 --repo syver777/vowp --yes`, fix the tree or workflow, re-tag. Deleting a draft does not delete the tag. |
-| Tag points at the wrong commit, before publishing | Yes | `git push public :refs/tags/v0.3.0 && git tag -d v0.3.0`, fix `main`, then `git tag -a v0.3.0 -m "VOWP 0.3.0"` and `git push public v0.3.0`. |
-| Published GitHub release is wrong | Yes, but visible | Prefer shipping `0.3.1` with a clear note and leaving `v0.3.0` and its tag in place; consumers may already have the assets. Deleting the release and its published tag with `gh release delete v0.3.0 --repo syver777/vowp --yes --cleanup-tag` is a last resort for a release that nobody could have downloaded. |
+| Draft release is wrong | Yes | `gh release delete v0.3.0 --repo syver777/stackspirit --yes`, fix the tree or workflow, re-tag. Deleting a draft does not delete the tag. |
+| Tag points at the wrong commit, before publishing | Yes | `git push public :refs/tags/v0.3.0 && git tag -d v0.3.0`, fix `main`, then `git tag -a v0.3.0 -m "StackSpirit 0.3.0"` and `git push public v0.3.0`. |
+| Published GitHub release is wrong | Yes, but visible | Prefer shipping `0.3.1` with a clear note and leaving `v0.3.0` and its tag in place; consumers may already have the assets. Deleting the release and its published tag with `gh release delete v0.3.0 --repo syver777/stackspirit --yes --cleanup-tag` is a last resort for a release that nobody could have downloaded. |
 | crates.io version | **No** | `cargo yank --version 0.3.0 <crate>` only stops new resolutions from selecting it. The version stays downloadable by exact pin and the name is used forever. Publish `0.3.1` for a fix. |
-| npm version | Limited | `npm deprecate vowp@0.3.0 "reason"` is the normal path. `npm unpublish vowp@0.3.0` is time-limited and disruptive; prefer deprecate plus `0.3.1`. |
+| npm version | Limited | `npm deprecate stackspirit@0.3.0 "reason"` is the normal path. `npm unpublish stackspirit@0.3.0` is time-limited and disruptive; prefer deprecate plus `0.3.1`. |
 | Homebrew tap | Yes | Revert the tap commit. 0.3.0 does not publish a tap. |
 | Website | Not applicable | There is no site deploy, domain or Vercel project. |
 
@@ -746,7 +748,7 @@ wrong, yank it where possible and publish `0.3.1` with a clear note.
 - Use `CARGO_REGISTRY_TOKEN` and `NODE_AUTH_TOKEN` in the environment only.
   Never write them to `.env`, `.cargo/credentials`, `.npmrc` or shell history.
   The publish scripts create and delete temporary config files themselves.
-- `VOWP_API_TOKEN` is a daemon write token, not a provider key. Put it in the
+- `STACKSPIRIT_API_TOKEN` is a daemon write token, not a provider key. Put it in the
   supervisor's environment or a mode-0600 `EnvironmentFile=`, never in a URL,
   a page, this document or a command line.
 - Do not paste command output that contains a token. The audit scanner masks
@@ -769,9 +771,9 @@ Fill this in as the steps complete; it is the release record.
 | `SHA256SUMS` hash | |
 | crates.io publish result | |
 | npm publish result | |
-| `cargo install vowp-cli` result | |
-| `cargo install vowp-daemon` result | |
-| `npm install -g vowp` result | |
+| `cargo install stackspirit-cli` result | |
+| `cargo install stackspirit-daemon` result | |
+| `npm install -g stackspirit` result | |
 | Quickstart/example result | |
 | 0.2.0 → 0.3.0 upgrade drill | |
 | Web window on the home | |

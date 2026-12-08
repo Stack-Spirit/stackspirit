@@ -91,12 +91,12 @@ export function InboxItem({
               value={answer}
               maxLength={MAX_ANSWER_BYTES}
               rows={4}
-              placeholder="Type an answer for VOWP…"
+              placeholder="Type an answer for StackSpirit…"
               onChange={(event) => setAnswer(event.target.value)}
             />
             <span className="field__hint">
               {answerBytes} / {MAX_ANSWER_BYTES} bytes. Empty answers are rejected
-              locally; VOWP remains authoritative.
+              locally; StackSpirit remains authoritative.
             </span>
           </label>
           <div className="inbox-item__submit">

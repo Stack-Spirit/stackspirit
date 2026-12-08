@@ -20,7 +20,7 @@ Exported by `stackspirit schema Node` and generated from the protocol types in
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "One node of the VOWP network.",
+  "description": "One node of the StackSpirit network.",
   "properties": {
     "capabilities": {
       "description": "Advertised capabilities."

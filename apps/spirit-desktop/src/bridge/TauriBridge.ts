@@ -1,10 +1,22 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
-import type { SpiritBridge } from "@stackspirit/ui";
+import { decodeBase64, encodeBase64, type SpiritBridge, type TerminalBridge, type TerminalHandoffView, type TerminalInfoView, type TerminalOpenResult } from "@stackspirit/ui";
+
+type TerminalWireEvent =
+  | { kind: "data"; terminal_id: string; seq: number; data: string }
+  | { kind: "exit"; terminal_id: string; code: number | null };
 
 type ToolsApi = NonNullable<SpiritBridge["tools"]>;
 import { toSpiritError } from "@stackspirit/ui";
+import type {
+  CliScanReport,
+  ConnectionScope,
+  HarnessConnectionEntry,
+  McpInventory,
+  ToggleHarnessMcpInput,
+  UnifiedCliReport,
+} from "./settingsTypes";
 import type {
   ActionResult,
   AgentPairInput,
@@ -42,11 +54,20 @@ import type {
   FleetView,
   GateSnapshot,
   GcReportView,
+  HarnessConnectOutcome,
   HarnessConnectStarted,
   HarnessListView,
   HarnessManifest,
   HarnessProbeReport,
   HarnessTarget,
+  BrainGraphView,
+  BrainModelView,
+  BrainRecallView,
+  BrainReflectView,
+  BrainSidecarView,
+  BrainSnapshotView,
+  BrainStatusView,
+  HeadroomStatusView,
   HistoryJobView,
   HostDraft,
   HostKeyPin,
@@ -211,6 +232,25 @@ export class TauriBridge implements SpiritBridge {
       call("project_add", { input }),
   };
 
+  brain = {
+    status: (scope: string): Promise<BrainStatusView> => call("brain_status", { scope }),
+    snapshot: (scope: string): Promise<BrainSnapshotView> => call("brain_snapshot", { scope }),
+    recall: (scope: string, query: string): Promise<BrainRecallView> =>
+      call("brain_recall", { scope, query }),
+    reflect: (scope: string): Promise<BrainReflectView> => call("brain_reflect", { scope }),
+    install: (scope: string): Promise<BrainSidecarView> => call("brain_install", { scope }),
+    model: (): Promise<BrainModelView> => call("brain_model"),
+    setModel: (model: string): Promise<BrainModelView> => call("brain_model_set", { model }),
+    models: (): Promise<ModelChoice[]> => this.engine.models(),
+    graph: (scope: string, query?: string): Promise<BrainGraphView> =>
+      call("brain_graph", { scope, query: query ?? null }),
+  };
+
+  headroomStatus = (): Promise<HeadroomStatusView> => call("headroom_status");
+  headroomToggle = (enabled: boolean): Promise<HeadroomStatusView> =>
+    call("headroom_toggle", { enabled });
+  headroomInstall = (): Promise<HeadroomStatusView> => call("headroom_install");
+
   history = {
     load: (project: string): Promise<HistoryJobView[]> =>
       call("project_history", { project }),
@@ -326,8 +366,36 @@ export class TauriBridge implements SpiritBridge {
     connectStart: (input: {
       id: string;
       target: HarnessTarget;
+      cols?: number;
+      rows?: number;
     }): Promise<HarnessConnectStarted> => call("harnesses_connect_start", { input }),
+    connectFinish: (input: {
+      id: string;
+      target: HarnessTarget;
+      exit_code: number | null;
+    }): Promise<HarnessConnectOutcome> => call("harnesses_connect_finish", { input }),
   };
+
+  /** Scans the common developer CLIs on This Mac or the connected Home. */
+  scanClis = (target: HarnessTarget): Promise<CliScanReport> =>
+    call("scan_clis", { input: { target } });
+
+  loadCachedClis = (): Promise<UnifiedCliReport | null> => call("load_cached_clis");
+  loadCachedHarnesses = (): Promise<HarnessConnectionEntry[]> => call("load_cached_harnesses");
+  rescanClis = (): Promise<UnifiedCliReport> => call("rescan_clis");
+  probeHarnesses = (): Promise<HarnessConnectionEntry[]> => call("probe_harnesses");
+  disconnectHarness = (input: {
+    id: string;
+    target: ConnectionScope;
+  }): Promise<HarnessConnectionEntry[]> => call("disconnect_harness", { input });
+
+  /** Harness-scoped, secret-redacted MCP inventory for one machine. */
+  listHarnessMcps = (target: HarnessTarget): Promise<McpInventory> =>
+    call("list_harness_mcps", { input: { target } });
+
+  /** Attaches or detaches one MCP server on one harness. */
+  toggleHarnessMcp = (input: ToggleHarnessMcpInput): Promise<McpInventory> =>
+    call("toggle_harness_mcp", { input });
 
   chat = {
     start: (input: ChatStartInput): Promise<ChatSessionView> =>
@@ -359,6 +427,8 @@ export class TauriBridge implements SpiritBridge {
       call("chat_stop", { session }),
     setModel: (session: SessionId, modelId: string): Promise<ChatSessionView> =>
       call("chat_set_model", { session, modelId }),
+    compact: (session: SessionId): Promise<ChatSessionView> =>
+      call("chat_compact", { session }),
     replyPermission: (
       session: SessionId,
       permissionId: string,
@@ -438,6 +508,62 @@ export class TauriBridge implements SpiritBridge {
       return () => {
         stopped = true;
         if (timer) clearTimeout(timer);
+      };
+    },
+  };
+
+  /** One `spirit://terminal` listener fans out to every subscriber. */
+  private readonly terminalDataListeners = new Set<(id: string, bytes: Uint8Array) => void>();
+  private readonly terminalExitListeners = new Set<(id: string, code: number | null) => void>();
+  private terminalListening: Promise<void> | undefined;
+
+  private ensureTerminalListener(): void {
+    if (this.terminalListening) return;
+    this.terminalListening = listen<TerminalWireEvent>("spirit://terminal", (event) => {
+      const payload = event.payload;
+      if (payload.kind === "data") {
+        const bytes = decodeBase64(payload.data);
+        for (const listener of this.terminalDataListeners) listener(payload.terminal_id, bytes);
+      } else {
+        for (const listener of this.terminalExitListeners) listener(payload.terminal_id, payload.code ?? null);
+      }
+    }).then(
+      () => {
+        // The listener lives for the whole app session.
+      },
+      () => {
+        this.terminalListening = undefined;
+      },
+    );
+  }
+
+  terminal: TerminalBridge = {
+    open: (sessionId, mode, cols, rows) => {
+      this.ensureTerminalListener();
+      // Await the listener so no early output is lost.
+      return (this.terminalListening ?? Promise.resolve()).then(() =>
+        call<TerminalOpenResult>("terminal_open", { sessionId, mode, cols, rows }),
+      );
+    },
+    write: (terminalId, data) => call("terminal_write", { terminalId, data: encodeBase64(data) }),
+    resize: (terminalId, cols, rows) => call("terminal_resize", { terminalId, cols, rows }),
+    close: (terminalId) => call("terminal_close", { terminalId }),
+    info: (sessionId) => call<TerminalInfoView>("terminal_info", { sessionId }),
+    takeOver: (sessionId) => call<TerminalHandoffView>("terminal_handoff", { sessionId, action: "take_over" }),
+    resume: (sessionId) => call<TerminalHandoffView>("terminal_handoff", { sessionId, action: "resume" }),
+    release: (sessionId) => call<TerminalHandoffView>("terminal_handoff", { sessionId, action: "release" }),
+    onData: (listener) => {
+      this.ensureTerminalListener();
+      this.terminalDataListeners.add(listener);
+      return () => {
+        this.terminalDataListeners.delete(listener);
+      };
+    },
+    onExit: (listener) => {
+      this.ensureTerminalListener();
+      this.terminalExitListeners.add(listener);
+      return () => {
+        this.terminalExitListeners.delete(listener);
       };
     },
   };

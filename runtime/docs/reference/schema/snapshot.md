@@ -346,8 +346,8 @@ Exported by `stackspirit schema Snapshot` and generated from the protocol types 
           "type": "string"
         },
         {
-          "const": "vowp",
-          "description": "Events VOWP itself writes (system events, shell and gate runs).",
+          "const": "stackspirit",
+          "description": "Events StackSpirit itself writes (system events, shell and gate runs).",
           "type": "string"
         }
       ]
@@ -381,6 +381,16 @@ Exported by `stackspirit schema Snapshot` and generated from the protocol types 
         },
         "disk_free_worktrees_bytes": {
           "description": "Free bytes on the filesystem that holds worktrees, when different.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "disk_total_home_bytes": {
+          "default": null,
+          "description": "Total bytes of the filesystem that holds the home, when `df -Pk` reported it.\n\nAbsent on samples recorded before the column existed.",
           "format": "uint64",
           "minimum": 0,
           "type": [
@@ -700,7 +710,7 @@ Exported by `stackspirit schema Snapshot` and generated from the protocol types 
       "description": "Join instructions for the three ways to reach an orchestrator.",
       "properties": {
         "chat": {
-          "description": "Command for `vowp chat`.",
+          "description": "Command for `stackspirit chat`.",
           "type": "string"
         },
         "desktop": {
@@ -889,13 +899,13 @@ Exported by `stackspirit schema Snapshot` and generated from the protocol types 
         },
         {
           "const": "chat",
-          "description": "The `vowp chat` fallback.",
+          "description": "The `stackspirit chat` fallback.",
           "type": "string"
         }
       ]
     },
     "OrchestratorCard": {
-      "description": "One orchestrator as shown by `vowp orchestrator ls` and the snapshot.",
+      "description": "One orchestrator as shown by `stackspirit orchestrator ls` and the snapshot.",
       "properties": {
         "app": {
           "$ref": "#/$defs/OrchestratorApp",
@@ -1029,7 +1039,7 @@ Exported by `stackspirit schema Snapshot` and generated from the protocol types 
       ]
     },
     "ProjectName": {
-      "description": "Project name slug, for example `vowp`.\n\n`_node` is the reserved project that owns project-less session runs.",
+      "description": "Project name slug, for example `stackspirit`.\n\n`_node` is the reserved project that owns project-less session runs.",
       "type": "string"
     },
     "ProjectSnapshot": {
@@ -1197,6 +1207,17 @@ Exported by `stackspirit schema Snapshot` and generated from the protocol types 
           "description": "Job title.",
           "type": "string"
         },
+        "wait_reason": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QueueWait"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Typed reason the dispatcher is holding this job. Absent when unknown or not waiting."
+        },
         "waiting_reason": {
           "description": "Last admission or brake reason.",
           "type": [
@@ -1215,6 +1236,73 @@ Exported by `stackspirit schema Snapshot` and generated from the protocol types 
         "age_secs"
       ],
       "type": "object"
+    },
+    "QueueWait": {
+      "description": "A typed wait reason for one queued job. Safe to show: it names jobs and providers, never paths.",
+      "properties": {
+        "detail": {
+          "description": "Optional safe text, such as the overlapping glob patterns.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kind": {
+          "$ref": "#/$defs/QueueWaitKind",
+          "description": "What kind of hold this is."
+        },
+        "with": {
+          "description": "Jobs or providers involved (blockers, unmet dependencies, limited provider).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "type": "object"
+    },
+    "QueueWaitKind": {
+      "description": "The concrete reason the dispatcher is holding a queued job.",
+      "oneOf": [
+        {
+          "const": "slots",
+          "description": "No idle worker (or verifier) slot.",
+          "type": "string"
+        },
+        {
+          "const": "owns",
+          "description": "A running job holds overlapping `owns` globs.",
+          "type": "string"
+        },
+        {
+          "const": "deps",
+          "description": "Upstream `needs` are not done yet.",
+          "type": "string"
+        },
+        {
+          "const": "provider",
+          "description": "The executor provider has no free concurrent session.",
+          "type": "string"
+        },
+        {
+          "const": "profile",
+          "description": "The job's profile is not configured.",
+          "type": "string"
+        },
+        {
+          "const": "limit",
+          "description": "Every usable provider is in a limit cooldown.",
+          "type": "string"
+        },
+        {
+          "const": "capacity",
+          "description": "Capacity admission (RAM/CPU) is holding the job.",
+          "type": "string"
+        }
+      ]
     },
     "Role": {
       "description": "The role a profile and its runs serve.",
@@ -1493,7 +1581,7 @@ Exported by `stackspirit schema Snapshot` and generated from the protocol types 
       "type": "object"
     },
     "SessionRole": {
-      "description": "The role a session serves. User sessions exist for `vowp session new`.\n\nDefined in the event module because [`SessionCreated`] needs it; the session domain\nrows use the same role vocabulary.",
+      "description": "The role a session serves. User sessions exist for `stackspirit session new`.\n\nDefined in the event module because [`SessionCreated`] needs it; the session domain\nrows use the same role vocabulary.",
       "oneOf": [
         {
           "const": "planner",
@@ -1730,8 +1818,8 @@ Exported by `stackspirit schema Snapshot` and generated from the protocol types 
           "type": "string"
         },
         {
-          "const": "running",
-          "description": "A turn or run is in progress.",
+          "const": "working",
+          "description": "A turn or run is in progress (the model is running).",
           "type": "string"
         },
         {
@@ -1750,12 +1838,12 @@ Exported by `stackspirit schema Snapshot` and generated from the protocol types 
       "oneOf": [
         {
           "const": "chat",
-          "description": "The `vowp chat` fallback.",
+          "description": "The `stackspirit chat` fallback.",
           "type": "string"
         },
         {
           "const": "opencode",
-          "description": "An opencode app or server.",
+          "description": "An opencode app or server of an unrecorded mode (the legacy value; display `OpenCode`).",
           "type": "string"
         },
         {
@@ -1765,7 +1853,7 @@ Exported by `stackspirit schema Snapshot` and generated from the protocol types 
         },
         {
           "const": "mcp",
-          "description": "A `vowp mcp` server.",
+          "description": "A `stackspirit mcp` server.",
           "type": "string"
         },
         {
@@ -1780,12 +1868,47 @@ Exported by `stackspirit schema Snapshot` and generated from the protocol types 
         },
         {
           "const": "agent",
-          "description": "A v0.4 local surface attached through a `vowp agent`.",
+          "description": "A v0.4 local surface attached through a `stackspirit agent`.",
           "type": "string"
         },
         {
           "const": "desktop_ui",
           "description": "A desktop UI that talks to an orchestrator's app engine itself.\n\nWire spelling `desktop_ui`; the store and the CLI spell it `desktop-ui`.",
+          "type": "string"
+        },
+        {
+          "const": "desktop",
+          "description": "The StackSpirit Desktop app holding a session after Take over.",
+          "type": "string"
+        },
+        {
+          "const": "opencode_desktop",
+          "description": "The OpenCode desktop app.",
+          "type": "string"
+        },
+        {
+          "const": "opencode_cli",
+          "description": "The OpenCode CLI or TUI (`opencode run`, `opencode --session`).",
+          "type": "string"
+        },
+        {
+          "const": "opencode_web",
+          "description": "The OpenCode web app.",
+          "type": "string"
+        },
+        {
+          "const": "antigravity",
+          "description": "Google Antigravity, an external MCP desktop client.",
+          "type": "string"
+        },
+        {
+          "const": "claude_desktop",
+          "description": "Claude Desktop, an external MCP desktop client.",
+          "type": "string"
+        },
+        {
+          "const": "cursor",
+          "description": "Cursor, an external MCP desktop client.",
           "type": "string"
         }
       ]

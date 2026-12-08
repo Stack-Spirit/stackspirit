@@ -50,7 +50,7 @@ const TICKET: RelayTicket = {
     name: "contabo-1",
     key_id: `ed25519:${MKEY}`,
     public_key: MKEY,
-    project: "vowp",
+    project: "stackspirit",
   },
 };
 

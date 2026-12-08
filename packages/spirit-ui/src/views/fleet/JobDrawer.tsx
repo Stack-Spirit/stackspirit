@@ -76,7 +76,7 @@ export function JobDrawer({
     } catch (caught) {
       const spirit = toSpiritError(caught);
       if (spirit.code === "conflict") {
-        setError("VOWP changed this job; refreshing.");
+        setError("StackSpirit changed this job; refreshing.");
         await refresh();
       } else {
         setError(spirit.hint ? `${spirit.message} ${spirit.hint}` : spirit.message);
@@ -200,7 +200,7 @@ export function JobDrawer({
           </p>
         ) : null}
         <p className="muted small">
-          Full run logs and terminals are not part of the Desktop MVP. Actions ask VOWP,
+          Full run logs and terminals are not part of the Desktop MVP. Actions ask StackSpirit,
           then refresh this snapshot; the drawer never assumes the job moved.
         </p>
       </div>
@@ -240,9 +240,9 @@ export function JobDrawer({
       >
         <p className="small">
           {confirm === "cancel"
-            ? "Cancelling is a VOWP command. The job leaves the active lanes after the next refresh."
+            ? "Cancelling is a StackSpirit command. The job leaves the active lanes after the next refresh."
             : confirm === "retry"
-              ? "VOWP decides whether the job becomes ready again. This app does not optimistically move it."
+              ? "StackSpirit decides whether the job becomes ready again. This app does not optimistically move it."
               : "Parking keeps the job in Parked & Blocked until someone retries or cancels it."}
         </p>
         {confirm === "park" ? (

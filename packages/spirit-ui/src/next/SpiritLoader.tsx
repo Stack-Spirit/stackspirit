@@ -119,7 +119,15 @@ export function SpiritLoader({
  * short delay so an instant reply never flashes it, and is static under
  * `prefers-reduced-motion`. The text is visible and is the accessible name.
  */
-export function TurnLoader({ startedAt }: { startedAt?: number }) {
+export function TurnLoader({
+  startedAt,
+  activity,
+  streaming = false,
+}: {
+  startedAt?: number;
+  activity?: string;
+  streaming?: boolean;
+}) {
   const [origin] = useState(() => startedAt ?? Date.now());
   const [seconds, setSeconds] = useState(() =>
     Math.max(0, Math.floor((Date.now() - origin) / 1000)),
@@ -131,7 +139,15 @@ export function TurnLoader({ startedAt }: { startedAt?: number }) {
     );
     return () => clearInterval(timer);
   }, [origin]);
-  const text = seconds < 1 ? "Thinking…" : `Thinking for ${seconds}s`;
+  const text = activity
+    ? `Running ${activity}…`
+    : streaming
+      ? seconds < 1
+        ? "Writing…"
+        : `Writing · ${seconds}s`
+      : seconds < 1
+        ? "Thinking…"
+        : `Thinking for ${seconds}s`;
   return (
     <div className="nx-turn-loader" role="status" data-testid="turn-loader">
       <svg
@@ -151,7 +167,7 @@ export function TurnLoader({ startedAt }: { startedAt?: number }) {
       </svg>
       <span className="nx-turn-loader__text" data-testid="turn-loader-text">
         {text}
-        {seconds >= 1 ? <span aria-hidden="true"> ···</span> : null}
+        {seconds >= 1 && !activity && !streaming ? <span aria-hidden="true"> ···</span> : null}
       </span>
     </div>
   );

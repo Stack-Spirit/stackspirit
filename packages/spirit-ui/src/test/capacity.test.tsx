@@ -11,7 +11,6 @@ import {
 import { FAKE_SECRET_TOKENS, rawWithWarnings, scenario } from "./scenarios/fixtures";
 import { BrakeBanner } from "../views/capacity/BrakeBanner";
 import { CapacityRail } from "../views/capacity/CapacityRail";
-import { CpuPanel } from "../views/capacity/CpuPanel";
 import { DiskPanel } from "../views/capacity/DiskPanel";
 import { LimitsPanel } from "../views/capacity/LimitsPanel";
 import { RamPanel } from "../views/capacity/RamPanel";
@@ -97,20 +96,6 @@ describe("capacity panels", () => {
     expect(screen.queryByTestId("ram-extra-slots")).not.toBeInTheDocument();
   });
 
-  it("cpu_pressure_absent_says_not_reported", () => {
-    const fixture = scenario("fresh-single");
-    fixture.fleet.capacity.host = {
-      ...fixture.fleet.capacity.host!,
-      pressure_cpu_avg10: null,
-    };
-    fixture.fleet.capacity.cpu = {
-      ...fixture.fleet.capacity.cpu,
-      pressure_avg10: null,
-    };
-    render(<CpuPanel capacity={fixture.fleet.capacity} />);
-    expect(screen.getByTestId("cpu-panel")).toHaveTextContent("not reported");
-  });
-
   it("brake_banner_lists_each_reason", () => {
     const fixture = scenario("memory-pressure");
     render(<BrakeBanner brake={fixture.fleet.capacity.brake} />);
@@ -126,42 +111,42 @@ describe("capacity panels", () => {
     const fixture = scenario("fresh-single");
     fixture.fleet.capacity.waiting = [
       {
-        project: "vowp",
+        project: "stackspirit",
         job: "ss-1",
         code: "ram",
         detail: "RAM 1.2 GB short",
         since: "2026-11-14T11:58:00.000Z",
       },
       {
-        project: "vowp",
+        project: "stackspirit",
         job: "ss-2",
         code: "ram",
         detail: "RAM 0.8 GB short",
         since: "2026-11-14T11:59:00.000Z",
       },
       {
-        project: "vowp",
+        project: "stackspirit",
         job: "ss-3",
         code: "cpu",
         detail: "CPU load is high",
         since: "2026-11-14T11:57:00.000Z",
       },
       {
-        project: "vowp",
+        project: "stackspirit",
         job: "ss-4",
         code: "disk",
         detail: "Home disk is low",
         since: "2026-11-14T11:56:00.000Z",
       },
       {
-        project: "vowp",
+        project: "stackspirit",
         job: "ss-5",
         code: "provider",
         detail: "Provider cap reached",
         since: "2026-11-14T11:55:00.000Z",
       },
       {
-        project: "vowp",
+        project: "stackspirit",
         job: "ss-6",
         code: "target",
         detail: "Target reached",
@@ -184,7 +169,7 @@ describe("capacity panels", () => {
     const panel = screen.getByTestId("limits-panel");
     expect(panel).toHaveTextContent("deepseek");
     expect(panel).toHaveTextContent("Quota");
-    expect(panel).toHaveTextContent("Provider limits are separate from disk, RAM and CPU.");
+    expect(panel).toHaveTextContent("Provider limits are separate from disk and RAM.");
     expect(within(panel).queryByText(/Below the floor/)).not.toBeInTheDocument();
     expect(screen.getByTestId("provider-caps")).toHaveTextContent("deepseek → 2");
   });
@@ -277,7 +262,7 @@ describe("capacity rail", () => {
     const fixture = scenario("no-advice");
     seedStore(fixture.fleet);
     render(<TargetAdvisor />);
-    expect(screen.getAllByText("VOWP has no advice yet").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("StackSpirit has no advice yet").length).toBeGreaterThan(0);
     expect(screen.getByTestId("apply-advised")).toBeDisabled();
   });
 
@@ -288,7 +273,7 @@ describe("capacity rail", () => {
     const user = userEvent.setup();
     await user.click(screen.getByTestId("capacity-freshness"));
     expect(
-      await screen.findByRole("dialog", { name: "Raw VOWP document" }),
+      await screen.findByRole("dialog", { name: "Raw StackSpirit document" }),
     ).toBeVisible();
   });
 

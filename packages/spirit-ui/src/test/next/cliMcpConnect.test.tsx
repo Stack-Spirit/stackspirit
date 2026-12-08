@@ -63,7 +63,7 @@ describe("catalog helpers", () => {
       url: "",
     };
     expect(
-      validateDraft({ ...base, url: "https://u:p@x.example.com" }),
+      validateDraft({ ...base, url: "https://u:p@127.0.0.1" }),
     ).toMatch(/secret|URL/i);
     expect(
       validateDraft({ ...base, url: "https://x.example.com/mcp?token=abc" }),

@@ -1,5 +1,5 @@
 name: Bug report
-description: Report a reproducible problem with VOWP
+description: Report a reproducible problem with StackSpirit
 title: "[bug]: "
 body:
   - type: markdown
@@ -10,7 +10,7 @@ body:
         **Do not paste secrets.** Remove API keys, tokens, `.env` contents, private
         hostnames, home paths and any log line that may contain them. Refer to a secret
         by its environment-variable name only, never by value. See
-        [SECURITY.md](https://github.com/syver777/vowp/blob/main/SECURITY.md) for the security policy.
+        [SECURITY.md](https://github.com/Stack-Spirit/stackspirit/blob/main/SECURITY.md) for the security policy.
   - type: checkboxes
     id: checks
     attributes:
@@ -25,7 +25,7 @@ body:
     attributes:
       label: What happened?
       description: A clear, short description of the problem.
-      placeholder: "`vowp up` exits 4 after a restart..."
+      placeholder: "`stackspirit up` exits 4 after a restart..."
     validations:
       required: true
   - type: textarea
@@ -34,9 +34,9 @@ body:
       label: Steps to reproduce
       description: The smallest sequence that shows the problem. Include the project setup and any config or fixture needed.
       placeholder: |
-        1. Run `vowp init --name repro`
-        2. Run `vowp job add ...`
-        3. Run `vowp up`
+        1. Run `stackspirit init --name repro`
+        2. Run `stackspirit job add ...`
+        3. Run `stackspirit up`
         4. See the error
     validations:
       required: true
@@ -57,9 +57,9 @@ body:
   - type: input
     id: version
     attributes:
-      label: "`vowp --version` output"
+      label: "`stackspirit --version` output"
       description: Paste the complete line. If you built from source, also give the commit.
-      placeholder: "vowp 0.3.0"
+      placeholder: "stackspirit 0.3.0"
     validations:
       required: true
   - type: dropdown
@@ -85,9 +85,9 @@ body:
   - type: textarea
     id: doctor
     attributes:
-      label: "`vowp doctor` output"
+      label: "`stackspirit doctor` output"
       description: |
-        Run `vowp doctor --no-color` from the project root and paste the complete output.
+        Run `stackspirit doctor --no-color` from the project root and paste the complete output.
         Redact secret names and values if needed. If you cannot run it, say why.
       render: text
     validations:
@@ -97,8 +97,8 @@ body:
     attributes:
       label: Relevant logs or status
       description: |
-        Optional. Paste the relevant part of `vowp status`, the session log or
-        `~/.vowp/logs/supervisor.log`. Redact secrets, hostnames and home paths.
+        Optional. Paste the relevant part of `stackspirit status`, the session log or
+        `~/.stackspirit/logs/supervisor.log`. Redact secrets, hostnames and home paths.
       render: text
   - type: textarea
     id: context

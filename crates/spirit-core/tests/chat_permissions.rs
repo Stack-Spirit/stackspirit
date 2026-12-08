@@ -21,7 +21,7 @@ use spirit_core::engine::EngineStatus;
 use spirit_core::engine::chat::{
     ChatCloseReason, ChatEngine, ChatEvent, ChatLogQuery, ChatPermissionDecision, ChatSessionId,
     ChatSessionLocation, ChatSessionState, ChatSessionView, ChatStartInput, ChatToolStatus,
-    LocalChatProvider, StreamSupport,
+    KnownOrchestratorSession, LocalChatProvider, StreamSupport,
 };
 use spirit_core::error::{SpiritError, SpiritErrorCode};
 
@@ -64,8 +64,10 @@ struct State {
     replies: Vec<(String, String)>,
     /// When set, `POST /permission/{id}/reply` answers 404 so the legacy route is used.
     legacy_only: bool,
-    /// When set, both reply routes answer 404.
+    /// When set, all reply routes answer 404.
     no_reply_route: bool,
+    /// When set, only OpenCode 2.x `/api/...` routes are served.
+    v2_api: bool,
     answered: Option<String>,
     turn_with_permission: bool,
     turn_started: bool,
@@ -76,6 +78,12 @@ struct State {
     turn_delay: Option<Duration>,
     /// Abort requests the fake answered.
     abort_count: usize,
+    /// Compaction routes the fake answered, as `METHOD path body`.
+    compactions: Vec<String>,
+    /// MCP registrations the fake accepted, as `path body`.
+    mcp_posts: Vec<String>,
+    /// Parts the next turn answers with instead of the default tool rows.
+    turn_parts: Option<Value>,
 }
 
 impl Default for State {
@@ -87,12 +95,16 @@ impl Default for State {
             replies: Vec::new(),
             legacy_only: false,
             no_reply_route: false,
+            v2_api: false,
             answered: None,
             turn_with_permission: false,
             turn_started: false,
             session_status: json!({}),
             turn_delay: None,
             abort_count: 0,
+            compactions: Vec::new(),
+            mcp_posts: Vec::new(),
+            turn_parts: None,
         }
     }
 }
@@ -248,12 +260,116 @@ fn tool_parts() -> Value {
     ])
 }
 
+/// Records a compaction request and replaces the log with a short summarized one.
+fn compact(
+    stream: &mut TcpStream,
+    state: &Arc<Mutex<State>>,
+    method: &str,
+    path: &str,
+    body: &str,
+    v2: bool,
+) {
+    let mut guard = lock(state);
+    guard.compactions.push(format!("{method} {path} {body}"));
+    guard.log = vec![assistant(json!([{"type": "text", "text": "Summary."}]))];
+    drop(guard);
+    if v2 {
+        respond(stream, 200, &json!({"data": {"type": "compaction"}}));
+    } else {
+        respond(stream, 200, &json!(true));
+    }
+}
+
 fn handle(mut stream: TcpStream, state: &Arc<Mutex<State>>, stop: &Arc<AtomicBool>) {
     let Some((method, path, body)) = read_request(&mut stream) else {
         return;
     };
     let path = path.split('?').next().unwrap_or("").to_owned();
     let text = String::from_utf8_lossy(&body).into_owned();
+    let v2_api = lock(state).v2_api;
+    if v2_api {
+        match (method.as_str(), path.as_str()) {
+            ("GET", "/session") => {
+                let html = b"<!doctype html><html><body>opencode</body></html>";
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    html.len()
+                );
+                let _ = stream.write_all(html);
+            }
+            ("GET", "/global/health" | "/api/global/health") => {
+                respond(&mut stream, 200, &json!({"healthy": true}));
+            }
+            ("GET", "/api/session") => {
+                respond(&mut stream, 200, &json!({"data": [{"id": "ses_1"}]}))
+            }
+            ("POST", "/api/session") => {
+                respond(&mut stream, 200, &json!({"data": {"id": "ses_1"}}))
+            }
+            ("GET", "/api/session/ses_1") => {
+                respond(&mut stream, 200, &json!({"data": {"id": "ses_1"}}));
+            }
+            ("GET", "/api/session/ses_1/message") => {
+                let log = lock(state).log.clone();
+                respond(&mut stream, 200, &json!({"data": log}));
+            }
+            ("POST", "/api/session/ses_1/prompt") => turn(&mut stream, state, stop),
+            ("GET", "/api/session/ses_1/permission") => {
+                let list = lock(state).permissions.clone();
+                respond(&mut stream, 200, &json!({"data": list}));
+            }
+            ("POST", route)
+                if route.starts_with("/api/session/ses_1/permission/")
+                    && route.ends_with("/reply") =>
+            {
+                let id = route
+                    .trim_start_matches("/api/session/ses_1/permission/")
+                    .trim_end_matches("/reply")
+                    .to_owned();
+                let mut guard = lock(state);
+                if guard.no_reply_route {
+                    drop(guard);
+                    respond(&mut stream, 404, &json!({}));
+                    return;
+                }
+                let decision = serde_json::from_str::<Value>(&text)
+                    .ok()
+                    .and_then(|v| v["decision"].as_str().map(str::to_owned))
+                    .unwrap_or_default();
+                answer(&mut guard, &id, &decision);
+                drop(guard);
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 204 No Content\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                );
+            }
+            ("GET", "/api/event") => events(stream, state, stop),
+            ("PUT", "/api/experimental/mcp/stackspirit") => {
+                lock(state).mcp_posts.push(format!("PUT {path} {text}"));
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 204 No Content\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                );
+            }
+            ("POST", "/mcp") => {
+                // The 2.x HTML shell answers 2xx for unprefixed routes without registering.
+                lock(state).mcp_posts.push(format!("{path} {text}"));
+                let html = b"<!doctype html><html><body>opencode</body></html>";
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    html.len()
+                );
+                let _ = stream.write_all(html);
+            }
+            ("POST", "/api/session/ses_1/compact") => {
+                compact(&mut stream, state, &method, &path, &text, true);
+            }
+            _ => respond(&mut stream, 404, &json!({})),
+        }
+        return;
+    }
     match (method.as_str(), path.as_str()) {
         ("GET", "/global/health") => respond(&mut stream, 200, &json!({"healthy": true})),
         ("GET", "/session") => respond(&mut stream, 200, &json!([{"id": "ses_1"}])),
@@ -267,6 +383,9 @@ fn handle(mut stream: TcpStream, state: &Arc<Mutex<State>>, stop: &Arc<AtomicBoo
         ("GET", "/session/status") => {
             let status = lock(state).session_status.clone();
             respond(&mut stream, 200, &status);
+        }
+        ("POST", "/session/ses_1/summarize") => {
+            compact(&mut stream, state, &method, &path, &text, false);
         }
         ("POST", "/session/ses_1/abort") => {
             lock(state).abort_count += 1;
@@ -309,6 +428,14 @@ fn handle(mut stream: TcpStream, state: &Arc<Mutex<State>>, stop: &Arc<AtomicBoo
             respond(&mut stream, 200, &json!(true));
         }
         ("GET", "/event") => events(stream, state, stop),
+        ("POST", "/mcp") => {
+            lock(state).mcp_posts.push(format!("{path} {text}"));
+            respond(
+                &mut stream,
+                200,
+                &json!({"stackspirit": {"status": "connected"}}),
+            );
+        }
         _ => respond(&mut stream, 404, &json!({})),
     }
 }
@@ -344,7 +471,10 @@ fn turn(stream: &mut TcpStream, state: &Arc<Mutex<State>>, stop: &Arc<AtomicBool
         }
     }
     let reply = lock(state).answered.clone();
-    let parts = if reply.as_deref() == Some("reject") {
+    let override_parts = lock(state).turn_parts.clone();
+    let parts = if let Some(parts) = override_parts {
+        parts
+    } else if reply.as_deref() == Some("reject") {
         json!([{"type": "text", "text": "The request was rejected."}])
     } else if blocking {
         json!([{"type": "text", "text": "Done after approval."}])
@@ -698,6 +828,59 @@ async fn an_older_engine_is_answered_on_the_session_permission_route() {
 }
 
 #[tokio::test]
+async fn opencode_v2_permission_sync_sse_and_reply_routes_work() {
+    let fake = Fake::new(|state| {
+        state.v2_api = true;
+        state.turn_with_permission = true;
+    });
+    let provider = provider(fake.port);
+    start(&provider).await;
+    let mut events = provider.subscribe();
+    provider.send(&ChatSessionId::Setup, "go").await.unwrap();
+
+    // OpenCode 2.x uses `action` and `resources` inside the `data` envelope.
+    lock(&fake.state).permissions.push(json!({
+        "id": "per_v2_1",
+        "sessionID": "ses_1",
+        "action": "bash",
+        "resources": ["git status"],
+    }));
+    fake.push_frame(json!({
+        "id": "evt_v2_1",
+        "created": 1,
+        "type": "permission.asked",
+        "location": {},
+        "data": {
+            "id": "per_v2_1",
+            "sessionID": "ses_1",
+            "action": "bash",
+            "resources": ["git status"],
+        }
+    }));
+
+    let view = next_view(&mut events, |view| view.pending_permissions.is_some()).await;
+    let pending = view.pending_permissions.clone().unwrap();
+    assert_eq!(pending.len(), 1);
+    assert_eq!(pending[0].id, "per_v2_1");
+    assert_eq!(pending[0].permission, "bash");
+    assert_eq!(pending[0].patterns, vec!["git status".to_owned()]);
+
+    let cleared = provider
+        .reply_permission(
+            &ChatSessionId::Setup,
+            "per_v2_1",
+            ChatPermissionDecision::Always,
+        )
+        .await
+        .unwrap();
+    assert!(cleared.pending_permissions.is_none());
+    assert_eq!(
+        fake.replies(),
+        vec![("per_v2_1".to_owned(), "always".to_owned())]
+    );
+}
+
+#[tokio::test]
 async fn a_missing_reply_route_is_an_error_and_never_pretends_success() {
     let fake = Fake::new(|state| state.no_reply_route = true);
     let provider = provider(fake.port);
@@ -860,4 +1043,166 @@ async fn stop_aborts_the_turn_and_attach_returns_ready_for_the_next_send() {
         .unwrap();
     assert!(receipt.accepted);
     assert_eq!(receipt.message.text, vec!["Continue with another model"]);
+}
+
+#[tokio::test]
+async fn compact_posts_the_opencode_2x_compact_route_and_refreshes_the_log() {
+    let fake = Fake::new(|state| {
+        state.v2_api = true;
+        state.log = vec![
+            assistant(json!([{"type": "text", "text": "one"}])),
+            assistant(json!([{"type": "text", "text": "two"}])),
+        ];
+    });
+    let provider = provider(fake.port);
+    start(&provider).await;
+    let view = provider.compact(&ChatSessionId::Setup).await.unwrap();
+    assert_eq!(view.session, ChatSessionId::Setup);
+    assert_eq!(
+        lock(&fake.state).compactions,
+        vec!["POST /api/session/ses_1/compact {}".to_owned()]
+    );
+    let page = provider
+        .log(&ChatSessionId::Setup, &ChatLogQuery::default())
+        .await
+        .unwrap();
+    assert_eq!(page.messages.len(), 1);
+}
+
+#[tokio::test]
+async fn compact_uses_the_1x_summarize_route() {
+    let fake = Fake::new(|state| {
+        state.log = vec![assistant(json!([{"type": "text", "text": "one"}]))];
+    });
+    let provider = provider(fake.port);
+    start(&provider).await;
+    provider.compact(&ChatSessionId::Setup).await.unwrap();
+    assert_eq!(
+        lock(&fake.state).compactions,
+        vec!["POST /session/ses_1/summarize {}".to_owned()]
+    );
+}
+
+async fn wait_for_compactions(fake: &Fake, count: usize) {
+    let deadline = Instant::now() + Duration::from_secs(8);
+    while lock(&fake.state).compactions.len() < count && Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+fn compact_turn_parts(call: &str) -> Value {
+    json!([
+        {"type": "tool", "id": call, "tool": "stackspirit_session_compact", "state": {
+            "status": "completed", "input": {"keep_turns": 4}, "output": "{}"}},
+        {"type": "text", "text": "Compacted."},
+    ])
+}
+
+#[tokio::test]
+async fn a_session_compact_tool_call_compacts_the_native_context_once() {
+    let fake = Fake::new(|state| {
+        state.v2_api = true;
+        state.turn_parts = Some(compact_turn_parts("prt_compact_1"));
+    });
+    let provider = provider(fake.port);
+    start(&provider).await;
+    provider
+        .send(&ChatSessionId::Setup, "compact the session")
+        .await
+        .unwrap();
+    wait_for_compactions(&fake, 1).await;
+    // Let any duplicate trigger land before asserting there is none.
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert_eq!(
+        lock(&fake.state).compactions,
+        vec!["POST /api/session/ses_1/compact {}".to_owned()]
+    );
+}
+
+#[tokio::test]
+async fn a_turn_without_session_compact_does_not_compact() {
+    let fake = Fake::new(|state| state.v2_api = true);
+    let provider = provider(fake.port);
+    start(&provider).await;
+    provider.send(&ChatSessionId::Setup, "go").await.unwrap();
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    assert!(lock(&fake.state).compactions.is_empty());
+}
+
+#[tokio::test]
+async fn compact_requires_a_started_session() {
+    let fake = Fake::new(|_| {});
+    let provider = provider(fake.port);
+    let error = provider.compact(&ChatSessionId::Setup).await.unwrap_err();
+    assert!(error.message.contains("chat_not_started"), "{error:?}");
+}
+
+fn desktop_known() -> KnownOrchestratorSession {
+    let mut known = KnownOrchestratorSession::new("ses_universal");
+    known.surface_id = Some("01HZZZZZZZZZZZZZZZZZZZ0001".to_owned());
+    known.agent_socket_path = Some(std::path::PathBuf::from("/tmp/ss312-agent.sock"));
+    known
+}
+
+async fn registered_mcp_command(v2: bool) -> (Vec<String>, String) {
+    let fake = Fake::new(|state| state.v2_api = v2);
+    let provider = provider(fake.port);
+    provider
+        .provision_orchestrator_with("demo", Some(desktop_known()))
+        .await
+        .expect("provision");
+    let posts = lock(&fake.state).mcp_posts.clone();
+    let accepted: Vec<&String> = posts
+        .iter()
+        .filter(|post| {
+            post.starts_with(if v2 {
+                "PUT /api/experimental/mcp/stackspirit "
+            } else {
+                "/mcp "
+            })
+        })
+        .collect();
+    assert_eq!(accepted.len(), 1, "one registration: {posts:?}");
+    let entry = accepted[0].strip_prefix("PUT ").unwrap_or(accepted[0]);
+    let (path, body) = entry.split_once(' ').unwrap();
+    let body: Value = serde_json::from_str(body).unwrap();
+    if v2 {
+        assert!(
+            body.get("name").is_none(),
+            "2.x payload has no name: {body}"
+        );
+    } else {
+        assert_eq!(body["name"], "stackspirit");
+    }
+    let command = body["config"]["command"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap().to_owned())
+        .collect();
+    (command, path.to_owned())
+}
+
+#[tokio::test]
+async fn opencode_1x_mcp_registration_binds_the_desktop_surface() {
+    let (command, path) = registered_mcp_command(false).await;
+    assert_eq!(path, "/mcp");
+    assert!(
+        command
+            .iter()
+            .any(|arg| arg == "01HZZZZZZZZZZZZZZZZZZZ0001")
+    );
+    assert!(!command.iter().any(|arg| arg.contains("OpenCode Desktop")));
+}
+
+#[tokio::test]
+async fn opencode_2x_mcp_registration_uses_api_prefix_and_the_desktop_surface() {
+    let (command, path) = registered_mcp_command(true).await;
+    assert_eq!(path, "/api/experimental/mcp/stackspirit");
+    assert!(
+        command
+            .iter()
+            .any(|arg| arg == "01HZZZZZZZZZZZZZZZZZZZ0001")
+    );
+    assert!(!command.iter().any(|arg| arg.contains("OpenCode Desktop")));
 }

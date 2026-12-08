@@ -28,7 +28,7 @@ function host(): HostProfile {
     label: "production-vps",
     ssh: { user: "root", host: "203.0.113.70", port: 22 },
     identity_file: "/app-data/ssh-keys/stackspirit-secrets",
-    vowp_home: null,
+    stackspirit_home: null,
     default_project: null,
     host_key: {
       algorithm: "ssh-ed25519",

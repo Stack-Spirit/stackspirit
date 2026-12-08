@@ -1,0 +1,134 @@
+/* Brain knowledge graph. Uses the shared StackSpirit tokens so it follows the page theme. */
+.nx-bg {
+  --bg-entity: var(--nx-info, var(--nx-local, #2a63a0));
+  --bg-decision: var(--nx-warn, #8f560b);
+  --bg-fact: var(--nx-ok, #256b3c);
+  --bg-job: #7a55b8;
+  --bg-session: #b24a72;
+  --bg-topic: #2a8a8a;
+  --bg-other: var(--nx-muted, #4f5c53);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 260px;
+  gap: 12px;
+}
+@media (max-width: 760px) {
+  .nx-bg { grid-template-columns: minmax(0, 1fr); }
+}
+.nx-bg__bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.nx-bg__chip {
+  border: 1px solid var(--nx-line-strong); background: var(--nx-panel); color: var(--nx-muted);
+  border-radius: 999px; padding: 3px 10px; font: inherit; font-size: 12px; cursor: pointer;
+}
+.nx-bg__chip:hover { background: var(--nx-hover); color: var(--nx-text); }
+.nx-bg__chip[aria-pressed="true"] {
+  background: var(--nx-accent-soft); border-color: var(--nx-green); color: var(--nx-accent-soft-ink);
+}
+.nx-bg__chip:focus-visible, .nx-bg__tool:focus-visible, .nx-bg__link:focus-visible {
+  outline: 2px solid var(--nx-accent); outline-offset: 1px;
+}
+.nx-bg__frame { min-width: 0; }
+.nx-bg__canvas {
+  position: relative; height: 420px; overflow: hidden; touch-action: none; cursor: grab;
+  background: var(--nx-raised); border: 1px solid var(--nx-line); border-radius: var(--nx-radius);
+  background-image: radial-gradient(var(--nx-line) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+.nx-bg__canvas--dragging { cursor: grabbing; }
+.nx-bg__canvas--skeleton { cursor: default; display: grid; place-items: center; }
+.nx-bg__tools {
+  position: absolute; top: 10px; right: 10px; z-index: 2; display: flex; gap: 2px; padding: 3px;
+  background: var(--nx-panel); border: 1px solid var(--nx-line); border-radius: var(--nx-radius);
+  box-shadow: var(--nx-shadow);
+}
+.nx-bg__tool {
+  border: 0; background: transparent; color: var(--nx-muted); border-radius: 7px;
+  min-width: 26px; height: 24px; padding: 0 6px; font: inherit; font-size: 13px; cursor: pointer;
+}
+.nx-bg__tool--text { font-size: 12px; }
+.nx-bg__tool:hover { background: var(--nx-hover); color: var(--nx-text); }
+.nx-bg__svg {
+  display: block; width: 100%; height: 100%; opacity: 0; transition: opacity 360ms ease; user-select: none;
+}
+.nx-bg__svg--ready { opacity: 1; }
+.nx-bg__viewport { transform-origin: 0 0; }
+.nx-bg__viewport--smooth { transition: transform 320ms cubic-bezier(0.22, 0.61, 0.36, 1); }
+.nx-bg__edge {
+  fill: none; stroke: var(--nx-line-strong); stroke-width: 1.2; stroke-linecap: round;
+  transition: stroke 140ms ease, stroke-width 140ms ease;
+}
+.nx-bg__edge--active { stroke: var(--nx-muted); stroke-width: 1.8; }
+.nx-bg__edge--hi { stroke: var(--nx-green); stroke-width: 2; }
+.nx-bg__edge-label {
+  fill: var(--nx-muted); font-size: 10px; text-anchor: middle; pointer-events: none;
+  paint-order: stroke; stroke: var(--nx-raised); stroke-width: 3px;
+}
+.nx-bg__node { cursor: pointer; outline: none; transition: opacity 160ms ease; }
+.nx-bg__pill {
+  fill: var(--nx-panel); stroke: var(--nx-line-strong); stroke-width: 1;
+  transition: stroke 140ms ease, stroke-width 140ms ease;
+}
+.nx-bg__node:hover .nx-bg__pill { stroke: var(--nx-muted); }
+.nx-bg__node--hi .nx-bg__pill { stroke: var(--nx-green); }
+.nx-bg__node--selected .nx-bg__pill, .nx-bg__node:focus-visible .nx-bg__pill {
+  stroke: var(--nx-accent); stroke-width: 2;
+}
+.nx-bg__dot { fill: var(--bg-other); }
+.nx-bg__label { fill: var(--nx-text); font-size: 11.5px; pointer-events: none; }
+.nx-bg--dim { opacity: 0.2; }
+.nx-bg__k-entity { --kind: var(--bg-entity); }
+.nx-bg__k-decision { --kind: var(--bg-decision); }
+.nx-bg__k-fact { --kind: var(--bg-fact); }
+.nx-bg__k-job { --kind: var(--bg-job); }
+.nx-bg__k-session { --kind: var(--bg-session); }
+.nx-bg__k-topic { --kind: var(--bg-topic); }
+.nx-bg__k-other { --kind: var(--bg-other); }
+.nx-bg__node .nx-bg__dot { fill: var(--kind); }
+.nx-bg__panel {
+  background: var(--nx-panel); color: var(--nx-text); border: 1px solid var(--nx-line);
+  border-radius: var(--nx-radius); padding: 12px; font-size: 13px; min-width: 0;
+  max-height: 420px; overflow: auto;
+}
+.nx-bg__panel h4 { margin: 0 0 6px; font-size: 14px; color: var(--nx-text); overflow-wrap: anywhere; }
+.nx-bg__summary { overflow-wrap: anywhere; }
+.nx-bg__kind {
+  display: inline-block; border-radius: 999px; padding: 1px 8px; font-size: 11px; font-weight: 600;
+  color: var(--kind); background: color-mix(in srgb, var(--kind) 14%, transparent);
+}
+.nx-bg__links { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }
+.nx-bg__link {
+  background: none; border: 0; color: var(--nx-accent); cursor: pointer; padding: 0; font: inherit;
+  text-align: left; overflow-wrap: anywhere;
+}
+.nx-bg__link:hover { text-decoration: underline; }
+.nx-bg__rel { color: var(--nx-muted); font-size: 11px; margin-right: 6px; }
+.nx-bg__empty { color: var(--nx-muted); }
+.nx-bg__empty--canvas { padding: 16px; margin: 0; }
+
+/* Loading skeleton: same frame and height as the loaded graph. */
+.nx-bg__skeleton { position: absolute; inset: 0; }
+.nx-bg__skeleton-node {
+  position: absolute; width: 96px; height: 26px; border-radius: 9px; background: var(--nx-hover);
+  border: 1px solid var(--nx-line); animation: nx-bg-pulse 1.6s ease-in-out infinite;
+}
+.nx-bg__skeleton-node:nth-child(2n) { animation-delay: 0.3s; }
+.nx-bg__skeleton-node:nth-child(3n) { animation-delay: 0.6s; }
+.nx-bg__loading-text { position: relative; margin: 0; color: var(--nx-muted); font-size: 13px; }
+.nx-bg__panel--skeleton { display: grid; gap: 10px; align-content: start; }
+.nx-bg__skeleton-line {
+  display: block; height: 12px; border-radius: 6px; background: var(--nx-hover);
+  animation: nx-bg-pulse 1.6s ease-in-out infinite;
+}
+.nx-bg__skeleton-line--short { width: 55%; }
+@keyframes nx-bg-pulse { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
+
+.nx-bg__blank {
+  display: grid; place-content: center; gap: 4px; min-height: 240px; padding: 24px; text-align: center;
+  background: var(--nx-raised); border: 1px dashed var(--nx-line-strong); border-radius: var(--nx-radius);
+}
+.nx-bg__blank h4 { margin: 0; font-size: 14px; color: var(--nx-text); }
+.nx-bg__blank p { margin: 0; max-width: 46ch; color: var(--nx-muted); font-size: 13px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .nx-bg__svg, .nx-bg__viewport--smooth, .nx-bg__node, .nx-bg__edge, .nx-bg__pill { transition: none; }
+  .nx-bg__skeleton-node, .nx-bg__skeleton-line { animation: none; }
+}

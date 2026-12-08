@@ -1,6 +1,6 @@
 """Draw the link-preview card (GitHub social preview, X, Slack...): 1280x640.
 
-    python3 -I docs/media/src/render_social.py docs/images/vowp-social.png
+    python3 -I docs/media/src/render_social.py docs/images/stackspirit-social.png
 
 Same kit and palette as the explainer's outro. Content stays inside a centred
 safe area so a 1.91:1 crop (X, LinkedIn) loses nothing.
@@ -26,7 +26,7 @@ def draw():
 
     # mark + logotype
     sc = 8
-    word = "VOWP"
+    word = "StackSpirit"
     tw = text_w(word, sc)
     mark_w = 30
     x0 = W // 2 - (tw + mark_w + 12) // 2
@@ -64,6 +64,6 @@ def draw():
 
 
 if __name__ == "__main__":
-    out = sys.argv[1] if len(sys.argv) > 1 else "vowp-social.png"
+    out = sys.argv[1] if len(sys.argv) > 1 else "stackspirit-social.png"
     draw().save(out, scale=2)
     print(out)

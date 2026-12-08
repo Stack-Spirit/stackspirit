@@ -122,7 +122,7 @@ Exported by `stackspirit schema ApiError` and generated from the protocol types 
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "The error document returned by every failed API request.\n\nThe shape matches `vowp --json` errors: one `error` object with a stable machine\n`kind`, a human-readable `message` and an optional `hint`.",
+  "description": "The error document returned by every failed API request.\n\nThe shape matches `stackspirit --json` errors: one `error` object with a stable machine\n`kind`, a human-readable `message` and an optional `hint`.",
   "properties": {
     "error": {
       "$ref": "#/$defs/ApiErrorBody",

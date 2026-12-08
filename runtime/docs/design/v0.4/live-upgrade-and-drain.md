@@ -2,7 +2,7 @@
 
 - **Status:** Accepted design, implemented by `v4-c5-live-upgrade-drain`
 - **Date:** 2026-11-14
-- **Scope:** `vowp-store`, `vowp-core`, `vowp-cli`
+- **Scope:** `stackspirit-store`, `stackspirit-core`, `stackspirit-cli`
 
 ## 1. Problem statement
 
@@ -49,7 +49,7 @@ schema or binary:
 
 ## 3. Architecture & contract
 
-### 3.1 Deferred migration while `supervisor.lock` is live (`vowp-store`)
+### 3.1 Deferred migration while `supervisor.lock` is live (`stackspirit-store`)
 
 - In `Store::from_global_connection` and `Store::create_project_db`:
   - Check whether `user_version < GLOBAL_SCHEMA_VERSION` (or `< PROJECT_SCHEMA_VERSION`).
@@ -69,7 +69,7 @@ schema or binary:
   - [`StoreError::MigrationDeferred`] names the running PID, the found version and the target
     version for callers that need a descriptive deferral error.
 
-### 3.2 Node drain state & rolling handoff (`vowp-core` & `vowp-cli`)
+### 3.2 Node drain state & rolling handoff (`stackspirit-core` & `stackspirit-cli`)
 
 - **Drain state (`<home>/drain`):**
   - `vowp down --drain` writes `<home>/drain`, enqueues a `wake` request and waits for the
@@ -103,17 +103,17 @@ schema or binary:
 ## 4. Job breakdown (`v4-c5-live-upgrade-drain`)
 
 To avoid ownership conflicts with the in-flight `v4-asif-*` and `v4-local-2*` waves (`cli.rs`,
-`cmd/mod.rs`, `vowp-core/src/lib.rs`), `v4-c5-live-upgrade-drain` depends on `v4-asif-cli` and
+`cmd/mod.rs`, `stackspirit-core/src/lib.rs`), `v4-c5-live-upgrade-drain` depends on `v4-asif-cli` and
 `v4-local-2h-agent-harness` and owns:
 
-- `crates/vowp-store/src/db.rs`, `crates/vowp-store/src/migrate.rs`,
-  `crates/vowp-store/src/error.rs`, `crates/vowp-store/tests/migration.rs`
-- `crates/vowp-core/src/loops/supervisor.rs`, `crates/vowp-core/src/requests.rs`,
-  `crates/vowp-core/tests/node_supervisor.rs`
-- `crates/vowp-cli/src/cli.rs`, `crates/vowp-cli/src/signals.rs`, `crates/vowp-cli/src/cmd/up.rs`,
-  `crates/vowp-cli/tests/up.rs`
+- `crates/stackspirit-store/src/db.rs`, `crates/stackspirit-store/src/migrate.rs`,
+  `crates/stackspirit-store/src/error.rs`, `crates/stackspirit-store/tests/migration.rs`
+- `crates/stackspirit-core/src/loops/supervisor.rs`, `crates/stackspirit-core/src/requests.rs`,
+  `crates/stackspirit-core/tests/node_supervisor.rs`
+- `crates/stackspirit-cli/src/cli.rs`, `crates/stackspirit-cli/src/signals.rs`, `crates/stackspirit-cli/src/cmd/up.rs`,
+  `crates/stackspirit-cli/tests/up.rs`
 - `docs/design/v0.4/live-upgrade-and-drain.md`, `docs/design/cli.md`,
-  `docs/design/crates/vowp-core.md`
+  `docs/design/crates/stackspirit-core.md`
 
 ### Required hermetic tests
 

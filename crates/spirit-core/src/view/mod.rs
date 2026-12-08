@@ -1,4 +1,4 @@
-//! Pure projection of VOWP documents into view models.
+//! Pure projection of StackSpirit documents into view models.
 //!
 //! Nothing in this module performs I/O or invents missing data.
 

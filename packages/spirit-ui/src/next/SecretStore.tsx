@@ -6,7 +6,7 @@ import { formatDateTime } from "../domain/format";
 import { useConnection, useFleetStore, useHosts, useSelectedHostId } from "../state/fleetStore";
 
 /**
- * The VOWP secret-name grammar. Core validates the same expression; this copy only
+ * The StackSpirit secret-name grammar. Core validates the same expression; this copy only
  * enables or disables the form before a round trip.
  */
 const SECRET_NAME = /^[A-Z][A-Z0-9_]{0,63}$/;
@@ -31,14 +31,14 @@ interface RowFailure {
 
 /**
  * A host or bridge may report that this build cannot store secrets. Core's normal
- * `ss-34` path drives VOWP's hidden prompt, so this is a defensive fallback: only a
+ * `ss-34` path drives StackSpirit's hidden prompt, so this is a defensive fallback: only a
  * typed "not supported" error changes the form state; an ordinary failure stays an
  * ordinary error and leaves the form usable.
  */
 function unsupportedSet(error: SpiritError): BlockedSet | null {
   if (
     error.code !== "gate" &&
-    error.code !== "vowp_incompatible" &&
+    error.code !== "stackspirit_incompatible" &&
     error.code !== "not_supported"
   ) {
     return null;
@@ -48,7 +48,7 @@ function unsupportedSet(error: SpiritError): BlockedSet | null {
 }
 
 /**
- * Settings card over VOWP's server secret vault.
+ * Settings card over StackSpirit's server secret vault.
  *
  * The value is write-only. It lives in this form until submit, is cleared from React
  * state before the first await, and is never rendered, logged or interpolated into an
@@ -500,7 +500,7 @@ const KNOWN_VAULT_MODES: Record<string, { label: string; note: string }> = {
   },
 };
 
-/** Labels the storage mode VOWP reported without inventing semantics for unknown tokens. */
+/** Labels the storage mode StackSpirit reported without inventing semantics for unknown tokens. */
 function VaultModeBadge({ mode }: { mode: string }) {
   const known = Object.prototype.hasOwnProperty.call(KNOWN_VAULT_MODES, mode)
     ? KNOWN_VAULT_MODES[mode]

@@ -19,7 +19,7 @@ const CAPACITY_REFRESH_INTERVAL: Duration = Duration::from_secs(20);
 /// the connection and the existing fleet view are never affected.
 pub(crate) async fn refresh_capacity_best_effort(
     manager: &spirit_core::connection::ConnectionManager,
-    client: &dyn spirit_core::vowp::VowpClient,
+    client: &dyn spirit_core::stackspirit::StackspiritClient,
 ) {
     let _ = manager.refresh_capacity(client).await;
 }
@@ -29,7 +29,7 @@ pub(crate) async fn refresh_capacity_best_effort(
 /// it, so a loop never outlives its connection or reads for a different host.
 async fn run_capacity_loop(
     manager: spirit_core::connection::ConnectionManager,
-    client: std::sync::Arc<dyn spirit_core::vowp::VowpClient>,
+    client: std::sync::Arc<dyn spirit_core::stackspirit::StackspiritClient>,
     mut token: spirit_core::connection::CancellationToken,
     interval: Duration,
 ) {
@@ -49,7 +49,7 @@ async fn run_capacity_loop(
 /// both bound to this connection's cancel token.
 fn start_connection_tasks(
     manager: &spirit_core::connection::ConnectionManager,
-    client: &std::sync::Arc<dyn spirit_core::vowp::VowpClient>,
+    client: &std::sync::Arc<dyn spirit_core::stackspirit::StackspiritClient>,
     interval: Duration,
 ) {
     let token = manager.cancel_token();
@@ -68,7 +68,7 @@ fn start_connection_tasks(
 /// Best-effort first capacity read after a successful connect, then start the loops.
 pub(crate) async fn finish_connect(
     manager: &spirit_core::connection::ConnectionManager,
-    client: &std::sync::Arc<dyn spirit_core::vowp::VowpClient>,
+    client: &std::sync::Arc<dyn spirit_core::stackspirit::StackspiritClient>,
     interval: Duration,
 ) {
     // Best effort: an older host without `capacity report` stays connected.
@@ -170,17 +170,17 @@ mod tests {
     use spirit_core::connection::ConnectionManager;
     use spirit_core::fixtures::{Scenario, capacity_report, fleet_status};
     use spirit_core::host::HostId;
-    use spirit_core::vowp::{MockVowpClient, VowpClient};
+    use spirit_core::stackspirit::{MockStackspiritClient, StackspiritClient};
     use std::sync::Arc;
 
-    fn mock() -> MockVowpClient {
-        MockVowpClient::new(
+    fn mock() -> MockStackspiritClient {
+        MockStackspiritClient::new(
             fleet_status(Scenario::Idle).expect("status"),
             capacity_report(Scenario::Idle).expect("capacity"),
         )
     }
 
-    async fn connected(client: &MockVowpClient) -> ConnectionManager {
+    async fn connected(client: &MockStackspiritClient) -> ConnectionManager {
         let manager = ConnectionManager::default();
         manager
             .connect(client, HostId("h1".to_owned()))
@@ -193,7 +193,7 @@ mod tests {
     async fn finish_connect_reads_capacity_immediately_and_on_the_loop() {
         let mock = mock();
         let manager = connected(&mock).await;
-        let client: Arc<dyn VowpClient> = Arc::new(mock.clone());
+        let client: Arc<dyn StackspiritClient> = Arc::new(mock.clone());
         finish_connect(&manager, &client, Duration::from_millis(20)).await;
         assert!(mock.capacity_calls() >= 1, "connect reads capacity once");
         tokio::time::sleep(Duration::from_millis(150)).await;
@@ -205,7 +205,7 @@ mod tests {
     async fn capacity_loop_stops_when_its_connection_is_replaced() {
         let mock = mock();
         let manager = connected(&mock).await;
-        let client: Arc<dyn VowpClient> = Arc::new(mock.clone());
+        let client: Arc<dyn StackspiritClient> = Arc::new(mock.clone());
         let old_token = manager.cancel_token();
         let handle = tokio::spawn(run_capacity_loop(
             manager.clone(),

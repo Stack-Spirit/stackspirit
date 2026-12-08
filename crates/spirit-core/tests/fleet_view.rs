@@ -7,7 +7,7 @@ use spirit_core::time::Timestamp;
 use spirit_core::view::FleetView;
 use spirit_core::wire::{FleetStatus, parse_fleet_status};
 
-const FRESH: &str = include_str!("../fixtures/vowp/fleet-status-fresh.json");
+const FRESH: &str = include_str!("../fixtures/stackspirit/fleet-status-fresh.json");
 
 fn view_of(mutate: impl FnOnce(&mut Value)) -> FleetView {
     let mut doc: Value = serde_json::from_str(FRESH).unwrap();
@@ -181,7 +181,7 @@ fn failure_with(job: &str, gate: &str, at: &str, evidence: &str) -> Value {
 
 #[test]
 fn live_running_job_uses_the_newest_gate_failure() {
-    // VOWP emits newest first.
+    // STACKSPIRIT emits newest first.
     let fleet = view_of(|project| {
         project["gate_failures"] = json!([
             failure_with(
@@ -353,6 +353,33 @@ fn planned_executor_reaches_queued_cards() {
         .expect("planned executor");
     assert_eq!(planned.harness, "opencode");
     assert_eq!(planned.provider, "deepseek");
+}
+
+#[test]
+fn wait_reason_reaches_queued_cards_and_older_rows_omit_it() {
+    let fleet = view_of(|project| {
+        project["queue"].as_array_mut().unwrap().push(queue_row(
+            "ss-201",
+            "build",
+            "ready",
+            json!({"wait_reason": {"kind": "owns", "with": ["ss-250"], "detail": "docs/**"}}),
+        ));
+    });
+    let wait = ready_card(&fleet, "ss-201")
+        .wait_reason
+        .as_ref()
+        .expect("wait reason");
+    assert_eq!(wait.kind, "owns");
+    assert_eq!(wait.with, vec!["ss-250".to_owned()]);
+    assert_eq!(wait.detail.as_deref(), Some("docs/**"));
+
+    let old = view_of(|_| {});
+    assert!(
+        old.lanes
+            .ready
+            .iter()
+            .all(|card| card.wait_reason.is_none())
+    );
 }
 
 #[test]

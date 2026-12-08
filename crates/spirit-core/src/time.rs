@@ -17,7 +17,7 @@ const RFC3339_MILLIS: &[time::format_description::FormatItem<'static>] =
 /// A UTC instant with millisecond precision.
 ///
 /// The wire form is RFC 3339 with a `Z` suffix and exactly three fractional digits,
-/// matching VOWP, for example `2026-11-14T12:00:00.000Z`.
+/// matching StackSpirit, for example `2026-11-14T12:00:00.000Z`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub struct Timestamp(OffsetDateTime);

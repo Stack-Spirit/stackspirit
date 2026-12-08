@@ -1,7 +1,7 @@
 # Providers and failover
 
-VOWP treats a model as a setting, not an assumption. A role has a **profile**: an ordered ladder of
-executors. The first rung whose provider is available runs the work; when a provider is limited, VOWP
+StackSpirit treats a model as a setting, not an assumption. A role has a **profile**: an ordered ladder of
+executors. The first rung whose provider is available runs the work; when a provider is limited, StackSpirit
 either moves to the next rung with a capsule or parks the affected jobs and asks the owner. It never
 silently moves work to a paid provider that the profile does not list.
 
@@ -11,7 +11,7 @@ silently moves work to a paid provider that the profile does not list.
 ## Profiles and ladders
 
 ```toml
-# vowp.toml — excerpt; see docs/design/architecture.md §5.2 for the full example
+# stackspirit.toml — excerpt; see docs/design/architecture.md §5.2 for the full example
 [profiles.planner]
 ladder = ["claude-code:model@medium", "opencode:provider/model#max"]
 on_quota = "next_then_probe_back"   # move to the next rung, probe the first after the reset
@@ -59,7 +59,7 @@ project and run; the limit row is the shared fact.
 harness ":" model [ "@" effort ] [ "#" variant ]
 ```
 
-- `harness` is `claude-code`, `opencode`, `cli` or (for VOWP's own events) `vowp`.
+- `harness` is `claude-code`, `opencode`, `cli` or (for StackSpirit's own events) `stackspirit`.
 - `@effort` is Claude Code only; `#variant` is opencode only. Both on one executor is invalid.
 - The provider key is `claude` for Claude Code, the text before the first `/` for opencode
   (`opencode:provider/model#max` → `provider`), and the mapping entry name for a generic CLI.
@@ -127,7 +127,7 @@ with an inbox notice. The session stays readable; a human can retry after fixing
 
 ### Credits and auth: park by default, opt-in failover
 
-Credits exhausted and expired auth mean "a human must act". VOWP records the limit row, then applies
+Credits exhausted and expired auth mean "a human must act". StackSpirit records the limit row, then applies
 `[providers.<name>].on_credits_exhausted`:
 
 | Value | Behaviour |
@@ -172,7 +172,7 @@ lowers the effective cap until its reset, then restores it.
 **Capacity and providers are separate controls.** Capacity admission asks whether the machine can start
 another run, and it includes the provider's active limit and smallest `max_concurrent` in its target.
 It does not choose a provider or a model. Failover is what moves a session to another rung. Cost is not
-an admission input: VOWP reports it but does not enforce a spending budget. See [capacity](capacity.md)
+an admission input: StackSpirit reports it but does not enforce a spending budget. See [capacity](capacity.md)
 for the measured target, brakes and waiting reasons.
 
 `[node].max_workers` is a per-machine preference, not a hard cap: it seeds the advised target and the
@@ -198,7 +198,7 @@ Every run produces a `Cost`:
 unknown costs separately. Totals are also written to the ledger and to planner checkpoints. There are no
 invented budgets; bounds are on retries, no-progress loops and measured capacity instead.
 
-## What VOWP never does
+## What StackSpirit never does
 
 - It never stores a provider key or a harness login. Keys are environment variables the user already
   has, or secrets injected by name; `env_pass` in `[harnesses.<name>]` contains **names**, never values.

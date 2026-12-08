@@ -35,7 +35,7 @@ function readEnvironment(): BridgeEnvironment {
   return {
     mock: import.meta.env.VITE_SPIRIT_MOCK,
     scenario: import.meta.env.VITE_SPIRIT_MOCK_SCENARIO,
-    daemonUrl: import.meta.env.VITE_VOWP_DAEMON_URL,
+    daemonUrl: import.meta.env.VITE_STACKSPIRIT_DAEMON_URL,
   };
 }
 

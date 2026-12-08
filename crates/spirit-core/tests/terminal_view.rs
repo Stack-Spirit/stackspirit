@@ -41,7 +41,7 @@ async fn reads_pane_read_only_with_quoted_exact_target() {
     assert_eq!(snap.lines, 1);
     let remote_cmd = fake.last_call().unwrap().args.last().cloned().unwrap();
     assert!(remote_cmd.contains("capture-pane"));
-    assert!(remote_cmd.contains("=vowp-abc123:"));
+    assert!(remote_cmd.contains("=stackspirit-abc123:"));
     assert!(remote_cmd.contains("-2000"), "{remote_cmd}");
     assert!(!remote_cmd.contains("send-keys"));
 }

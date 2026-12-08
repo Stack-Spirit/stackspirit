@@ -41,9 +41,9 @@ body:
       options:
         - Desktop
         - Web
-        - CLI (`stackspirit` / `vowp`)
+        - CLI (`stackspirit`)
         - MCP (`stackspirit mcp`)
-        - Daemon (`stackspirit-daemon` / `vowp-daemon`)
+        - Daemon (`stackspirit-daemon`)
         - Scripts (`scripts/`)
         - Docs or site
         - Other / not sure

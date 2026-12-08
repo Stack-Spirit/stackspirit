@@ -11,7 +11,7 @@ import type {
   HarnessesBridge,
   HarnessesSurface,
 } from "../../next/HarnessesPanel";
-import { HarnessesPanel } from "../../next/HarnessesPanel";
+import { ADD_HARNESS_PROMPT, HARNESSES_BANNER, HarnessesPanel } from "../../next/HarnessesPanel";
 
 function manifest(overrides: Partial<HarnessManifest> & { id: string }): HarnessManifest {
   return {
@@ -143,6 +143,8 @@ function fakeHarnesses(options: FakeOptions = {}) {
       return {
         harness_id: id,
         target,
+        terminal_id: null,
+        command: null,
         auth_started: true,
         browser_opened: true,
         forward_port:
@@ -171,164 +173,148 @@ function bridge(
 }
 
 describe("HarnessesPanel", () => {
-  it("lists built-ins with embedded/worker badges, ToS notes and both target statuses", async () => {
+  it("renders no Chat transport block and shows the short orchestration banner", async () => {
     const fake = fakeHarnesses();
-    render(
-      <HarnessesPanel
-        bridge={bridge(fake.surface)}
-        homeConnected
-        homeLabel="Studio VPS"
-      />,
-    );
-
-    const opencode = await screen.findByTestId("harness-opencode");
-    expect(within(opencode).getByTestId("harness-opencode-surface")).toHaveTextContent(
-      "Orchestrator + Workers",
-    );
-    expect(within(opencode).getByText("API key · BYOK")).toBeTruthy();
-    expect(within(opencode).getByText(/provider billing and terms apply/)).toBeTruthy();
-
-    const aider = screen.getByTestId("harness-aider");
-    expect(within(aider).getByTestId("harness-aider-surface")).toHaveTextContent(
-      "Workers only",
-    );
-
-    const claude = screen.getByTestId("harness-claude-code");
-    expect(within(claude).getByText(/Consumer Terms/)).toBeTruthy();
-    expect(within(claude).getByText("Subscription sign-in")).toBeTruthy();
-
-    await waitFor(() => {
-      expect(within(opencode).getByTestId("harness-opencode-local")).toHaveTextContent(
-        "Ready",
-      );
-      expect(within(opencode).getByTestId("harness-opencode-home")).toHaveTextContent(
-        "Ready",
-      );
-    });
-    expect(fake.probe).toHaveBeenCalledWith({ id: "opencode", target: "local" });
-    expect(fake.probe).toHaveBeenCalledWith({ id: "opencode", target: "home_vps" });
+    render(<HarnessesPanel bridge={bridge(fake.surface)} />);
+    await screen.findByTestId("harness-opencode");
+    expect(screen.queryByText(/Chat transport/i)).toBeNull();
+    expect(screen.queryByText(/Default chat harness/i)).toBeNull();
+    expect(screen.queryByTestId("harness-chat-transport-note")).toBeNull();
+    expect(screen.getByTestId("harnesses-banner")).toHaveTextContent(HARNESSES_BANNER);
+    expect(HARNESSES_BANNER).toContain("StackSpirit MCP");
   });
 
-  it("pins OpenCode and groups the rest under the two surface sections", async () => {
+  it("orders harnesses by popularity with custom harnesses last", async () => {
+    const mk = (id: string, name: string, extra: Partial<HarnessManifest> = {}) =>
+      manifest({ id, name, binary: id, ...extra });
     const initial = [
-      manifest({ id: "opencode" }),
-      manifest({
-        id: "cursor-cli",
-        name: "Cursor CLI",
-        binary: "agent",
-        auth_cmd: "agent login",
-        protocol: "acp",
-        surface: "orchestrator_and_workers",
-        auth_modes: ["subscription"],
-        docs_url: "https://cursor.com/cli",
-      }),
-      manifest({
-        id: "claude-code",
-        name: "Claude Code",
-        binary: "claude",
-        auth_cmd: "claude auth login",
-        protocol: "stream-json",
-        surface: "workers_only_terminal",
-        supports_embedded_chat: false,
-        auth_modes: ["api_key", "subscription"],
-        docs_url: "https://docs.anthropic.com/en/docs/claude-code",
-      }),
+      mk("my-custom", "My Custom", { builtin: false }),
+      mk("grok-build", "Grok Build"),
+      mk("gemini-cli", "Gemini CLI"),
+      mk("opencode", "OpenCode"),
+      mk("antigravity", "Antigravity"),
+      mk("cursor-cli", "Cursor"),
+      mk("codex", "Codex"),
+      mk("claude-code", "Claude Code"),
     ];
     const fake = fakeHarnesses({ initial });
     render(<HarnessesPanel bridge={bridge(fake.surface)} />);
-
-    const pinned = await screen.findByTestId("harnesses-default-section");
-    expect(within(pinned).getByTestId("harness-opencode")).toBeTruthy();
-    expect(within(pinned).queryByTestId("harness-cursor-cli")).toBeNull();
-
-    const orchestrators = screen.getByTestId("harnesses-orchestrator-section");
-    expect(
-      within(orchestrators).getByText("Orchestrator + Workers (ACP / Embedded Chat)"),
-    ).toBeTruthy();
-    expect(within(orchestrators).getByTestId("harness-cursor-cli")).toBeTruthy();
-    expect(within(orchestrators).queryByTestId("harness-claude-code")).toBeNull();
-
-    const workers = screen.getByTestId("harnesses-workers-section");
-    expect(
-      within(workers).getByText("Workers Only (Stock CLI Terminal View)"),
-    ).toBeTruthy();
-    expect(within(workers).getByTestId("harness-claude-code")).toBeTruthy();
-    expect(within(workers).queryByTestId("harness-cursor-cli")).toBeNull();
+    const list = await screen.findByTestId("harnesses-list");
+    const ids = Array.from(list.querySelectorAll(":scope > li")).map((node) =>
+      node.getAttribute("data-testid"),
+    );
+    expect(ids).toEqual([
+      "harness-opencode",
+      "harness-claude-code",
+      "harness-codex",
+      "harness-cursor-cli",
+      "harness-antigravity",
+      "harness-gemini-cli",
+      "harness-grok-build",
+      "harness-my-custom",
+    ]);
+    for (const id of ["claude-code", "codex", "cursor-cli", "antigravity", "opencode", "gemini-cli", "grok-build"]) {
+      expect(screen.getByTestId(`harness-icon-${id}`)).toHaveAttribute("data-icon", id);
+    }
+    expect(screen.getByTestId("harness-icon-my-custom")).toHaveAttribute("data-icon", "custom");
   });
 
-  it("says the embedded chat still runs on OpenCode and keeps Connect available", async () => {
+  it("badges capability from the probe and falls back to the manifest surface", async () => {
     const fake = fakeHarnesses();
+    fake.probe.mockImplementation(async ({ id, target }) => {
+      const item = (await fake.list()).harnesses.find((h) => h.id === id)!;
+      return probeReport(item, target, {
+        capability: id === "claude-code" ? "orchestrator_and_workers" : "workers_only",
+      });
+    });
     render(<HarnessesPanel bridge={bridge(fake.surface)} />);
-
-    expect(await screen.findByTestId("harness-chat-transport-note")).toHaveTextContent(
-      "The reusable ACP client core exists, but the embedded chat still runs on OpenCode until harness-transport wiring lands; choosing another chat transport is not live yet.",
+    await waitFor(() =>
+      expect(screen.getByTestId("harness-claude-code-surface")).toHaveTextContent(
+        "Orchestrator + Workers",
+      ),
     );
-
-    const claude = await screen.findByTestId("harness-claude-code");
-    expect(within(claude).getByTestId("harness-claude-code-surface")).toHaveTextContent(
-      "Workers only",
+    await waitFor(() =>
+      expect(screen.getByTestId("harness-aider-surface")).toHaveTextContent(/^Workers$/),
     );
-    expect(
-      within(claude).getByRole("button", { name: "Connect on this Mac" }),
-    ).toBeEnabled();
+    expect(screen.getByTestId("harness-opencode-surface")).toHaveTextContent(/^Workers$/);
   });
 
-  it("keeps the chat transport note visible in preview", async () => {
-    const fake = fakeHarnesses();
-    render(<HarnessesPanel bridge={bridge(fake.surface, "mock", true)} />);
-
-    expect(await screen.findByTestId("harness-chat-transport-note")).toHaveTextContent(
-      /choosing another chat transport is not live yet/,
-    );
-  });
-
-  it("starts a one-click Home VPS connect and shows the automatic loopback forward", async () => {
-    const user = userEvent.setup();
+  it("keeps each card to one status line and no ToS or documentation copy", async () => {
     const fake = fakeHarnesses();
     render(
-      <HarnessesPanel
-        bridge={bridge(fake.surface)}
-        homeConnected
-        homeLabel="Studio VPS"
-      />,
+      <HarnessesPanel bridge={bridge(fake.surface)} homeConnected homeLabel="Studio VPS" />,
     );
-
     const claude = await screen.findByTestId("harness-claude-code");
     await waitFor(() =>
-      expect(fake.probe).toHaveBeenCalledWith({
-        id: "claude-code",
-        target: "home_vps",
-      }),
+      expect(within(claude).getByTestId("harness-claude-code-local")).toHaveTextContent("Ready"),
     );
-    expect(
-      within(claude).getByTestId("harness-claude-code-forward"),
-    ).toHaveTextContent("127.0.0.1:54545");
+    expect(within(claude).queryByText(/Consumer Terms/)).toBeNull();
+    expect(within(claude).queryByText("Documentation")).toBeNull();
+    expect(within(claude).queryByRole("button", { name: /Connect on/ })).toBeNull();
+    expect(fake.probe).toHaveBeenCalledWith({ id: "claude-code", target: "local" });
+    expect(fake.probe).toHaveBeenCalledWith({ id: "claude-code", target: "home_vps" });
+  });
 
-    await user.click(within(claude).getByRole("button", { name: "Connect on Studio VPS" }));
-    expect(fake.connectStart).toHaveBeenCalledWith({
-      id: "claude-code",
-      target: "home_vps",
+  it("shows OpenCode as Ready with the bundled engine and no connect buttons", async () => {
+    const fake = fakeHarnesses();
+    fake.probe.mockImplementation(async ({ id, target }) => {
+      const item = (await fake.list()).harnesses.find((h) => h.id === id)!;
+      return probeReport(
+        item,
+        target,
+        id === "opencode" ? { status: "ready", bundled: true } : {},
+      );
     });
+    render(<HarnessesPanel bridge={bridge(fake.surface)} homeConnected homeLabel="Syver VPS 8" />);
+    const opencode = await screen.findByTestId("harness-opencode");
+    await waitFor(() =>
+      expect(within(opencode).getByTestId("harness-opencode-local")).toHaveTextContent(
+        "Ready · bundled engine",
+      ),
+    );
+    expect(within(opencode).queryByText("Not installed")).toBeNull();
+    expect(within(opencode).queryByRole("button", { name: /Connect on|Sign in/ })).toBeNull();
+  });
+
+  it("starts a Home VPS sign-in and shows the automatic loopback forward", async () => {
+    const user = userEvent.setup();
+    const fake = fakeHarnesses();
+    fake.probe.mockImplementation(async ({ id, target }) => {
+      const item = (await fake.list()).harnesses.find((h) => h.id === id)!;
+      return probeReport(item, target, {
+        readiness: "auth_required",
+        status: "installed_needs_signin",
+      });
+    });
+    render(
+      <HarnessesPanel bridge={bridge(fake.surface)} homeConnected homeLabel="Studio VPS" />,
+    );
+    const claude = await screen.findByTestId("harness-claude-code");
+    expect(
+      await within(claude).findByTestId("harness-claude-code-forward"),
+    ).toHaveTextContent("127.0.0.1:54545");
+    await user.click(within(claude).getByRole("button", { name: "Sign in on Studio VPS" }));
+    expect(fake.connectStart).toHaveBeenCalledWith({ id: "claude-code", target: "home_vps" });
     const result = await screen.findByTestId("harness-connect-result");
-    expect(result).toHaveTextContent("Claude Code");
     expect(result).toHaveTextContent("Temporary loopback forward on 127.0.0.1:54545");
   });
 
-  it("disables Connect in a non-desktop bridge and labels it desktop-only", async () => {
+  it("disables Sign in in a non-desktop bridge", async () => {
     const user = userEvent.setup();
     const fake = fakeHarnesses();
+    fake.probe.mockImplementation(async ({ id, target }) => {
+      const item = (await fake.list()).harnesses.find((h) => h.id === id)!;
+      return probeReport(item, target, { status: "installed_needs_signin", readiness: "auth_required" });
+    });
     render(<HarnessesPanel bridge={bridge(fake.surface, "http-sse")} />);
-
-    const opencode = await screen.findByTestId("harness-opencode");
-    expect(within(opencode).getByText("Desktop only")).toBeTruthy();
-    expect(
-      within(opencode).getByRole("button", { name: "Connect on this Mac" }),
-    ).toBeDisabled();
+    expect(await screen.findByText("Desktop only")).toBeTruthy();
+    await screen.findAllByText("Sign-in needed");
+    expect(screen.queryByRole("button", { name: "Sign in" })).toBeNull();
     await user.click(screen.getByTestId("harness-add-custom"));
     expect(screen.getByRole("button", { name: "Add harness" })).toBeDisabled();
   });
 
-  it("shows the install hint and disables Connect when the binary is missing", async () => {
+  it("shows the install hint and no sign-in button when the binary is missing", async () => {
     const initial = [
       manifest({
         id: "claude-code",
@@ -353,9 +339,49 @@ describe("HarnessesPanel", () => {
         "npm install -g @anthropic-ai/claude-code",
       ),
     );
-    expect(
-      within(card).getByRole("button", { name: "Connect on this Mac" }),
-    ).toBeDisabled();
+    expect(within(card).getByTestId("harness-claude-code-local")).toHaveTextContent("Not installed");
+    expect(within(card).queryByRole("button", { name: "Sign in" })).toBeNull();
+  });
+
+  it("never sticks on Checking: a hung probe times out with a Retry", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const initial = [manifest({ id: "claude-code", name: "Claude Code", binary: "claude" })];
+      const fake = fakeHarnesses({ initial });
+      fake.probe.mockImplementation(() => new Promise(() => undefined));
+      render(<HarnessesPanel bridge={bridge(fake.surface)} />);
+      const card = await screen.findByTestId("harness-claude-code");
+      expect(within(card).getByTestId("harness-claude-code-local")).toHaveTextContent("Checking");
+      await vi.advanceTimersByTimeAsync(21_000);
+      await waitFor(() =>
+        expect(within(card).getByTestId("harness-claude-code-local")).toHaveTextContent("Check failed"),
+      );
+      expect(within(card).getByRole("button", { name: "Retry" })).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("offers a chat-assist add button that opens chat with a setup prompt", async () => {
+    const user = userEvent.setup();
+    const onOpenChat = vi.fn();
+    const fake = fakeHarnesses();
+    render(<HarnessesPanel bridge={bridge(fake.surface)} onOpenChat={onOpenChat} />);
+    await screen.findByTestId("harness-opencode");
+    expect(screen.getByTestId("harness-add-custom")).toBeTruthy();
+    await user.click(
+      screen.getByRole("button", { name: "Ask Global Orchestrator / Local Chat to help add" }),
+    );
+    expect(onOpenChat).toHaveBeenCalledTimes(1);
+    expect(onOpenChat).toHaveBeenCalledWith(ADD_HARNESS_PROMPT);
+    expect(ADD_HARNESS_PROMPT).toMatch(/custom harness manifest/);
+  });
+
+  it("hides the chat-assist button when no chat callback is wired", async () => {
+    const fake = fakeHarnesses();
+    render(<HarnessesPanel bridge={bridge(fake.surface)} />);
+    await screen.findByTestId("harness-opencode");
+    expect(screen.queryByTestId("harness-ask-chat")).toBeNull();
   });
 
   it("saves an owner-defined manifest with builtin false and both auth modes", async () => {
@@ -480,26 +506,36 @@ describe("HarnessesPanel", () => {
     render(<HarnessesPanel bridge={desktop} />);
 
     const opencode = await screen.findByTestId("harness-opencode");
-    expect(within(opencode).getByTestId("harness-opencode-default")).toHaveTextContent(
-      "Default harness",
-    );
     expect(within(opencode).getByTestId("harness-opencode-providers")).toBeInTheDocument();
-    const row = await within(opencode).findByTestId("opencode-provider-deepseek");
+    // Only connected providers sit in the card; DeepSeek is not connected yet.
+    await within(opencode).findByTestId("harness-opencode-engine-state");
+    expect(within(opencode).queryByTestId("opencode-provider-deepseek")).toBeNull();
+    expect(within(opencode).queryByRole("searchbox")).toBeNull();
+
+    const add = within(opencode).getByRole("button", { name: "Add provider" });
+    await user.click(add);
+    const addDialog = await screen.findByRole("dialog", { name: "Add provider" });
+    const row = await within(addDialog).findByTestId("opencode-provider-deepseek");
     expect(row).toHaveTextContent("DeepSeek");
 
     const secret = ["sk", "harnessOnly1234567890"].join("_");
-    await user.click(within(row).getByRole("button", { name: "Connect DeepSeek" }));
-    await user.type(within(row).getByLabelText("API key for DeepSeek"), secret);
-    await user.click(within(row).getByRole("button", { name: "Save key" }));
+    await user.click(within(row).getByRole("button", { name: "Add key for DeepSeek" }));
+    const keyDialog = await screen.findByRole("dialog", { name: "Connect DeepSeek" });
+    await user.type(within(keyDialog).getByLabelText("API key for DeepSeek"), secret);
+    await user.click(within(keyDialog).getByRole("button", { name: "Save key" }));
 
     expect(
       await within(opencode).findByTestId("harness-opencode-provider-notice"),
     ).toHaveTextContent(/DeepSeek (connected|key saved)/);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(
+      (await within(opencode).findByTestId("opencode-provider-deepseek")).getAttribute("data-state"),
+    ).toBe("connected");
     expect(document.body.innerHTML).not.toContain(secret);
     mock.dispose();
   });
 
-  it("collapses the OpenCode providers inside a bounded scroll region", async () => {
+  it("layers the add-provider popups: Esc returns to the parent and focus to the trigger", async () => {
     const user = userEvent.setup();
     const fake = fakeHarnesses({ initial: [manifest({ id: "opencode" })] });
     const mock = new MockBridge("empty");
@@ -509,26 +545,39 @@ describe("HarnessesPanel", () => {
       preview: false,
       harnesses: fake.surface,
     } as unknown as HarnessesBridge;
+    const outerEsc = vi.fn();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") outerEsc();
+    };
+    document.addEventListener("keydown", onKey);
     render(<HarnessesPanel bridge={desktop} />);
 
     const opencode = await screen.findByTestId("harness-opencode");
-    const toggle = within(opencode).getByTestId("harness-opencode-providers-toggle");
-    expect(toggle).toHaveAttribute("aria-expanded", "true");
-    const scroll = within(opencode).getByTestId("harness-opencode-provider-scroll");
-    expect(scroll).toHaveClass("nx-harness__provider-scroll");
-    expect(scroll).toHaveAttribute("tabindex", "0");
-    expect(await within(scroll).findByTestId("opencode-provider-deepseek")).toBeInTheDocument();
+    await within(opencode).findByTestId("harness-opencode-engine-state");
+    const add = within(opencode).getByRole("button", { name: "Add provider" });
+    await user.click(add);
+    const addDialog = await screen.findByRole("dialog", { name: "Add provider" });
+    // The search field stands alone above the list, outside the scroll region.
+    const search = within(addDialog).getByRole("searchbox", { name: "Search providers" });
+    expect(search.closest(".ui-scroll")).toBeNull();
+    expect(addDialog.querySelectorAll(".ui-scroll")).toHaveLength(1);
+    await user.type(search, "deepseek");
+    const connect = await within(addDialog).findByRole("button", { name: "Add key for DeepSeek" });
+    await user.click(connect);
+    const keyDialog = await screen.findByRole("dialog", { name: "Connect DeepSeek" });
+    expect(keyDialog.querySelectorAll(".ui-scroll")).toHaveLength(0);
 
-    await user.click(toggle);
-    expect(toggle).toHaveAttribute("aria-expanded", "false");
-    expect(
-      within(opencode).queryByTestId("harness-opencode-provider-scroll"),
-    ).not.toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: "Connect DeepSeek" })).toBeNull();
+    expect(screen.getByRole("dialog", { name: "Add provider" })).toBeTruthy();
+    expect(connect).toHaveFocus();
 
-    await user.click(toggle);
-    expect(
-      within(opencode).getByTestId("harness-opencode-provider-scroll"),
-    ).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(add).toHaveFocus();
+    // Neither Esc reached listeners below the popup layers (the Settings modal's own).
+    expect(outerEsc).not.toHaveBeenCalled();
+    document.removeEventListener("keydown", onKey);
     mock.dispose();
   });
 

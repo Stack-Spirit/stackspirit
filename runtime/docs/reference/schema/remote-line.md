@@ -15,7 +15,7 @@ Exported by `stackspirit schema RemoteLine` and generated from the protocol type
       "oneOf": [
         {
           "const": "user",
-          "description": "The human using VOWP.",
+          "description": "The human using StackSpirit.",
           "type": "string"
         },
         {
@@ -25,7 +25,7 @@ Exported by `stackspirit schema RemoteLine` and generated from the protocol type
         },
         {
           "const": "system",
-          "description": "VOWP itself (session framing, limits, cost, switches, capsules).",
+          "description": "StackSpirit itself (session framing, limits, cost, switches, capsules).",
           "type": "string"
         },
         {
@@ -96,7 +96,7 @@ Exported by `stackspirit schema RemoteLine` and generated from the protocol type
         },
         {
           "const": "price-table",
-          "description": "Estimated from `[providers.*.prices]` in `vowp.toml`.",
+          "description": "Estimated from `[providers.*.prices]` in `stackspirit.toml`.",
           "type": "string"
         },
         {
@@ -115,7 +115,7 @@ Exported by `stackspirit schema RemoteLine` and generated from the protocol type
       "properties": {
         "harness": {
           "$ref": "#/$defs/HarnessKind",
-          "description": "Harness that produced the event; [`HarnessKind::Vowp`] for VOWP's own events."
+          "description": "Harness that produced the event; [`HarnessKind::Stackspirit`] for StackSpirit's own events."
         },
         "model": {
           "description": "Model name as the harness knows it.",
@@ -262,8 +262,8 @@ Exported by `stackspirit schema RemoteLine` and generated from the protocol type
           "type": "string"
         },
         {
-          "const": "vowp",
-          "description": "Events VOWP itself writes (system events, shell and gate runs).",
+          "const": "stackspirit",
+          "description": "Events StackSpirit itself writes (system events, shell and gate runs).",
           "type": "string"
         }
       ]

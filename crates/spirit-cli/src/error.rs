@@ -36,9 +36,9 @@ pub const fn exit_code_for(code: SpiritErrorCode) -> u8 {
         | SpiritErrorCode::SshUnavailable
         | SpiritErrorCode::Remote
         | SpiritErrorCode::RemoteTimeout
-        | SpiritErrorCode::VowpMissing
-        | SpiritErrorCode::VowpIncompatible
-        | SpiritErrorCode::VowpCommand
+        | SpiritErrorCode::StackspiritMissing
+        | SpiritErrorCode::StackspiritIncompatible
+        | SpiritErrorCode::StackspiritCommand
         | SpiritErrorCode::Parse
         | SpiritErrorCode::Keychain
         | SpiritErrorCode::Engine

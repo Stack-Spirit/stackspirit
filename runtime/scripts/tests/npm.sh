@@ -29,7 +29,7 @@ esac
 if [ -n "${VOWP_BIN:-}" ]; then
   bin=$VOWP_BIN
 else
-  (cd "$ROOT" && cargo build --quiet -p vowp-cli --bin vowp) || fail "cargo build failed"
+  (cd "$ROOT" && cargo build --quiet -p stackspirit-cli --bin vowp) || fail "cargo build failed"
   target_dir=$(cd "$ROOT" && cargo metadata --format-version 1 --no-deps | node -p 'JSON.parse(require("fs").readFileSync(0,"utf8")).target_directory')
   bin=$target_dir/debug/vowp
 fi

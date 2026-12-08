@@ -23,45 +23,73 @@ It is reachable at **Settings → Harnesses** in the desktop app and is backed b
 targets, and owns the one-click sign-in child processes. The panel is desktop-only for
 connect. Preview mode lists the built-in presets and refuses every probe, change and
 connect with a typed `preview_unavailable` error; the read-only Web bridge has no harness
-surface at all.
+surface at all. The reworked Settings panel and its card actions are implemented in the
+desktop code but owner-run pending; this page records code-level behaviour, not an owner
+verification pass.
 
 ## Where to find it (desktop Settings)
 
 Settings is a centered modal over the shell, not a separate page: Esc, the close button
-or a backdrop click returns to where you were. Its left rail has five items:
+or a backdrop click returns to where you were. Its left rail has seven top-level items:
 **General** (theme, appearance and workspace defaults), **Account**,
-**Server & Machines**, **Harnesses** and **CLI & MCP Connect**. The harness registry is
-the **Harnesses** item. The MCP server itself is documented in [`MCP.md`](MCP.md); this
-section only maps the desktop controls.
+**Server & Machines**, **Harnesses**, **Your CLIs**, **Your MCPs** and
+**Connect to StackSpirit**. The harness registry is the **Harnesses** item. The MCP
+server itself is documented in [`MCP.md`](MCP.md); this section only maps the desktop
+controls.
 
-**Harnesses** pins OpenCode at the top with its collapsible fixed-height Providers
-dropdown, then lists the remaining built-ins and valid custom manifests in two sections:
+**Harnesses** lists every built-in preset and valid custom manifest in one list.
+**OpenCode is pinned first** and shows **Connected · always on** for both targets (it
+has no target dropdown and no Disconnect; the host refuses to disconnect the bundled
+engine). The rest follow the shared popularity list: Claude Code, Codex, Cursor,
+Antigravity, Gemini CLI and Grok Build first, then the other built-ins, then custom
+manifests. Each card shows an inline brand icon (`HarnessIcons.tsx`), the name, a
+machine badge for where it is connected (**Both**, This Mac, Server or none), one concise
+status line for **Local · this Mac** and (when connected) the Home VPS, and an
+**Orchestrator + Workers** or **Workers** capability chip. Connection state is persisted:
+the panel reads the last saved states through `loadCachedHarnesses` without probing, and
+the **Rescan** button in the panel header re-probes every harness on both machines
+(`probeHarnesses`), persists and shows the result. Every other card has a target
+dropdown (**Both** by default, **This Mac**, and **Server** while a Home is connected) and
+a **Connect** button; when the harness is already connected on the chosen target the
+button becomes **Disconnect** (`disconnectHarness`, which detaches on that scope).
+**Connect** is desktop-only; with **Both** it signs in on each missing side in turn. The
+OpenCode card also contains its **Providers** manager. A top banner
+explains the StackSpirit MCP + worker model. The panel probes both targets; a bounded
+probe failure shows **Check failed** with a **Retry** action. When the Local
+binary is missing, the card shows the manifest's install command and never runs it
+automatically; when a harness is installed but needs a sign-in, the card offers
+**Sign in** (or **Sign in on <Home>**) and runs the harness's own login in the embedded
+terminal. The bundled OpenCode card shows **Ready · bundled engine** only when the host
+probe proves the bundled engine healthy with a connected provider.
 
-- **Orchestrator + Workers (ACP / Embedded Chat)**
-- **Workers Only (Stock CLI Terminal View)**
+The **Add your own harness** card offers **Add custom harness** and, when chat is
+available, **Ask Global Orchestrator / Local Chat to help add**. The form selects a
+Surface and Protocol together. **Orchestrator + Workers** defaults the protocol to
+`acp`; **Workers Only** forces `cli-pty`. Changing the protocol updates the surface the
+same way, so a custom manifest cannot claim a terminal protocol as an embedded-chat
+orchestrator. The
+form also records the install and shell-free sign-in commands, auth modes, terms note,
+docs URL, optional OAuth callback port and, for ACP orchestrators, the chat launch
+arguments.
 
-Each card carries the protocol, the surface badge, the **Embedded Chat** or
-**Worker-Only** capability badge, the harness's API-key or subscription chips, and its
-ToS note. The panel probes **Local · this Mac** and the connected Home and offers the two
-Connect buttons for those targets. Connect installs the harness and starts its own
-sign-in; the embedded chat still runs on OpenCode, and choosing a non-OpenCode chat
-transport is not live yet.
-
-The **+ Add custom harness** form picks the surface first. **Orchestrator + Workers**
-defaults the protocol to `acp`; **Workers Only** forces `cli-pty`. Changing the protocol
-updates the surface the same way, so a custom manifest cannot claim a terminal protocol
-as an embedded-chat orchestrator.
-
-**CLI & MCP Connect** switches between **This Mac** and the connected Home and shows two
-copy-only blocks: the CLI install command (`npm install -g stackspirit`) and the local
-stdio MCP JSON entry. The snippet contains no token, key, password or SSH argument; the
-CLI resolves the saved Home through the desktop host. The same panel offers the built-in
-external CLI sign-ins. See [`MCP.md`](MCP.md) for the server, its tools and client setup.
+**Your CLIs** is one list of harness and developer CLIs with a `Mac:` and a `Server:`
+status pill per row. It shows the saved scan first (`loadCachedClis`, never probes), and
+**Rescan** refreshes it (`rescanClis`). Rows offer **Set up / Fix in Chat** and an
+**Add CLI** hand-off.
+**Your MCPs** lists only connected harnesses as expandable accordions for **This Mac** or
+the Server (OpenCode and StackSpirit always, the rest from `loadCachedHarnesses`
+filtered by machine). Each row shows a brand icon, name, `Mac` / `Server` / `Both`
+badge and attached-MCP count; expanding it shows the attached MCPs with Detach, an
+attach picker and **Ask chat to add one** (`listHarnessMcps`, `toggleHarnessMcp`).
+**Connect to StackSpirit** shows one universal `mcpServers` snippet with **Copy config**
+(copy-only), a **Local (stdio)** / **Account OAuth** toggle, **Ask Chat to set it up**
+and a `stackspirit` CLI install/**Verify** check. See [`MCP.md`](MCP.md) for the
+server, its tools and client setup.
 
 **Server & Machines** is where a Home server is added, re-pinned or removed, an
-Always-On Machine is connected through the optional encrypted relay, and server secrets
-and password login are managed. See [`HANDOFF-DESKTOP-UI.md`](HANDOFF-DESKTOP-UI.md) §3
-for the SSH and server-secret model.
+Always-On Machine is connected through the optional encrypted relay, and server secrets,
+password login and the folded engine/capability checks are managed. See
+[`HANDOFF-DESKTOP-UI.md`](HANDOFF-DESKTOP-UI.md) §3 for the SSH and server-secret model.
 
 **Account** is the optional StackSpirit sign-in: it syncs Always-On Homes and opens the
 Managed Homes catalog. Local and SSH servers need no account. See
@@ -84,9 +112,9 @@ The bridge namespace is optional: presence is the capability. It exposes `list`,
 
 ## Built-in presets
 
-Built-ins ship in code and are read-only. OpenCode is first, is the documented default
-(`DEFAULT_HARNESS_ID`), and stays pinned at the top of the panel. A custom file may not
-reuse a built-in id.
+Built-ins ship in code and are read-only. OpenCode is the documented default
+(`DEFAULT_HARNESS_ID`); the panel does not pin it, but orders every card by the
+popularity list above. A custom file may not reuse a built-in id.
 
 **Orchestrator + Workers (ACP / Embedded Chat)**
 
@@ -124,10 +152,10 @@ reuse a built-in id.
 | `amp` | Amp | `amp` | `cli-pty` | subscription |
 
 `surface` records whether a preset is an orchestrator/worker backend or a stock CLI.
-The panel labels the second group **Workers only** / **Worker-Only** and does not invent
-a chat transport for it. Claude Code and Gemini CLI keep their structured worker
-protocols (`stream-json`, `acp`) but are deliberately not embedded-chat surfaces because
-their consumer OAuth must stay in their own CLI.
+Each card carries the **Orchestrator + Workers** or **Workers** chip. A **Workers** card
+does not claim a chat transport. Claude Code and Gemini CLI keep
+their structured worker protocols (`stream-json`, `acp`) but are deliberately not
+embedded-chat surfaces because their consumer OAuth must stay in their own CLI.
 
 ## Protocols
 
@@ -145,7 +173,7 @@ surface, so a stale renderer cannot relabel a harness.
 ## API key versus subscription terms
 
 `auth_modes` accepts `api_key`, `subscription` or both. `tos_note` is the
-plain-language distinction the panel shows on every card:
+plain-language distinction the custom-harness form records:
 
 - **API key (BYOK)**: the provider's API billing and terms apply. StackSpirit never
   assumes a consumer subscription is the same product.
@@ -153,9 +181,42 @@ plain-language distinction the panel shows on every card:
   automated use may be restricted. This is why the preset notes call it out explicitly
   for Claude Pro/Max, ChatGPT, Google and Cursor.
 
-StackSpirit only displays the note. It does not accept vendor terms for the owner, does
-not choose an auth mode for a harness, and does not turn a subscription login into an
-API key. The note is part of the manifest and is validated like every other text field.
+StackSpirit records and validates the note; the reworked Settings cards do not render
+it. The panel does not accept vendor terms for the owner, choose an auth mode for a
+harness, or turn a subscription login into an API key. The note is part of the manifest
+and is validated like every other text field.
+
+## Continuity matrix
+
+Each manifest declares an ordered `continuity` list: how far StackSpirit can continue a
+session in that harness. History display never depends on it (it always comes from the
+home session log). The tiers, the proof needed to claim one and the exact UI sentences are
+in [`HARNESS-CONTINUITY.md`](HARNESS-CONTINUITY.md).
+
+| Harness | `continuity` | UI sentence |
+|---|---|---|
+| OpenCode | `native_resume`, `mcp_bridge` | Continues natively |
+| Claude Code | `native_resume`, `transcript_read` | Continues natively |
+| Claude Desktop (MCP client, no manifest) | `mcp_bridge` | Continues with context |
+| Every other built-in | `capsule_seed` | New conversation with context |
+
+Claude Desktop has no public session API and an opaque local store that StackSpirit never
+scrapes; it continues only through the `session_resume`, `session_append`, and `workspace_*` MCP
+tools.
+
+### Runtime capability matrix (`harness_capabilities`)
+
+Both `spirit_core::harnesses::harness_capability_matrix()` and the MCP `harness_capabilities`
+tool expose live placement and remote-chat capabilities per harness:
+
+- **`opencode`:** `placement` includes `Home`; `remote_chat_mode` is `native_http_sse`;
+  `supports` has `streaming`, `stop_mid_turn`, `image_attachments`, and `survives_laptop_sleep`
+  all `true` when bridged over `HomeTransport`.
+- **`claude-desktop`:** `placement` is `local_surface_only`; `remote_chat_mode` is
+  `mcp_surface_only`.
+
+See [`UNIVERSAL-SESSIONS.md`](UNIVERSAL-SESSIONS.md) for the full Universal Sessions and
+HomeTransport contract.
 
 ## Custom manifests
 
@@ -185,6 +246,7 @@ binary = "my-harness"
 install_cmd = "npm install -g my-harness"
 auth_cmd = "my-harness login"
 chat_argv = ["acp"]
+continuity = ["capsule_seed"]
 protocol = "acp"
 surface = "orchestrator_and_workers"
 supports_embedded_chat = true
@@ -204,6 +266,11 @@ built-in ACP presets use their own documented launch command where known (`goose
 `agent acp`, `copilot --acp`, `auggie --acp`, `kiro-cli acp`) and stay empty otherwise.
 This field alone does not wire a chat transport.
 
+`continuity` is an ordered list of `native_resume`, `transcript_read`, `capsule_seed`,
+`mcp_bridge` (that order, no repeats, no unknown names). Omitted means `["capsule_seed"]`;
+`continuity = []` declares a display-only harness. Do not declare `native_resume` for a
+harness unless the proof in [`HARNESS-CONTINUITY.md`](HARNESS-CONTINUITY.md) exists.
+
 `surface` is written by every new save. A custom file from before the split may omit it;
 the loader then derives the surface from `supports_embedded_chat` instead of rejecting
 the file. If both fields are present they must agree, and `protocol = "cli-pty"` must be
@@ -216,7 +283,8 @@ the other custom entries. The panel never shows file contents.
 ## Probe and connect plan
 
 `list` returns the built-in presets first, then valid custom entries sorted by id, plus
-one safe warning per skipped file.
+one safe warning per skipped file. The Settings panel re-orders the cards by popularity;
+the bridge order is unchanged.
 
 `probe({ id, target })` asks only two safe questions, with an 8-second timeout:
 
@@ -254,31 +322,31 @@ ssh -N -L 127.0.0.1:<port>:127.0.0.1:<port> ...
 with the same app-private `known_hosts`, strict host-key checking, identity file,
 batch mode and timeouts as every other remote command, plus
 `ExitOnForwardFailure=yes`. It waits up to 8 seconds for the local port to accept a
-connection. There is no manual tunnel and no user-visible terminal.
+connection. There is no manual tunnel.
 
-The host then starts the sign-in child shell-free, reads the first http(s) URL it prints
-(up to 15 seconds) and opens it with the OS handler. The opener refuses anything except
-`https://` and loopback `http://127.0.0.1:`, `http://localhost:` or `http://[::1]:` URLs.
-If the manifest has no runnable sign-in command, the host opens the harness's
-documentation instead. Every child process is kept in host state and is torn down when
-the sign-in finishes or the app exits. A second connect for the same harness and target
-is refused as a `conflict`.
+The host then opens the manifest's sign-in command in the embedded terminal (`ssh -tt` for
+the Home VPS); the browser URL it prints is a clickable link in that terminal. If the
+manifest has no runnable sign-in command, the host opens the harness's documentation
+instead. The forward is kept in host state and torn down when the login reports back
+(`harnesses_connect_finish`) or the app exits. A second sign-in for the same harness and
+target replaces a stale forward. See [`HARNESS-PROVIDERS.md`](HARNESS-PROVIDERS.md).
 
-### What Connect does (and does not)
+### What sign-in does (and does not)
 
-Connect installs the selected harness and starts its own sign-in. For a Home VPS
-sign-in that needs an OAuth callback, the host can also run the temporary loopback
-forward described above. That is the whole of Connect today.
+Sign-in runs the harness's own login in the embedded terminal on the chosen target and
+re-probes auth when it exits. For a Home VPS sign-in that needs an OAuth callback, the host
+also runs the temporary loopback forward described above. See
+[`HARNESS-PROVIDERS.md`](HARNESS-PROVIDERS.md) for the provider browser and what
+`connected` may claim.
 
 The embedded chat transport still runs on the bundled OpenCode engine. An
 `orchestrator_and_workers` manifest says the harness could back that transport, but the
-panel does not switch chat to it: choosing a non-OpenCode harness as the chat transport
-is not wired yet. Worker-only harnesses are unaffected — they are for jobs, not chat,
-and the panel keeps labelling them **Worker-Only**.
+reworked panel has no chat-transport selector and does not switch chat to it: choosing a
+non-OpenCode harness as the chat transport is not wired yet. Worker-only harnesses are
+unaffected — they are for jobs, not chat, and each card is labelled **Workers**.
 
 The capability table above describes the manifest field and its intended meaning, not a
-live chat-transport selector. The panel shows a short inline note to the same effect so
-a successful Connect is not mistaken for a chat switch.
+live chat-transport selector. A successful sign-in is not a chat switch.
 
 See [`HARNESS-CHAT.md`](HARNESS-CHAT.md) for the transport-agnostic design of the next
 phase: the selection model, the adapter contract for the four chat protocols, the safety
@@ -329,7 +397,7 @@ chat, the selection UI and permission policy is still the phased work described 
   reduced to a fixed readiness description.
 - Probe results carry no local path, known_hosts path, identity path, SSH target or raw
   command output. The renderer receives only the safe view.
-- One-click connect is desktop-only. Preview lists the built-ins and returns
+- One-click sign-in is desktop-only. Preview lists the built-ins and returns
   `preview_unavailable` for `saveCustom`, `deleteCustom`, `probe` and `connectStart`; it
   never fakes a probe result, a saved file or a running sign-in. The Web bridge omits
   the namespace.
@@ -338,6 +406,6 @@ chat, the selection UI and permission policy is still the phased work described 
 - `docs_url` must be `https://`. The browser opener additionally refuses non-loopback
   plain HTTP.
 
-Provider keys still belong in the harness's own store, the local OS keychain, or VOWP's
-`vowp secret` vault for server-side use. See [`SECURITY.md`](../SECURITY.md) and
+Provider keys still belong in the harness's own store, the local OS keychain, or StackSpirit's
+`stackspirit secret` vault for server-side use. See [`SECURITY.md`](../SECURITY.md) and
 [`HANDOFF-DESKTOP-UI.md`](HANDOFF-DESKTOP-UI.md) §3–§4.

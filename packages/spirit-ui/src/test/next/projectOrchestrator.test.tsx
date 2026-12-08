@@ -28,7 +28,7 @@ async function connect(bridge: MockBridge) {
 
 async function openOrchestrator(user: ReturnType<typeof userEvent.setup>) {
   const sidebar = screen.getByRole("navigation", { name: "Sessions" });
-  await user.click(within(sidebar).getByRole("button", { name: /^vowp/ }));
+  await user.click(within(sidebar).getByRole("button", { name: /^stackspirit/ }));
   await user.click(within(sidebar).getByRole("button", { name: /^Orchestrator/ }));
 }
 
@@ -53,13 +53,13 @@ afterEach(() => {
 
 describe("project orchestrator discovery", () => {
   it("prefers running, then the canonical name, then a stopped project-bound card", () => {
-    const running = row("local-vowp", "vowp", "running");
-    const canonical = row("vowp", "vowp", "stopped");
-    const bound = row("local-vowp", "vowp", "stopped");
-    expect(resolveProjectOrchestrator([canonical, running], "vowp")).toBe(running);
-    expect(resolveProjectOrchestrator([bound, canonical], "vowp")).toBe(canonical);
-    expect(resolveProjectOrchestrator([row("x", "other", "running"), bound], "vowp")).toBe(bound);
-    expect(resolveProjectOrchestrator([row("x", "other", "running")], "vowp")).toBeNull();
+    const running = row("local-stackspirit", "stackspirit", "running");
+    const canonical = row("stackspirit", "stackspirit", "stopped");
+    const bound = row("local-stackspirit", "stackspirit", "stopped");
+    expect(resolveProjectOrchestrator([canonical, running], "stackspirit")).toBe(running);
+    expect(resolveProjectOrchestrator([bound, canonical], "stackspirit")).toBe(canonical);
+    expect(resolveProjectOrchestrator([row("x", "other", "running"), bound], "stackspirit")).toBe(bound);
+    expect(resolveProjectOrchestrator([row("x", "other", "running")], "stackspirit")).toBeNull();
   });
 });
 
@@ -74,13 +74,13 @@ describe("project orchestrator persistence", () => {
     await waitFor(() =>
       expect(within(card).getByTestId("project-orchestrator-state")).toHaveTextContent("not created"),
     );
-    await user.click(within(card).getByRole("button", { name: "Create & Start vowp orchestrator" }));
+    await user.click(within(card).getByRole("button", { name: "Create & Start stackspirit orchestrator" }));
     await waitFor(() => expect(screen.queryByTestId("start-orchestrator")).not.toBeInTheDocument());
 
     const rows = await bridge.localOrchestrators!.orchestratorList();
-    const mine = rows.filter((r) => r.project === "vowp");
+    const mine = rows.filter((r) => r.project === "stackspirit");
     expect(mine).toHaveLength(1);
-    expect(mine[0]).toMatchObject({ name: "vowp", state: "running" });
+    expect(mine[0]).toMatchObject({ name: "stackspirit", state: "running" });
   });
 
   it("offers Resume for a stopped saved orchestrator instead of creating a duplicate", async () => {
@@ -88,8 +88,8 @@ describe("project orchestrator persistence", () => {
     bridges.push(bridge);
     const { user } = await connect(bridge);
     const local = bridge.localOrchestrators!;
-    await local.orchestratorNew({ node: "local-mac", app: "opencode", project: "vowp", name: "local-vowp" });
-    await local.orchestratorStop("local-vowp");
+    await local.orchestratorNew({ node: "local-mac", app: "opencode", project: "stackspirit", name: "local-stackspirit" });
+    await local.orchestratorStop("local-stackspirit");
     await openOrchestrator(user);
 
     const card = await screen.findByTestId("start-orchestrator");
@@ -97,12 +97,12 @@ describe("project orchestrator persistence", () => {
       expect(within(card).getByTestId("project-orchestrator-state")).toHaveTextContent("stopped"),
     );
     expect(within(card).queryByRole("button", { name: /Create & Start/ })).not.toBeInTheDocument();
-    await user.click(within(card).getByRole("button", { name: "Resume vowp orchestrator" }));
+    await user.click(within(card).getByRole("button", { name: "Resume stackspirit orchestrator" }));
     await waitFor(() => expect(screen.queryByTestId("start-orchestrator")).not.toBeInTheDocument());
 
-    const rows = (await local.orchestratorList()).filter((r) => r.project === "vowp");
+    const rows = (await local.orchestratorList()).filter((r) => r.project === "stackspirit");
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ name: "local-vowp", state: "running" });
+    expect(rows[0]).toMatchObject({ name: "local-stackspirit", state: "running" });
   });
 
   it("reconnects after reopening: the saved orchestrator is found, not recreated", async () => {
@@ -115,7 +115,7 @@ describe("project orchestrator persistence", () => {
     await waitFor(() => expect(screen.queryByTestId("start-orchestrator")).not.toBeInTheDocument());
     first.view.unmount();
 
-    // Reopen StackSpirit against the same VOWP home.
+    // Reopen StackSpirit against the same StackSpirit home.
     resetConversations();
     resetShellUi();
     const second = await connect(bridge);
@@ -124,7 +124,7 @@ describe("project orchestrator persistence", () => {
       expect(screen.getByRole("textbox", { name: "Message" })).toBeEnabled(),
     );
     const rows = (await bridge.localOrchestrators!.orchestratorList()).filter(
-      (r) => r.project === "vowp",
+      (r) => r.project === "stackspirit",
     );
     expect(rows).toHaveLength(1);
   });

@@ -8,11 +8,11 @@ use crate::wire::enums::HarnessKind;
 /// A parsed executor reference. Unknown or malformed values are preserved raw.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExecutorRef {
-    /// The exact VOWP executor string.
+    /// The exact StackSpirit executor string.
     pub raw: String,
     /// Parsed harness, or `None` when the string is malformed or unknown.
     pub harness: Option<HarnessKind>,
-    /// Provider key, matching VOWP's own `Executor::provider()`.
+    /// Provider key, matching StackSpirit's own `Executor::provider()`.
     pub provider: Option<String>,
     /// Model name as the harness knows it.
     pub model: Option<String>,
@@ -67,7 +67,7 @@ impl ExecutorRef {
         let provider = match harness {
             HarnessKind::ClaudeCode => "claude".to_owned(),
             HarnessKind::Opencode => model.split('/').next().unwrap_or(model).to_owned(),
-            HarnessKind::Cli | HarnessKind::Acp | HarnessKind::Vowp => model.to_owned(),
+            HarnessKind::Cli | HarnessKind::Acp | HarnessKind::Stackspirit => model.to_owned(),
             HarnessKind::Unknown(_) => return parsed,
         };
         parsed.harness = Some(harness);

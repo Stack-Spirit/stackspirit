@@ -16,7 +16,7 @@ Exported by `stackspirit schema TakeoverReport` and generated from the protocol 
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "Output of `vowp session takeover`.",
+  "description": "Output of `stackspirit session takeover`.",
   "properties": {
     "capsule_id": {
       "anyOf": [

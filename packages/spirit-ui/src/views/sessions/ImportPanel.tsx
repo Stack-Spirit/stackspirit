@@ -74,7 +74,7 @@ export function ImportPanel({ bridge, onBack }: ImportPanelProps) {
         <h3 className="section-title">Import .asif.zip</h3>
         <p className="muted small">
           The host opens the native file picker, checks the local package size before the
-          transfer, and sends it only to the connected VOWP home. The upload is never
+          transfer, and sends it only to the connected StackSpirit home. The upload is never
           logged or indexed by StackSpirit.
         </p>
         <p className="muted small" data-testid="import-size-limit">
@@ -167,7 +167,7 @@ export function ImportPanel({ bridge, onBack }: ImportPanelProps) {
           <p className="notice" data-testid="import-idle-note">
             The imported session is idle. StackSpirit did not run a turn, write a capsule,
             create a lease, or dispatch a job. There is no run or continue action here.
-            The session appears in the list after the next VOWP snapshot.
+            The session appears in the list after the next StackSpirit snapshot.
           </p>
           <AsifLossList
             direction="import"

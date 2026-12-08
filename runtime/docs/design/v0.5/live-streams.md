@@ -1,7 +1,7 @@
 # v0.5 — live snapshot streams for the web window
 
 Status: **implemented** for v0.5 Slices 1a and 1b. The routes and pages described here exist in
-`crates/vowp-daemon`; the tests named at the end run against a temporary home and a real
+`crates/stackspirit-daemon`; the tests named at the end run against a temporary home and a real
 loopback listener.
 
 This note is the one place that describes the whole live-window contract. It supersedes the
@@ -30,7 +30,7 @@ the `GET /api/v1/inbox` filter and defaults to `open`. An invalid filter is the 
 stream is the same JSON `400` or `404` before streaming. The nodes stream has no filter.
 
 Every `data:` line is the document itself, not a wrapper around it. `JobDetailPage` is a
-transport-only composition in `crates/vowp-daemon/src/stream.rs`; it adds no exported protocol
+transport-only composition in `crates/stackspirit-daemon/src/stream.rs`; it adds no exported protocol
 schema. The pages read the same documents the CLI and the non-streaming endpoints produce.
 
 ## Common frame rules
@@ -91,14 +91,14 @@ described above; Slice 1a landed those pages and this note records their contrac
 
 ## Service worker
 
-`crates/vowp-daemon/web/sw.js` already bypasses `/api/` paths, any path ending in `/stream`
+`crates/stackspirit-daemon/web/sw.js` already bypasses `/api/` paths, any path ending in `/stream`
 and any request whose `Accept` names `text/event-stream`. Those requests go to the network
 only and are never cached. Slice 1b did not change `sw.js`; the page tests and
-`crates/vowp-daemon/tests/pwa.rs` pin the bypass.
+`crates/stackspirit-daemon/tests/pwa.rs` pin the bypass.
 
 ## Tests
 
-The stream tests in [`crates/vowp-daemon/tests/sse.rs`](../../../crates/vowp-daemon/tests/sse.rs)
+The stream tests in [`crates/stackspirit-daemon/tests/sse.rs`](../../../crates/stackspirit-daemon/tests/sse.rs)
 use a real chunked HTTP client and short injected intervals:
 
 - Slice 1a: `board_stream_sends_initial_changed_snapshots_and_heartbeats`,
@@ -112,8 +112,8 @@ use a real chunked HTTP client and short injected intervals:
   `live_streams_never_emit_a_per_row_frame` and
   `streams_end_cleanly_when_the_store_is_unavailable`.
 
-The page tests in `crates/vowp-daemon/tests/cost_inbox_pages.rs` and
-`crates/vowp-daemon/tests/nodes_page.rs` pin each stream path and event handler, the
+The page tests in `crates/stackspirit-daemon/tests/cost_inbox_pages.rs` and
+`crates/stackspirit-daemon/tests/nodes_page.rs` pin each stream path and event handler, the
 heartbeat handler, the "Reconnecting" text, `REFRESH_MS = 5000`, the
 `setInterval(refresh, REFRESH_MS)` fallback, the inbox selector reopening the stream, the
 read-only nodes page, and the service-worker `/api/` and `/stream` bypass.

@@ -102,14 +102,14 @@ scripts/cargo-gate.sh clippy --workspace --all-targets -- -D warnings
 scripts/cargo-gate.sh test -p spirit-core
 ```
 
-`vowp.toml` defines two named gate sets built on that wrapper:
+`stackspirit.toml` defines two named gate sets built on that wrapper:
 
 | Gate set | Gates |
 |---|---|
 | `rust-check` | `node scripts/fetch-engine.mjs`; `scripts/cargo-gate.sh fmt --all -- --check`; `scripts/cargo-gate.sh clippy --workspace --all-targets -- -D warnings` |
 | `rust-core-check` | The three `rust-check` gates plus `scripts/cargo-gate.sh test -p spirit-core` |
 
-Create a job with `vowp job add ... --gates rust-check` (or `--gates rust-core-check`) and
+Create a job with `stackspirit job add ... --gates rust-check` (or `--gates rust-core-check`) and
 the sidecar is fetched before the first Rust gate, with no hand-written fetch step in the
 brief.
 
@@ -154,7 +154,7 @@ Environment overrides:
 
 The image installs tools only; it never copies the repository into the image. The
 build context is filtered by `.dockerignore`, which excludes `target`, `node_modules`,
-`.git`, `.vowp`, `dist`, Playwright output, and local engine binaries and lock files.
+`.git`, `.stackspirit`, `dist`, Playwright output, and local engine binaries and lock files.
 
 `RUSTUP_TOOLCHAIN` is set so the repository's `rust-toolchain.toml` channel (`stable`)
 cannot make the container download a newer compiler. It is `1.90.0`, not a moving
@@ -351,8 +351,8 @@ The following are **not** covered and remain owner or CI verification:
 - Playwright browser end-to-end flows (needs downloaded browsers plus a running
   preview server; not in the image);
 - a visually inspected application window (the container has no display server);
-- live SSH, VOWP, and local-orchestrator execution, which the product gates behind
-  VOWP milestones and the `.asif.zip` gate.
+- live SSH, StackSpirit, and local-orchestrator execution, which the product gates behind
+  StackSpirit milestones and the `.asif.zip` gate.
 
 The StackSpirit Engine sidecar is downloaded and checksum-verified but never committed.
 It is fetched into a gitignored path for the host compile and `tauri-build`; see

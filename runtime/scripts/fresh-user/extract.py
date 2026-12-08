@@ -443,7 +443,7 @@ def emit(plan: Plan, out: Path) -> None:
         if (
             first_success is None
             and (
-                command == "cargo run -p vowp-cli --bin vowp -- --version"
+                command == "cargo run -p stackspirit-cli --bin vowp -- --version"
                 or command == "vowp --version"
             )
         ):

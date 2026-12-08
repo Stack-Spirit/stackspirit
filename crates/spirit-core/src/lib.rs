@@ -1,13 +1,14 @@
-//! StackSpirit core: VOWP wire types, SSH transport, host storage, connection state,
+//! StackSpirit core: StackSpirit wire types, SSH transport, host storage, connection state,
 //! deterministic views, the local engine boundary, and honest capability gates.
 //!
 //! The crate is headless: it has no Tauri, React, or platform-GUI dependency and never
-//! reads `/home/user/vowp` at runtime. All I/O goes through injected traits so tests stay
+//! reads `/home/user/stackspirit` at runtime. All I/O goes through injected traits so tests stay
 //! hermetic.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod clis;
 pub mod cloud;
 pub mod cluster;
 pub mod connection;
@@ -15,15 +16,17 @@ pub mod engine;
 pub mod error;
 #[cfg(feature = "fixtures")]
 pub mod fixtures;
+pub mod harness_mcp;
 pub mod harnesses;
 pub mod host;
 pub mod service;
+pub mod settings_cache;
 pub mod ssh;
+pub mod stackspirit;
 pub mod terminal;
 pub mod time;
 pub mod tools;
 pub mod view;
-pub mod vowp;
 pub mod wire;
 
 pub use cloud::{
@@ -64,6 +67,11 @@ pub use host::{
     HostId, HostKeyPin, HostProfile, HostProfilePatch, HostStore, NewHostProfile, SshTarget,
 };
 pub use service::{KeyStatus, SpiritCore, SpiritService};
+pub use stackspirit::{
+    AgentPairRequest, AgentPairing, AsifExport, AsifExportOptions, AsifImportOptions,
+    AsifLossPolicy, AsifPackage, LocalAgentClient, StackspiritClient, StackspiritProbe,
+    SurfacePairing, SurfacePairingView, ensure_package_size,
+};
 pub use time::{Clock, SystemClock, Timestamp};
 pub use tools::{
     CliSpec, McpSpec, McpTransport, ToolCategory, ToolConnectionState, ToolConnections, ToolEntry,
@@ -73,11 +81,6 @@ pub use tools::{
 pub use view::{
     CapacityView, FleetView, JobLanes, LocalAgentView, LocalOrchestratorView, LocalSessionState,
     LocalSurfaceView,
-};
-pub use vowp::{
-    AgentPairRequest, AgentPairing, AsifExport, AsifExportOptions, AsifImportOptions,
-    AsifLossPolicy, AsifPackage, LocalAgentClient, SurfacePairing, SurfacePairingView, VowpClient,
-    VowpProbe, ensure_package_size,
 };
 pub use wire::{
     AGENT_PROTOCOL, ASIF_ARCHIVE_CAP_BYTES, ASIF_FORMAT, ASIF_JSON_CAP_BYTES, AgentPathMap,

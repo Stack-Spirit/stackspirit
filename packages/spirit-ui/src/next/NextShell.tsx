@@ -9,13 +9,14 @@ import { SessionsDrawer } from "../views/sessions/SessionsDrawer";
 import { AddProjectDialog } from "./AddProjectDialog";
 import { ErrorNotice } from "./ErrorNotice";
 import { InboxView } from "./InboxView";
+import { EmptyState } from "../ui";
 import { PageHeader } from "./PageHeader";
 import { RemoteFilesView } from "./RemoteFilesView";
+import { BrainView } from "./BrainView";
 import { ChatView } from "./ChatView";
 import { useCluster, useClusterStore } from "./clusterStore";
 import { initializeConversations } from "./conversations";
 import { ContextPanel } from "./ContextPanel";
-import { WorkerSessionView } from "./WorkerSessionView";
 import { WorkerTerminalView } from "./WorkerTerminalView";
 import { FormClusterDialog } from "./FormClusterDialog";
 import { PromoteBackupDialog } from "./PromoteBackupDialog";
@@ -36,13 +37,6 @@ import "./theme.css";
  * Calm startup: a centered mark that fades in, then the live cockpit fades in over the
  * same Meadow background on the first snapshot. Motion is dropped for reduced-motion users.
  */
-const BOOT_CSS = `
-.nx-boot { grid-auto-flow: row; align-content: center; justify-items: center; gap: 14px; background: var(--nx-page); animation: nx-boot-fade 360ms ease-out both; }
-.nx-boot__label { color: var(--nx-muted); font-size: 13px; letter-spacing: 0.01em; }
-.nx-boot-enter { animation: nx-boot-fade 280ms ease-out both; }
-@keyframes nx-boot-fade { from { opacity: 0; } to { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .nx-boot, .nx-boot-enter { animation: none; } }
-`;
 
 async function resolveLocalNode(bridge: SpiritBridge): Promise<string | null> {
   try {
@@ -79,7 +73,7 @@ export function NextShell({ bridge }: { bridge: SpiritBridge }) {
   const cluster = useCluster();
   const loadCluster = useClusterStore((state) => state.loadCluster);
   const [theme, setTheme] = useNextTheme();
-  const side = useResizable({ storageKey: "stackspirit.sidebarWidth", initial: 272, min: 220, max: 420, grows: "right" });
+  const side = useResizable({ storageKey: "stackspirit.sidebarWidth", initial: 280, min: 220, max: 420, grows: "right" });
   const drawer = useResizable({ storageKey: "stackspirit.panelWidth", initial: 400, min: 320, max: 640, grows: "left" });
   const [addingProject, setAddingProject] = useState(false);
   // Phones: the sidebar is an off-canvas drawer opened from the mobile bar (CSS hides the
@@ -109,6 +103,8 @@ export function NextShell({ bridge }: { bridge: SpiritBridge }) {
   // assistant is opened explicitly from the welcome page, the Connect prompt or the
   // sidebar, and chats locally without connecting.
   const [view, setView] = useState<NextView>({ kind: "session", session: "global" });
+  // The Brain tab of an orchestrator session: the session key it is open for, or null (Chat).
+  const [brainFor, setBrainFor] = useState<string | null>(null);
   const [setupChosen, setSetupChosen] = useState(false);
   const [adding, setAdding] = useState(false);
   // Settings is a centered popup, not a main view: the shell and the open conversation
@@ -167,9 +163,8 @@ export function NextShell({ bridge }: { bridge: SpiritBridge }) {
   if (!hostsLoaded) {
     return (
       <div className="nx-welcome nx-boot" aria-busy="true" role="status" data-testid="loading-shell">
-        <style>{BOOT_CSS}</style>
         <SpiritMark size={36} />
-        <span className="nx-boot__label">Starting StackSpirit…</span>
+        <EmptyState title="Starting StackSpirit…" />
       </div>
     );
   }
@@ -182,6 +177,13 @@ export function NextShell({ bridge }: { bridge: SpiritBridge }) {
         onTheme={setTheme}
         onOpenRaw={() => setRawOpen(true)}
         initialSection={settingsSection}
+        onOpenChat={(prompt) => {
+          // Global Orchestrator when a Home is connected, otherwise Local Chat.
+          const session = connected ? "global" : "local";
+          setSettingsOpen(false);
+          setView({ kind: "session", session });
+          useShellUi.getState().setComposerDraft(session, prompt);
+        }}
       />
     </SettingsModal>
   );
@@ -229,6 +231,16 @@ export function NextShell({ bridge }: { bridge: SpiritBridge }) {
         ? view.session.slice("project:".length)
         : null;
 
+  // `global` or the project of an orchestrator session; other sessions have no Brain tab.
+  const brainScope =
+    view.kind === "session" && view.session === "global"
+      ? "global"
+      : view.kind === "session" && view.session.startsWith("project:")
+        ? view.session.slice("project:".length)
+        : null;
+  const showBrainTabs = connected && Boolean(bridge.brain) && brainScope !== null;
+  const brainOpen = view.kind === "session" && brainFor === view.session;
+
   let main;
   if (view.kind === "server" && serverLabel) {
     main = (
@@ -259,24 +271,27 @@ export function NextShell({ bridge }: { bridge: SpiritBridge }) {
     );
   } else if (view.kind === "workerSession" && serverLabel) {
     main = (
-      <>
-        <WorkerSessionView
-          key={`ws:${view.sessionId}`}
-          project={view.project}
-          jobId={view.jobId}
-          sessionId={view.sessionId}
-          onBack={() => openWorkers(view.project)}
-        />
-        {/* The exact live terminal of the stock CLI: raw monospace, never chat bubbles. */}
-        <div className="nx-page">
-          <div className="nx-page__inner">
-            <WorkerTerminalView key={`wt:${view.sessionId}`} sessionId={view.sessionId} />
-          </div>
-        </div>
-      </>
+      <WorkerTerminalView
+        key={`wt:${view.sessionId}`}
+        project={view.project}
+        jobId={view.jobId}
+        sessionId={view.sessionId}
+        onBack={() => openWorkers(view.project)}
+      />
     );
   } else if (view.kind === "workers" && serverLabel) {
     main = <WorkersPage key={`workers:${view.project}`} project={view.project} onOpenSession={() => openSession(view.project)} />;
+  } else if (view.kind === "session" && connected && bridge.brain && brainFor === view.session && brainScope) {
+    main = (
+      <section className="nx-main" aria-label="Brain">
+        <PageHeader title="Brain" sub={brainScope === "global" ? "Global Orchestrator" : `Project ${brainScope}`} />
+        <div className="nx-page">
+          <div className="nx-page__inner">
+            <BrainView key={`brain:${brainScope}`} scope={brainScope} api={bridge.brain} />
+          </div>
+        </div>
+      </section>
+    );
   } else if (view.kind === "session" && (connected || view.session === "setup" || view.session === "local")) {
     main = (
       <ChatView
@@ -311,7 +326,6 @@ export function NextShell({ bridge }: { bridge: SpiritBridge }) {
       data-testid="next-shell"
       style={{ "--nx-side-w": `${side.width}px`, "--nx-panel-w": `${drawer.width}px` } as CSSProperties}
     >
-      <style>{BOOT_CSS}</style>
       <div className="nx-mobilebar" data-testid="mobile-bar">
         <button
           type="button"
@@ -369,6 +383,27 @@ export function NextShell({ bridge }: { bridge: SpiritBridge }) {
             <p className="nx-notice--status" role="status" data-testid="project-notice">
               {projectNotice}
             </p>
+          ) : null}
+          {showBrainTabs ? (
+            <div className="nx-brain-tabs" role="tablist" aria-label="Orchestrator views" data-testid="brain-tabs">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={!brainOpen}
+                onClick={() => setBrainFor(null)}
+              >
+                Chat
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={brainOpen}
+                data-testid="brain-tab"
+                onClick={() => view.kind === "session" && setBrainFor(view.session)}
+              >
+                Brain
+              </button>
+            </div>
           ) : null}
           {main}
         </div>

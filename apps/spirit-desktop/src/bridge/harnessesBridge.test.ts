@@ -64,6 +64,8 @@ function connectStarted(input: {
   return {
     harness_id: input.id,
     target: input.target,
+    terminal_id: "term-1",
+    command: "claude auth login",
     auth_started: true,
     browser_opened: true,
     forward_port: input.target === "home_vps" ? 54545 : null,
@@ -139,5 +141,34 @@ describe("TauriBridge Settings harnesses and CLI/MCP connect", () => {
     // The renderer never sends a key, token, local path or SSH option here.
     const payloads = JSON.stringify(invoke.mock.calls);
     expect(payloads).not.toMatch(/identity_file|password|secret|ssh/i);
+  });
+});
+
+describe("Settings overhaul bridge methods", () => {
+  beforeEach(() => invoke.mockReset());
+
+  it("scanClis, listHarnessMcps and toggleHarnessMcp call the registered commands", async () => {
+    invoke.mockResolvedValue({});
+    const bridge = new TauriBridge();
+    await bridge.scanClis("local");
+    await bridge.listHarnessMcps("home_vps");
+    await bridge.toggleHarnessMcp({
+      target: "local",
+      harness_id: "opencode",
+      server_name: "github",
+      enabled: true,
+      source_harness_id: "claude-code",
+    });
+    expect(invoke).toHaveBeenNthCalledWith(1, "scan_clis", { input: { target: "local" } });
+    expect(invoke).toHaveBeenNthCalledWith(2, "list_harness_mcps", { input: { target: "home_vps" } });
+    expect(invoke).toHaveBeenNthCalledWith(3, "toggle_harness_mcp", {
+      input: {
+        target: "local",
+        harness_id: "opencode",
+        server_name: "github",
+        enabled: true,
+        source_harness_id: "claude-code",
+      },
+    });
   });
 });

@@ -1,6 +1,6 @@
 # Control machines and extra machines
 
-VOWP 0.3 has one **home** on a Linux VPS that owns the truth. Every other machine is either a **control machine**
+StackSpirit 0.3 has one **home** on a Linux VPS that owns the truth. Every other machine is either a **control machine**
 that talks to it or an **executor machine** that runs work the home schedules. No control machine opens
 a database; no second machine is authoritative. The v0.4 [agent node](agent-node.md) is the
 supported Mac or Linux executor: it dials the home, keeps its own node key and path map, and can
@@ -16,7 +16,7 @@ run as a launchd or systemd-user service.
 | Machine | Role | Holds |
 |---|---|---|
 | **home** | The VPS. Runs the one supervisor, owns the global and project databases, session logs, leases and snapshot. | All truth. |
-| **control machine** | A laptop or desktop. Reads the snapshot, opens tunnels, runs the app or `stackspirit chat`, sends writes to the home. | `~/.vowp-control/`: config, snapshot cache, spool, surface state and tunnel records. |
+| **control machine** | A laptop or desktop. Reads the snapshot, opens tunnels, runs the app or `stackspirit chat`, sends writes to the home. | `~/.stackspirit-control/`: config, snapshot cache, spool, surface state and tunnel records. |
 | **executor machine** | A registered machine that can run a turn. It can also be surface-only (`node add <name> -`) because it dials the home; the home never dials it. | Its own working copy and harness login. |
 
 The phone is a control surface with no installation: an SSH app plus the owner's key, running
@@ -45,7 +45,7 @@ stackspirit control status
 stackspirit fleet status
 ```
 
-`control init` probes the home, writes `~/.vowp-control/control.json` (0600), creates the spool, the
+`control init` probes the home, writes `~/.stackspirit-control/control.json` (0600), creates the spool, the
 surface state and the tunnel table, and records the home in the machine registry (`nodes.json`). It
 refuses to overwrite an existing configuration without `--force`; a failed probe is a warning unless
 `--strict` is passed. The setup path does the same thing:
@@ -87,7 +87,7 @@ stackspirit tunnel close opencode
 ```
 
 `tunnel open` starts `ssh -N ... -L 127.0.0.1:<local>:<host>:<remote>` in its own process group,
-records the pid in `~/.vowp-control/tunnels.json` (0600) and prints the local port when it chose one.
+records the pid in `~/.stackspirit-control/tunnels.json` (0600) and prints the local port when it chose one.
 Ports below 1024 need `--allow-privileged`. A duplicate name is a conflict (exit 4). `tunnel ls`
 removes records whose process died. There is no `close --all`: close what you opened.
 
@@ -136,13 +136,13 @@ change the rule that the home is the only writer.
 target machine:
 
 ```sh
-vowp --node <node-name> status
-vowp --node <node-name> job ls
-vowp --node <node-name> session tail <id> --follow
-vowp --node <node-name> doctor
+stackspirit --node <node-name> status
+stackspirit --node <node-name> job ls
+stackspirit --node <node-name> session tail <id> --follow
+stackspirit --node <node-name> doctor
 ```
 
-The target needs its own `vowp` binary and its own VOWP installation for project-scoped commands; a
+The target needs its own `stackspirit` binary and its own StackSpirit installation for project-scoped commands; a
 version mismatch is not blocked, but upgrade both sides together. Interactive commands
 (`attach`, `chat`, `session chat`, `board` without `--once`) get a TTY. SSH exit 255 becomes exit 7
 (`remote`). Arguments are single-quote escaped into one remote command; a shell alias or wrapper on
@@ -158,12 +158,12 @@ The same session normally stays on the home while you change the surface. If you
 different machine, the v0.1 bundle path still works:
 
 ```sh
-stackspirit session export <id> --out planner.vowp-bundle.json
-stackspirit session import planner.vowp-bundle.json --node <node-name>
+stackspirit session export <id> --out planner.stackspirit-bundle.json
+stackspirit session import planner.stackspirit-bundle.json --node <node-name>
 stackspirit session switch <id> --to <executor> --node <node-name>
 ```
 
-`export` writes a `vowp-bundle-v1` file with a capsule, the last events and a checksum. `import`
+`export` writes a `stackspirit-bundle-v1` file with a capsule, the last events and a checksum. `import`
 validates it and creates a **child** session; the origin is never modified. A cross-machine switch
 exports, imports and switches on the target, recording the machine transition. In v0.3 this is for
 copying or archiving; the normal multi-device path is one home with several surfaces.
@@ -214,7 +214,7 @@ unchanged.
 | Symptom | Check |
 |---|---|
 | Exit 7, `remote` | `ssh -o BatchMode=yes <target> stackspirit --version` from the same user and shell. |
-| `vowp: command not found` remotely | The remote non-interactive `PATH`; install to `~/.local/bin` or use the absolute path. |
+| `stackspirit: command not found` remotely | The remote non-interactive `PATH`; install to `~/.local/bin` or use the absolute path. |
 | `this is a control machine` | The command needs local truth (`up`, `down`, `board`) or an app host. Run it on the home. |
 | `no control configuration` | Run `stackspirit control init --name home <home-ssh-target>` on this machine. |
 | `fleet status` says `stale` | The home is unreachable. Check SSH; the cached answer is still labelled `as of`. |
@@ -222,7 +222,7 @@ unchanged.
 | Host key prompt | Add the host key to `known_hosts`; batch mode must not prompt. |
 | Version mismatch | Upgrade both binaries; a newer database is refused rather than guessed at. |
 | Tunnel dies immediately | The remote port is not listening on the home, or `ExitOnForwardFailure` refused it. Check the app host and the port. |
-| An argument was mangled | VOWP single-quote escapes the whole remote command; check for a remote shell wrapper. |
+| An argument was mangled | StackSpirit single-quote escapes the whole remote command; check for a remote shell wrapper. |
 
 Next: [Sessions and surfaces](sessions.md) for leases and takeover, or
 [Operating a home](operating.md) for capacity, backups and migration.

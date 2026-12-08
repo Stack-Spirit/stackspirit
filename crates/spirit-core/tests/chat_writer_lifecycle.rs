@@ -1,15 +1,14 @@
 //! Hermetic lifecycle tests for `docs/SESSION-TAKEOVER.md` Phase 4.
 //!
-//! Every test runs the checked-in fake `vowp` from `tests/fixtures/fake-vowp/` through
-//! a private temporary `PATH` and `VOWP_AGENT_HOME`. No test touches a real VOWP home,
-//! `~/.vowp`, `~/.vowp-agent`, the keychain, the network or a real engine. The loopback
+//! Every test runs the checked-in fake `stackspirit` from `tests/fixtures/fake-stackspirit/` through
+//! a private temporary `PATH` and `STACKSPIRIT_AGENT_HOME`. No test touches a real STACKSPIRIT home,
+//! `~/.stackspirit`, `~/.stackspirit-agent`, the keychain, the network or a real engine. The loopback
 //! "engine" is a local fake server on a private port.
 #![cfg(unix)]
 
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -20,9 +19,9 @@ use async_trait::async_trait;
 use serde_json::{Value, json};
 
 use spirit_core::engine::chat::{
-    ChatAccess, ChatEngine, ChatEvent, ChatSessionId, ChatSessionLocation, ChatSessionView,
-    ChatStartInput, ChatWriterConfig, ChatWriterReason, ChatWriterState, LocalChatProvider,
-    VowpEndpointResolver,
+    ChatAccess, ChatEngine, ChatEvent, ChatLogQuery, ChatModelTier, ChatModelView, ChatSessionId,
+    ChatSessionLocation, ChatSessionView, ChatStartInput, ChatWriterConfig, ChatWriterReason,
+    ChatWriterState, LocalChatProvider, StackspiritEndpointResolver,
 };
 use spirit_core::error::{SpiritError, SpiritErrorCode};
 
@@ -43,13 +42,13 @@ fn canary() -> String {
     )
 }
 
-/// Inherited `PATH` directories minus any that hold a host `stackspirit` or `vowp`, so a
+/// Inherited `PATH` directories minus any that hold a host `stackspirit` or `stackspirit`, so a
 /// host install cannot shadow the fake binary under test.
 fn host_path_without_engines() -> Vec<PathBuf> {
     std::env::var_os("PATH")
         .map(|existing| {
             std::env::split_paths(&existing)
-                .filter(|dir| !dir.join("stackspirit").exists() && !dir.join("vowp").exists())
+                .filter(|dir| !dir.join("stackspirit").exists())
                 .collect()
         })
         .unwrap_or_default()
@@ -94,7 +93,7 @@ async fn wait_for_writer_state(
     }
 }
 
-struct FakeVowp {
+struct FakeStackspirit {
     /// Keeps the private temporary tree alive for the whole test.
     #[allow(dead_code)]
     dir: tempfile::TempDir,
@@ -103,19 +102,19 @@ struct FakeVowp {
     canary: String,
 }
 
-impl FakeVowp {
+impl FakeStackspirit {
     fn new() -> Self {
-        let dir = tempfile::tempdir().expect("fake vowp temp dir");
+        let dir = tempfile::tempdir().expect("fake stackspirit temp dir");
         let bin = dir.path().join("bin");
         let state = dir.path().join("state");
         std::fs::create_dir_all(&bin).expect("fake bin dir");
         std::fs::create_dir_all(&state).expect("fake state dir");
-        let source =
-            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/fake-vowp/vowp");
-        let binary = bin.join("vowp");
-        std::fs::copy(&source, &binary).expect("copy fake vowp");
-        std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o755))
-            .expect("chmod fake vowp");
+        let source = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/fake-stackspirit/stackspirit");
+        let binary = bin.join("stackspirit");
+        // Symlink, never copy: writing an executable while sibling tests fork makes the
+        // exec fail with ETXTBSY, which a probe would misreport as `NotHome`.
+        std::os::unix::fs::symlink(&source, &binary).expect("link fake stackspirit");
         let canary = canary();
         let fake = Self {
             dir,
@@ -152,6 +151,10 @@ impl FakeVowp {
             .with_path_env(self.path())
             .with_agent_home(self.state.clone())
             .with_home_env(self.state.clone())
+            // A per-test surface dir: the default shared one persists `last_held` across
+            // tests and runs, so a later `start` would reclaim the lease instead of staying
+            // read-only.
+            .with_surface_dir(&self.state)
             .with_probe_timeout(Duration::from_secs(2))
             .with_attach_timeout(Duration::from_secs(2))
             .with_release_timeout(Duration::from_secs(2))
@@ -160,8 +163,8 @@ impl FakeVowp {
             .with_watch_retry_delay(Duration::from_millis(20))
     }
 
-    fn resolver(&self) -> VowpEndpointResolver {
-        VowpEndpointResolver::with_path_env(self.path())
+    fn resolver(&self) -> StackspiritEndpointResolver {
+        StackspiritEndpointResolver::with_path_env(self.path())
             .with_agent_home(self.state.clone())
             .with_home_env(self.state.clone())
     }
@@ -179,6 +182,11 @@ impl FakeVowp {
             .unwrap_or_default()
     }
 
+    fn left(&self) -> bool {
+        self.state.join("left").exists()
+    }
+
+    #[allow(dead_code)]
     fn released(&self) -> bool {
         self.state.join("released").exists()
     }
@@ -268,6 +276,9 @@ struct ServerState {
     assistant_text: String,
     assistant_delay: Duration,
     append_assistant: bool,
+    /// Emulates OpenCode 2.x: HTML on unprefixed `/session`, `{data}` JSON and the
+    /// `/prompt` turn route under `/api`.
+    api_mode: bool,
 }
 
 struct FakeEngine {
@@ -289,7 +300,7 @@ impl FakeEngine {
             NATIVE.to_owned(),
             vec![json!({
                 "info": {"id": "msg_welcome", "role": "assistant", "sessionID": NATIVE,
-                         "time": {"created": 1000}},
+                         "time": {"created": 1_796_032_801_000_i64}},
                 "parts": [{"type": "text", "text": "Welcome back"}],
             })],
         );
@@ -300,6 +311,7 @@ impl FakeEngine {
             assistant_text: "LATE ANSWER".to_owned(),
             assistant_delay: Duration::ZERO,
             append_assistant: false,
+            api_mode: false,
         }));
         let stop = Arc::new(AtomicBool::new(false));
         let thread_state = Arc::clone(&state);
@@ -325,11 +337,38 @@ impl FakeEngine {
             .clone()
     }
 
+    fn enable_api_mode(&self) {
+        self.state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .api_mode = true;
+    }
+
+    fn enable_async_reply(&self, delay: Duration) {
+        let mut state = self
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        state.append_assistant = true;
+        state.assistant_delay = delay;
+    }
+
     fn set_assistant_delay(&self, delay: Duration) {
         self.state
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .assistant_delay = delay;
+    }
+
+    /// The app server recreated its session: the old native id is gone and a new one
+    /// holds `messages`.
+    fn recreate_native(&self, new_id: &str, messages: Vec<Value>) {
+        let mut state = self
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        state.sessions.remove(NATIVE);
+        state.sessions.insert(new_id.to_owned(), messages);
     }
 
     /// Adds an authoritative assistant message to the native log, as the home engine
@@ -448,6 +487,42 @@ fn handle_connection(mut stream: TcpStream, state: Arc<Mutex<ServerState>>) {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .requests
         .push(request.clone());
+    let api_mode = state
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .api_mode;
+    if api_mode {
+        if request.method == "GET" && path == "/session" {
+            let body = b"<!doctype html><html></html>";
+            let _ = write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            );
+            let _ = stream.write_all(body);
+            return;
+        }
+        if request.method == "GET" && path == "/api/event" {
+            let body = b"<!doctype html><html></html>";
+            let _ = write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            );
+            let _ = stream.write_all(body);
+            return;
+        }
+        if let Some(rest) = path.strip_prefix("/api/session/") {
+            handle_api_session_route(
+                &mut stream,
+                &state,
+                &request.method,
+                &format!("/session/{rest}"),
+                &request.body,
+            );
+            return;
+        }
+    }
     match (request.method.as_str(), path) {
         ("GET", "/global/health") => {
             write_json(
@@ -467,6 +542,81 @@ fn handle_connection(mut stream: TcpStream, state: Arc<Mutex<ServerState>>) {
         }
         _ => handle_session_route(&mut stream, &state, &request.method, path, &request.body),
     }
+}
+
+/// OpenCode 2.x routes: `POST .../prompt` takes `{ id?, text, files? }` and ignores `system`.
+fn handle_api_session_route(
+    stream: &mut TcpStream,
+    state: &Arc<Mutex<ServerState>>,
+    method: &str,
+    path: &str,
+    body: &str,
+) {
+    if let Some(id) = path
+        .strip_prefix("/session/")
+        .and_then(|rest| rest.strip_suffix("/prompt"))
+        && method == "POST"
+    {
+        let parsed: Value = serde_json::from_str(body).unwrap_or(Value::Null);
+        let text = parsed
+            .get("text")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned();
+        let mut guard = state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let Some(log) = guard.sessions.get_mut(id) else {
+            drop(guard);
+            write_json(stream, 404, &json!({}));
+            return;
+        };
+        log.push(json!({"type": "user", "id": format!("usr_{}", now_ms()),
+                        "text": text, "time": {"created": now_ms()}}));
+        let reply = guard.append_assistant.then(|| guard.assistant_text.clone());
+        let delay = guard.assistant_delay;
+        drop(guard);
+        if let Some(reply) = reply {
+            // OpenCode 2.x acknowledges the prompt and writes the reply to the log later.
+            let state = Arc::clone(state);
+            let id = id.to_owned();
+            thread::spawn(move || {
+                thread::sleep(delay);
+                if let Some(log) = state
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .sessions
+                    .get_mut(&id)
+                {
+                    log.push(
+                        json!({"type": "assistant", "id": "msg_v2_reply", "agent": "build",
+                        "content": [{"type": "text", "text": reply}],
+                        "time": {"created": now_ms()}}),
+                    );
+                }
+            });
+        }
+        write_json(stream, 200, &json!({"data": {}}));
+        return;
+    }
+    if let Some(id) = path
+        .strip_prefix("/session/")
+        .and_then(|rest| rest.strip_suffix("/message"))
+        && method == "GET"
+    {
+        let messages = state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .sessions
+            .get(id)
+            .cloned();
+        match messages {
+            Some(messages) => write_json(stream, 200, &json!({ "data": messages })),
+            None => write_json(stream, 404, &json!({})),
+        }
+        return;
+    }
+    handle_session_route(stream, state, method, path, body);
 }
 
 fn handle_session_route(
@@ -624,7 +774,7 @@ fn expected_auth() -> String {
 }
 
 fn provider_with_writer(
-    fake: &FakeVowp,
+    fake: &FakeStackspirit,
     engine: Arc<dyn ChatEngine>,
     workspace: &Path,
 ) -> LocalChatProvider {
@@ -667,7 +817,7 @@ fn joined_log(page: &spirit_core::engine::chat::ChatLogPage) -> String {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn watcher_loss_flips_the_session_lost_and_releases_the_child() {
-    let fake = FakeVowp::new();
+    let fake = FakeStackspirit::new();
     let engine = FakeEngine::new(Some(expected_auth()));
     fake.set_url(&format!("http://127.0.0.1:{}", engine.port()));
     let workspace = tempfile::tempdir().unwrap();
@@ -704,7 +854,7 @@ async fn watcher_loss_flips_the_session_lost_and_releases_the_child() {
     assert!(!writer.can_release);
     assert!(
         wait_until(
-            || fake.released() || fake.pid().is_none(),
+            || fake.left() || fake.pid().is_none(),
             Duration::from_secs(2)
         )
         .await,
@@ -715,7 +865,7 @@ async fn watcher_loss_flips_the_session_lost_and_releases_the_child() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_lost_lease_fences_the_turn_and_backfills_from_the_home_log() {
-    let fake = FakeVowp::new();
+    let fake = FakeStackspirit::new();
     let engine = FakeEngine::new(Some(expected_auth()));
     fake.set_url(&format!("http://127.0.0.1:{}", engine.port()));
     engine.set_assistant_delay(Duration::from_millis(350));
@@ -779,7 +929,7 @@ async fn a_lost_lease_fences_the_turn_and_backfills_from_the_home_log() {
     );
     assert!(
         wait_until(
-            || fake.released() || fake.pid().is_none(),
+            || fake.left() || fake.pid().is_none(),
             Duration::from_secs(2)
         )
         .await,
@@ -790,7 +940,7 @@ async fn a_lost_lease_fences_the_turn_and_backfills_from_the_home_log() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_engine_restart_re_resolves_the_grant_without_a_new_attach() {
-    let fake = FakeVowp::new();
+    let fake = FakeStackspirit::new();
     let first = FakeEngine::new(Some(expected_auth()));
     fake.set_url(&format!("http://127.0.0.1:{}", first.port()));
     let workspace = tempfile::tempdir().unwrap();
@@ -848,7 +998,7 @@ async fn an_engine_restart_re_resolves_the_grant_without_a_new_attach() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn sleep_past_the_stale_window_is_lost_and_a_new_attach_uses_a_new_surface() {
-    let fake = FakeVowp::new();
+    let fake = FakeStackspirit::new();
     let engine = FakeEngine::new(Some(expected_auth()));
     fake.set_url(&format!("http://127.0.0.1:{}", engine.port()));
     let workspace = tempfile::tempdir().unwrap();
@@ -885,7 +1035,7 @@ async fn sleep_past_the_stale_window_is_lost_and_a_new_attach_uses_a_new_surface
     assert!(error.message.contains("chat_read_only"));
     assert!(
         wait_until(
-            || fake.released() || fake.pid().is_none(),
+            || fake.left() || fake.pid().is_none(),
             Duration::from_secs(2)
         )
         .await,
@@ -913,4 +1063,560 @@ async fn sleep_past_the_stale_window_is_lost_and_a_new_attach_uses_a_new_surface
     assert_ne!(surfaces[0], surfaces[1], "a reissue gets a new surface");
     assert_eq!(fake.attach_count(), 2);
     fake.assert_no_token_leak(app.path());
+}
+
+// ---- ss-253: Take over renders the merged history (home mirror + live log) ----
+
+fn plant_mirror(fake: &FakeStackspirit, events: &[(&str, &str)]) {
+    let rows: Vec<Value> = events
+        .iter()
+        .enumerate()
+        .map(|(index, (kind, text))| {
+            json!({"seq": index + 1, "type": kind, "ts": "2026-11-30T10:00:00.000Z",
+                   "payload": {"text": text}})
+        })
+        .collect();
+    fake.write(
+        "tail.json",
+        &serde_json::to_string(&json!({ "events": rows })).unwrap(),
+    );
+}
+
+fn set_live_log(engine: &FakeEngine, messages: Vec<Value>) {
+    engine
+        .state
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .sessions
+        .insert(NATIVE.to_owned(), messages);
+}
+
+/// Small `created` offsets are relative to the mirror fixture's 2026-11-30T10:00:00Z, so
+/// live and mirrored turns share one timeline.
+fn live_message(id: &str, role: &str, text: &str, created: i64) -> Value {
+    let created = if created < 1_000_000 {
+        1_796_032_800_000 + created
+    } else {
+        created
+    };
+    json!({
+        "info": {"id": id, "role": role, "sessionID": NATIVE, "time": {"created": created}},
+        "parts": [{"type": "text", "text": text}],
+    })
+}
+
+async fn log_texts(provider: &LocalChatProvider) -> Vec<String> {
+    provider
+        .log(
+            &ChatSessionId::Global,
+            &ChatLogQuery {
+                cursor: None,
+                limit: Some(50),
+            },
+        )
+        .await
+        .unwrap()
+        .messages
+        .iter()
+        .map(|message| message.text.join("\n"))
+        .collect()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn take_over_renders_the_mirror_before_an_empty_live_log() {
+    let fake = FakeStackspirit::new();
+    let engine = FakeEngine::new(Some(expected_auth()));
+    fake.set_url(&format!("http://127.0.0.1:{}", engine.port()));
+    set_live_log(&engine, Vec::new());
+    plant_mirror(
+        &fake,
+        &[
+            ("user.message", "q1"),
+            ("assistant.message", "a1"),
+            ("user.message", "q2"),
+            ("assistant.message", "a2"),
+        ],
+    );
+    let workspace = tempfile::tempdir().unwrap();
+    let provider = provider_with_writer(&fake, Arc::new(PanicEngine), workspace.path());
+    provider.start(&global_input()).await.unwrap();
+
+    let held = provider
+        .take_over(&ChatSessionId::Global, false)
+        .await
+        .unwrap();
+    assert_eq!(held.access, ChatAccess::Owner);
+    assert_eq!(log_texts(&provider).await, ["q1", "a1", "q2", "a2"]);
+
+    // A later live message continues the mirrored turns, and a second takeover plus a
+    // reload do not duplicate anything.
+    engine.add_assistant("a3");
+    provider
+        .take_over(&ChatSessionId::Global, false)
+        .await
+        .unwrap();
+    assert_eq!(log_texts(&provider).await, ["q1", "a1", "q2", "a2", "a3"]);
+    provider.attach(&ChatSessionId::Global).await.unwrap();
+    assert_eq!(log_texts(&provider).await, ["q1", "a1", "q2", "a2", "a3"]);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn take_over_twice_does_not_duplicate_a_turn() {
+    let fake = FakeStackspirit::new();
+    let engine = FakeEngine::new(Some(expected_auth()));
+    fake.set_url(&format!("http://127.0.0.1:{}", engine.port()));
+    set_live_log(
+        &engine,
+        vec![
+            live_message("msg_u2", "user", "q2", 3000),
+            live_message("msg_a2", "assistant", "a2", 4000),
+        ],
+    );
+    plant_mirror(
+        &fake,
+        &[
+            ("user.message", "q1"),
+            ("assistant.message", "a1"),
+            ("user.message", "q2"),
+            ("assistant.message", "a2"),
+        ],
+    );
+    let workspace = tempfile::tempdir().unwrap();
+    let provider = provider_with_writer(&fake, Arc::new(PanicEngine), workspace.path());
+    provider.start(&global_input()).await.unwrap();
+    provider
+        .take_over(&ChatSessionId::Global, false)
+        .await
+        .unwrap();
+    assert_eq!(log_texts(&provider).await, ["q1", "a1", "q2", "a2"]);
+    provider
+        .take_over(&ChatSessionId::Global, false)
+        .await
+        .unwrap();
+    assert_eq!(log_texts(&provider).await, ["q1", "a1", "q2", "a2"]);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn take_over_keeps_mirror_only_turns_even_when_the_live_log_is_longer() {
+    let fake = FakeStackspirit::new();
+    let engine = FakeEngine::new(Some(expected_auth()));
+    fake.set_url(&format!("http://127.0.0.1:{}", engine.port()));
+    set_live_log(
+        &engine,
+        vec![
+            live_message("msg_u1", "user", "live q", 1000),
+            live_message("msg_a1", "assistant", "live a", 2000),
+        ],
+    );
+    plant_mirror(
+        &fake,
+        &[
+            ("user.message", "mirror q"),
+            ("assistant.message", "mirror a"),
+        ],
+    );
+    let workspace = tempfile::tempdir().unwrap();
+    let provider = provider_with_writer(&fake, Arc::new(PanicEngine), workspace.path());
+    provider.start(&global_input()).await.unwrap();
+    provider
+        .take_over(&ChatSessionId::Global, false)
+        .await
+        .unwrap();
+    // The mirror-only turns are older, so they sort above the live turns.
+    assert_eq!(
+        log_texts(&provider).await,
+        ["mirror q", "mirror a", "live q", "live a"]
+    );
+}
+
+const RECREATED: &str = "ses_recreated_fake_2";
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn log_after_native_recreation_adopts_and_renders_mirror_plus_live_tail() {
+    let fake = FakeStackspirit::new();
+    let engine = FakeEngine::new(Some(expected_auth()));
+    fake.set_url(&format!("http://127.0.0.1:{}", engine.port()));
+    set_live_log(&engine, Vec::new());
+    plant_mirror(
+        &fake,
+        &[("user.message", "q1"), ("assistant.message", "a1")],
+    );
+    let workspace = tempfile::tempdir().unwrap();
+    let provider = provider_with_writer(&fake, Arc::new(PanicEngine), workspace.path());
+    provider.start(&global_input()).await.unwrap();
+
+    engine.recreate_native(
+        RECREATED,
+        vec![live_message(
+            "msg_live_tail",
+            "assistant",
+            "live tail",
+            5000,
+        )],
+    );
+    fake.write("native", RECREATED);
+
+    let texts = log_texts(&provider).await;
+    assert_eq!(texts, ["q1", "a1", "live tail"]);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn take_over_after_native_recreation_adopts_the_live_session() {
+    let fake = FakeStackspirit::new();
+    let engine = FakeEngine::new(Some(expected_auth()));
+    fake.set_url(&format!("http://127.0.0.1:{}", engine.port()));
+    set_live_log(&engine, Vec::new());
+    plant_mirror(
+        &fake,
+        &[("user.message", "q1"), ("assistant.message", "a1")],
+    );
+    let workspace = tempfile::tempdir().unwrap();
+    let provider = provider_with_writer(&fake, Arc::new(PanicEngine), workspace.path());
+    provider.start(&global_input()).await.unwrap();
+
+    engine.recreate_native(
+        RECREATED,
+        vec![live_message(
+            "msg_live_tail",
+            "assistant",
+            "live tail",
+            5000,
+        )],
+    );
+    fake.write("native", RECREATED);
+
+    let held = provider
+        .take_over(&ChatSessionId::Global, false)
+        .await
+        .expect("a live orchestrator is adopted on takeover, not declared lost");
+    assert_eq!(held.access, ChatAccess::Owner);
+    assert_eq!(log_texts(&provider).await, ["q1", "a1", "live tail"]);
+}
+
+// ---------------------------------------------------------------------------
+// ss-263: catalog and write capability are correct on the first render.
+// ---------------------------------------------------------------------------
+
+fn catalog_model(provider: &str, id: &str, variants: Option<&[&str]>) -> ChatModelView {
+    ChatModelView {
+        id: format!("{provider}/{id}"),
+        label: id.to_owned(),
+        provider: provider.to_owned(),
+        tier: ChatModelTier::Byok,
+        context_tokens: Some(64_000),
+        variants: variants.map(|names| names.iter().map(|name| (*name).to_owned()).collect()),
+    }
+}
+
+/// An engine whose catalog only changes when `refresh_models` re-reads `upstream`, like
+/// the desktop adapter's cache after a provider is added in Settings.
+struct CatalogEngine {
+    live: Mutex<Vec<ChatModelView>>,
+    upstream: Mutex<Vec<ChatModelView>>,
+}
+
+impl CatalogEngine {
+    fn new(models: Vec<ChatModelView>) -> Arc<Self> {
+        Arc::new(Self {
+            live: Mutex::new(models.clone()),
+            upstream: Mutex::new(models),
+        })
+    }
+
+    fn add_provider(&self, model: ChatModelView) {
+        self.upstream
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(model);
+    }
+}
+
+#[async_trait]
+impl ChatEngine for CatalogEngine {
+    async fn ensure_ready(&self) -> Result<u16, SpiritError> {
+        panic!("an orchestrator catalog test must never start the bundled engine");
+    }
+
+    fn available_models(&self) -> Vec<ChatModelView> {
+        self.live
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    async fn refresh_models(&self) {
+        let upstream = self
+            .upstream
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        *self
+            .live
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = upstream;
+    }
+}
+
+fn catalog_session_models(view: &ChatSessionView) -> Vec<String> {
+    view.available_models
+        .as_ref()
+        .map(|models| models.iter().map(|model| model.id.clone()).collect())
+        .unwrap_or_default()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn catalog_change_reaches_an_open_chat_without_navigation() {
+    let fake = FakeStackspirit::new();
+    let engine_server = FakeEngine::new(Some(expected_auth()));
+    fake.set_url(&format!("http://127.0.0.1:{}", engine_server.port()));
+    let catalog = CatalogEngine::new(vec![catalog_model("opencode", "big-pickle", None)]);
+    let workspace = tempfile::tempdir().unwrap();
+    let provider = provider_with_writer(&fake, catalog.clone(), workspace.path());
+    let mut events = provider.subscribe();
+    provider.start(&global_input()).await.unwrap();
+    let first = provider.attach(&ChatSessionId::Global).await.unwrap();
+    assert_eq!(catalog_session_models(&first), ["opencode/big-pickle"]);
+    while events.try_recv().is_ok() {}
+
+    // A provider is added in Settings; the app asks the chat core to refresh.
+    catalog.add_provider(catalog_model("deepseek", "deepseek-chat", None));
+    provider.refresh_catalogs().await;
+
+    let mut emitted = None;
+    while let Ok(event) = events.try_recv() {
+        if let ChatEvent::Session { session: view, .. } = event {
+            emitted = Some(view);
+        }
+    }
+    let emitted = emitted.expect("a catalog change emits a session view update");
+    assert_eq!(
+        catalog_session_models(&emitted),
+        ["opencode/big-pickle", "deepseek/deepseek-chat"]
+    );
+    // The same chat, no navigation: the next view lists the new model too.
+    let second = provider.attach(&ChatSessionId::Global).await.unwrap();
+    assert_eq!(
+        catalog_session_models(&second),
+        ["opencode/big-pickle", "deepseek/deepseek-chat"]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn take_over_returns_a_writable_seat_with_models_in_one_call_and_release_reverses_it() {
+    let fake = FakeStackspirit::new();
+    let engine_server = FakeEngine::new(Some(expected_auth()));
+    fake.set_url(&format!("http://127.0.0.1:{}", engine_server.port()));
+    let catalog = CatalogEngine::new(vec![catalog_model("opencode", "big-pickle", None)]);
+    let workspace = tempfile::tempdir().unwrap();
+    let provider = provider_with_writer(&fake, catalog.clone(), workspace.path());
+    provider.start(&global_input()).await.unwrap();
+    // A provider added after the chat opened is picked up by the take-over itself.
+    catalog.add_provider(catalog_model("deepseek", "deepseek-chat", None));
+
+    let held = provider
+        .take_over(&ChatSessionId::Global, false)
+        .await
+        .unwrap();
+    let writer = held.writer.as_ref().expect("writer view");
+    assert_eq!(writer.state, ChatWriterState::Held);
+    assert_eq!(held.access, ChatAccess::Owner);
+    assert_eq!(
+        catalog_session_models(&held),
+        ["opencode/big-pickle", "deepseek/deepseek-chat"]
+    );
+
+    let released = provider
+        .release_writer(&ChatSessionId::Global)
+        .await
+        .unwrap();
+    assert_eq!(released.access, ChatAccess::ReadOnly);
+    assert_ne!(
+        released.writer.as_ref().map(|writer| writer.state),
+        Some(ChatWriterState::Held)
+    );
+}
+
+// ---- ss-285b: the first turn after Take over carries the cross-surface turns ----
+
+fn message_posts(engine: &FakeEngine) -> Vec<Value> {
+    engine
+        .requests()
+        .into_iter()
+        .filter(|request| request.method == "POST" && request.path.ends_with("/message"))
+        .map(|request| serde_json::from_str(&request.body).unwrap_or(Value::Null))
+        .collect()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn first_send_after_take_over_carries_unseen_turns_once() {
+    let fake = FakeStackspirit::new();
+    let engine = FakeEngine::new(Some(expected_auth()));
+    fake.set_url(&format!("http://127.0.0.1:{}", engine.port()));
+    set_live_log(&engine, Vec::new());
+    plant_mirror(
+        &fake,
+        &[
+            ("user.message", "antigravity question"),
+            ("assistant.message", "antigravity answer"),
+        ],
+    );
+    let workspace = tempfile::tempdir().unwrap();
+    let provider = provider_with_writer(&fake, Arc::new(PanicEngine), workspace.path());
+    provider.start(&global_input()).await.unwrap();
+    provider
+        .take_over(&ChatSessionId::Global, false)
+        .await
+        .unwrap();
+
+    provider
+        .send(&ChatSessionId::Global, "continue please")
+        .await
+        .unwrap();
+    assert!(
+        wait_until(|| message_posts(&engine).len() == 1, Duration::from_secs(3)).await,
+        "the first turn reaches the engine"
+    );
+    let first = message_posts(&engine).remove(0);
+    let system = first["system"]
+        .as_str()
+        .expect("system prompt on first turn");
+    assert!(system.contains("[User] antigravity question"), "{system}");
+    assert!(
+        system.contains("[Assistant] antigravity answer"),
+        "{system}"
+    );
+    assert!(system.contains("another StackSpirit surface"), "{system}");
+    let visible = first["parts"][0]["text"].as_str().unwrap();
+    assert_eq!(visible, "continue please", "the user text stays clean");
+
+    // Wait for the turn to finish, then send again.
+    let mut sent_second = false;
+    for _ in 0..100 {
+        if provider
+            .send(&ChatSessionId::Global, "and again")
+            .await
+            .is_ok()
+        {
+            sent_second = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(sent_second, "the session returns to Ready");
+    assert!(
+        wait_until(|| message_posts(&engine).len() == 2, Duration::from_secs(3)).await,
+        "the second turn reaches the engine"
+    );
+    let second = message_posts(&engine).remove(1);
+    let leaked = second.get("system").and_then(Value::as_str).unwrap_or("");
+    assert!(
+        !leaked.contains("antigravity"),
+        "the handoff block is not resent: {leaked}"
+    );
+}
+
+fn prompt_posts(engine: &FakeEngine) -> Vec<Value> {
+    engine
+        .requests()
+        .into_iter()
+        .filter(|request| request.method == "POST" && request.path.ends_with("/prompt"))
+        .map(|request| serde_json::from_str(&request.body).unwrap_or(Value::Null))
+        .collect()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn first_send_after_take_over_reaches_opencode_2x_prompt_and_keeps_the_transcript_clean() {
+    let fake = FakeStackspirit::new();
+    let engine = FakeEngine::new(Some(expected_auth()));
+    engine.enable_api_mode();
+    fake.set_url(&format!("http://127.0.0.1:{}", engine.port()));
+    set_live_log(&engine, Vec::new());
+    plant_mirror(
+        &fake,
+        &[
+            ("user.message", "antigravity question"),
+            ("assistant.message", "antigravity answer"),
+        ],
+    );
+    let workspace = tempfile::tempdir().unwrap();
+    let provider = provider_with_writer(&fake, Arc::new(PanicEngine), workspace.path());
+    provider.start(&global_input()).await.unwrap();
+    provider
+        .take_over(&ChatSessionId::Global, false)
+        .await
+        .unwrap();
+    provider
+        .send(&ChatSessionId::Global, "continue please")
+        .await
+        .unwrap();
+    assert!(
+        wait_until(|| prompt_posts(&engine).len() == 1, Duration::from_secs(3)).await,
+        "the first 2.x turn reaches /api/session/:id/prompt"
+    );
+    let first = prompt_posts(&engine).remove(0);
+    let text = first["text"].as_str().expect("prompt text");
+    assert!(
+        text.contains("[Cross-surface session context before takeover]"),
+        "{text}"
+    );
+    assert!(text.contains("[User] antigravity question"), "{text}");
+    assert!(text.contains("[Assistant] antigravity answer"), "{text}");
+    assert!(text.ends_with("continue please"), "{text}");
+    assert!(message_posts(&engine).is_empty(), "2.x never uses /message");
+
+    // The engine echoes the preamble in its log; the transcript must show only the user text.
+    let texts = log_texts(&provider).await;
+    assert!(
+        texts.iter().any(|text| text == "continue please"),
+        "{texts:?}"
+    );
+    assert!(
+        texts
+            .iter()
+            .all(|text| !text.contains("Cross-surface session context")),
+        "no boilerplate in the transcript: {texts:?}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn opencode_2x_with_html_event_route_still_streams_the_reply_and_returns_ready() {
+    let fake = FakeStackspirit::new();
+    let engine = FakeEngine::new(Some(expected_auth()));
+    engine.enable_api_mode();
+    engine.enable_async_reply(Duration::from_millis(1300));
+    fake.set_url(&format!("http://127.0.0.1:{}", engine.port()));
+    set_live_log(&engine, Vec::new());
+    let workspace = tempfile::tempdir().unwrap();
+    let provider = provider_with_writer(&fake, Arc::new(PanicEngine), workspace.path());
+    let mut events = provider.subscribe();
+    provider.start(&global_input()).await.unwrap();
+    provider
+        .take_over(&ChatSessionId::Global, false)
+        .await
+        .unwrap();
+    provider
+        .send(&ChatSessionId::Global, "hello there")
+        .await
+        .unwrap();
+    // No open(), no tab switch: the watcher must surface the reply and finish the turn.
+    let mut saw_reply = false;
+    let mut saw_done = false;
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    while tokio::time::Instant::now() < deadline && !(saw_reply && saw_done) {
+        let Ok(Ok(event)) = tokio::time::timeout(Duration::from_millis(500), events.recv()).await
+        else {
+            continue;
+        };
+        let text = format!("{event:?}");
+        if text.contains("LATE ANSWER") {
+            saw_reply = true;
+        }
+        if text.starts_with("Done") || text.contains("Done {") || text.contains("Done(") {
+            saw_done = true;
+        }
+    }
+    assert!(saw_reply, "the assistant reply is emitted without open()");
+    assert!(saw_done, "the turn ends with a Done event");
+    let state = provider.send(&ChatSessionId::Global, "again").await.is_ok();
+    assert!(state, "the session returned to Ready");
 }

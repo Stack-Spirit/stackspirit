@@ -139,7 +139,7 @@ function DagNodeButton({
   onClick: () => void;
 }) {
   const kind = KIND_LABEL[node.kind];
-  const state = STATE_LABEL[node.state];
+  const state = node.stateLabel ?? STATE_LABEL[node.state];
   return (
     <button
       type="button"
@@ -157,7 +157,7 @@ function DagNodeButton({
         node.kind === "root"
           ? node.label
           : `${node.label}, ${kind}, ${state}${node.stageTrail ? `, stage: ${node.stageTrail}` : ""}${
-              node.wait ? `, waiting: ${node.wait}` : ""
+              node.wait ? `, ${node.wait}` : ""
             }`
       }
       title={
@@ -428,7 +428,7 @@ export function Whiteboard({
                   <dt>Kind</dt>
                   <dd>{KIND_LABEL[selected.kind]}</dd>
                   <dt>State</dt>
-                  <dd>{STATE_LABEL[selected.state]}</dd>
+                  <dd>{selected.stateLabel ?? STATE_LABEL[selected.state]}</dd>
                 </>
               )}
               {selected.stageTrail ? (
@@ -445,7 +445,7 @@ export function Whiteboard({
               ) : null}
               {selected.wait ? (
                 <>
-                  <dt>Waiting</dt>
+                  <dt>{selected.stateLabel}</dt>
                   <dd>{selected.wait}</dd>
                 </>
               ) : null}

@@ -1,0 +1,9 @@
+{
+  "name": "stackspirit",
+  "displayName": "StackSpirit",
+  "version": "0.1.0",
+  "description": "StackSpirit fleet cockpit and session takeover for Claude Code, served by the local stackspirit MCP proxy.",
+  "icon": "icon.svg",
+  "mcpServers": "./.mcp.json",
+  "commands": "./commands"
+}

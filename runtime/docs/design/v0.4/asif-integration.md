@@ -21,7 +21,7 @@ continuation or native-harness import.
 
 ## Implementation status
 
-The core facade (`vowp_core::session::asif`), the CLI (`vowp session export|import --format
+The core facade (`stackspirit_core::session::asif`), the CLI (`vowp session export|import --format
 asif`), the daemon download/report/import routes and the `/import` page are in the tree. The
 command and route surface below is the one those slices implement; `docs/design/cli.md` and
 `docs/design/v0.3/http-api.md` hold the command-local and route-local details. The independent
@@ -35,7 +35,7 @@ verification job (E) is still open; the adapter is published on crates.io. See �
 |---|---|
 | Adapter | Complete public CLI and library: `export`, `validate`, `import`, typed `AsifDocument`, `Report`/`Loss`, deterministic `ZIP_STORED` packages, offline schemas. |
 | VOWP bundle | `vowp session export <id>` writes `./<id>.vowp-bundle.json`; `vowp session import <file>` creates a child, or the same id with `--same-id`; remote export/import over SSH; `session pull`/`session push`. Unchanged. |
-| ASIF core facade | `vowp_core::session::asif::export_asif` / `import_asif`, `MAX_ASIF_ARCHIVE_BYTES`, and the adapter-free `AsifReport`/`AsifImportResponse` types in `vowp-protocol`. The adapter is a runtime dependency of `vowp-core` only; `vowp-cli` names it only as a dev-dependency for fixtures. |
+| ASIF core facade | `stackspirit_core::session::asif::export_asif` / `import_asif`, `MAX_ASIF_ARCHIVE_BYTES`, and the adapter-free `AsifReport`/`AsifImportResponse` types in `stackspirit-protocol`. The adapter is a runtime dependency of `stackspirit-core` only; `stackspirit-cli` names it only as a dev-dependency for fixtures. |
 | ASIF CLI | `vowp session export <id> --format asif` writes one deterministic `.asif.zip`; `vowp session import <file> --format asif` creates one new idle session from a package, a standalone `session.json`, a directory or stdin. Redaction, report, strict/allow-loss and the remote stream are implemented. |
 | Session directory | `sessions/<id>/log.jsonl`, `blobs/<sha256>`, `capsules/<at_seq>-<ulid>.json`, `adapters.json`, optional `manifest.json`; jobs, gates, leases and project rows live outside it. |
 | Daemon web | Read-only `/sessions`, `/sessions/{id}`, `/board`, `/cost`, `/inbox`, `/nodes`, `/jobs`; token-gated write routes for inbox answers, session switch, job actions and ASIF import; token-free ASIF download and loss preview; the `/import` page and PWA shell entry. |
@@ -393,17 +393,17 @@ asserted in the adapter-version test.
 
 ### 4.3 Build, offline, release, licence and CI implications
 
-- **Build:** `vowp-core` is the only runtime crate that names `vowp-asif`; `vowp-cli` and
-  `vowp-daemon` consume the core facade, and `vowp-cli` also names it as a dev-dependency for
+- **Build:** `stackspirit-core` is the only runtime crate that names `vowp-asif`; `stackspirit-cli` and
+  `vowp-daemon` consume the core facade, and `stackspirit-cli` also names it as a dev-dependency for
   fixture construction. The manifest line is `vowp-asif = "=0.1.1"`; a version change edits
   the crate manifest and `Cargo.lock`.
 - **Offline:** a cold checkout needs network access to fetch the registry crate. CI and the
   release workflow already have network. `cargo fetch --locked` warms the cache; after that
   `--offline` works. At runtime the adapter is offline: schemas are embedded at compile time
   and export/validate/import make no network call.
-- **Release:** with a git source, `cargo publish -p vowp-core` (and therefore
-  `vowp-daemon`/`vowp-cli`) could not pass. The build job did not hide this by removing
-  `vowp-core` from `check-packages.sh` or by adding `publish = false`. `vowp-asif 0.1.1` is
+- **Release:** with a git source, `cargo publish -p stackspirit-core` (and therefore
+  `vowp-daemon`/`stackspirit-cli`) could not pass. The build job did not hide this by removing
+  `stackspirit-core` from `check-packages.sh` or by adding `publish = false`. `vowp-asif 0.1.1` is
   now published on crates.io; the manifests use `vowp-asif = "=0.1.1"` and no code changes
   were needed. **Outcome in this tree:** `Cargo.lock` resolves the adapter from
   `registry+https://github.com/rust-lang/crates.io-index` with no git source, and
@@ -415,7 +415,7 @@ asserted in the adapter-version test.
   The release bundle contains the adapter licence and ASIF notices from the crates.io
   package.
 - **CI:** the adapter's own CI runs fmt, clippy and tests. VOWP adds a `cargo test -p
-  vowp-core --test asif` gate and a `cargo tree -p vowp-core -i vowp-asif` evidence line so
+  stackspirit-core --test asif` gate and a `cargo tree -p stackspirit-core -i vowp-asif` evidence line so
   the exact dependency is visible in the build log. The ASIF pin is reviewed in `Cargo.lock`
   and in the doc.
 
@@ -685,7 +685,7 @@ developer's home. For the multi-branch and invalid cases, start from one valid e
 synthetic session and mutate the JSON (add a branch, truncate a member, change a version
 byte); do not hand-maintain a second full document.
 
-### 7.1 Core (`crates/vowp-core/tests/asif.rs`)
+### 7.1 Core (`crates/stackspirit-core/tests/asif.rs`)
 
 - `asif_export_writes_a_deterministic_package_and_summary` — same source twice produces the
   same bytes; summary counts match the log.
@@ -708,7 +708,7 @@ byte); do not hand-maintain a second full document.
   `asif_import_selected_branch_maps_only_that_branch`.
 - `asif_adapter_version_and_pin_match_the_documented_contract`.
 
-### 7.2 CLI (`crates/vowp-cli/tests/asif.rs` and the existing `session.rs` remote helpers)
+### 7.2 CLI (`crates/stackspirit-cli/tests/asif.rs` and the existing `session.rs` remote helpers)
 
 - `session_export_asif_uses_default_asif_zip_name`.
 - `session_export_asif_stdout_is_binary_and_refuses_json`.
@@ -739,7 +739,7 @@ byte); do not hand-maintain a second full document.
 - `session_import_asif_remote_report_is_refused_with_exit_two`.
 - `session_import_asif_remote_directory_is_refused`.
 
-### 7.3 Web (`crates/vowp-daemon/tests/asif_export_api.rs`, `asif_import_api.rs`, `session_page.rs`, `pwa.rs`)
+### 7.3 Web (`crates/stackspirit-daemon/tests/asif_export_api.rs`, `asif_import_api.rs`, `session_page.rs`, `pwa.rs`)
 
 - `asif_download_returns_zip_attachment_headers_and_exact_bytes`.
 - `asif_download_report_query_returns_counts_and_losses`.
@@ -791,25 +791,25 @@ in a path the job changed. A new finding in the job's own diff fails the job.
 **Owns**
 
 - `Cargo.lock`
-- `crates/vowp-core/Cargo.toml`
-- `crates/vowp-core/src/error.rs`
-- `crates/vowp-core/src/lib.rs`
-- `crates/vowp-core/src/session/mod.rs`
-- `crates/vowp-core/src/session/asif.rs` (new) and `crates/vowp-core/src/session/asif/**` (new)
-- `crates/vowp-core/tests/asif.rs` (new)
-- `crates/vowp-protocol/src/asif.rs` (new)
-- `crates/vowp-protocol/src/lib.rs`
-- `crates/vowp-protocol/src/schema.rs`
-- `crates/vowp-protocol/tests/api.rs`
+- `crates/stackspirit-core/Cargo.toml`
+- `crates/stackspirit-core/src/error.rs`
+- `crates/stackspirit-core/src/lib.rs`
+- `crates/stackspirit-core/src/session/mod.rs`
+- `crates/stackspirit-core/src/session/asif.rs` (new) and `crates/stackspirit-core/src/session/asif/**` (new)
+- `crates/stackspirit-core/tests/asif.rs` (new)
+- `crates/stackspirit-protocol/src/asif.rs` (new)
+- `crates/stackspirit-protocol/src/lib.rs`
+- `crates/stackspirit-protocol/src/schema.rs`
+- `crates/stackspirit-protocol/tests/api.rs`
 - `docs/design/types.md`
-- `docs/design/crates/vowp-core.md`
+- `docs/design/crates/stackspirit-core.md`
 - `docs/reference/schema/` (regenerate the new ASIF report pages)
 - `THIRD-PARTY-LICENSES.md`
 
 **Deliverable**
 
-1. Add the pinned `vowp-asif` dependency to `vowp-core` only.
-2. Define the shared, adapter-free report types in `vowp_protocol::asif`:
+1. Add the pinned `vowp-asif` dependency to `stackspirit-core` only.
+2. Define the shared, adapter-free report types in `stackspirit_protocol::asif`:
    ```rust
    pub struct AsifCounts { pub events_in: u64, pub events_out: u64,
                            pub resources: u64, pub capsules: u64 }
@@ -826,7 +826,7 @@ in a path the job changed. A new finding in the job's own diff fails the job.
    ```
    The CLI's `AsifExportOutput` adds `path`, `format`, `bytes` and `report_path` locally.
    No absolute paths, no source text.
-3. `vowp_core::session::asif` exposes:
+3. `stackspirit_core::session::asif` exposes:
    ```rust
    pub const MAX_ASIF_ARCHIVE_BYTES: u64;
 
@@ -864,7 +864,7 @@ in a path the job changed. A new finding in the job's own diff fails the job.
    cleans up on every failure.
 6. Add the ASIF report documents to `schema::all_schemas()` and the protocol API tests.
 7. Update `docs/design/types.md` with the new report types and
-   `docs/design/crates/vowp-core.md` with the module/API, in the same change.
+   `docs/design/crates/stackspirit-core.md` with the module/API, in the same change.
 8. Regenerate `THIRD-PARTY-LICENSES.md` and keep the generator check green.
 
 **Gates**
@@ -873,10 +873,10 @@ in a path the job changed. A new finding in the job's own diff fails the job.
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-cargo test -p vowp-core --test asif
-cargo test -p vowp-protocol --test api
-cargo tree -p vowp-core -i vowp-asif
-cargo build -p vowp-cli --bin vowp
+cargo test -p stackspirit-core --test asif
+cargo test -p stackspirit-protocol --test api
+cargo tree -p stackspirit-core -i vowp-asif
+cargo build -p stackspirit-cli --bin vowp
 python3 docs/reference/generate.py --check
 python3 docs/reference/check-reference.py
 python3 scripts/release/generate-third-party-licenses.py --check
@@ -886,15 +886,15 @@ python3 scripts/release/generate-third-party-licenses.py --check
 
 **Owns**
 
-- `Cargo.toml` (root: the `vowp-cli` package manifest; add the `[[test]] name = "asif"` entry and any dev-dependency)
-- `crates/vowp-cli/src/cli.rs`
-- `crates/vowp-cli/src/cmd/mod.rs`
-- `crates/vowp-cli/src/cmd/session.rs`
-- `crates/vowp-cli/src/cmd/session_asif.rs` (new) and `crates/vowp-cli/src/cmd/session_asif/**` (new)
-- `crates/vowp-cli/tests/asif.rs` (new)
-- `crates/vowp-cli/tests/session.rs` (remote helper additions)
+- `Cargo.toml` (root: the `stackspirit-cli` package manifest; add the `[[test]] name = "asif"` entry and any dev-dependency)
+- `crates/stackspirit-cli/src/cli.rs`
+- `crates/stackspirit-cli/src/cmd/mod.rs`
+- `crates/stackspirit-cli/src/cmd/session.rs`
+- `crates/stackspirit-cli/src/cmd/session_asif.rs` (new) and `crates/stackspirit-cli/src/cmd/session_asif/**` (new)
+- `crates/stackspirit-cli/tests/asif.rs` (new)
+- `crates/stackspirit-cli/tests/session.rs` (remote helper additions)
 - `docs/design/cli.md`
-- `docs/design/crates/vowp-cli.md`
+- `docs/design/crates/stackspirit-cli.md`
 - `docs/reference/cli.md` (regenerate the help tree)
 
 **Depends on:** A.
@@ -904,7 +904,7 @@ default naming, stdout/stdin (including the TTY refusal), `--redact`/`--redact-f
 report/strict/allow-loss, remote stream/import, exit mapping, and the named CLI tests. Keep
 `export`/`import` dispatch in `session.rs`; put the ASIF work in `session_asif.rs`. Do not
 change bundle output shapes. Update `docs/design/cli.md` and
-`docs/design/crates/vowp-cli.md` with the command and module contract in the same change.
+`docs/design/crates/stackspirit-cli.md` with the command and module contract in the same change.
 
 **Gates**
 
@@ -912,9 +912,9 @@ change bundle output shapes. Update `docs/design/cli.md` and
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-cargo test -p vowp-cli --test asif
-cargo test -p vowp-cli --test session
-cargo build -p vowp-cli --bin vowp
+cargo test -p stackspirit-cli --test asif
+cargo test -p stackspirit-cli --test session
+cargo build -p stackspirit-cli --bin vowp
 python3 docs/reference/generate.py --check
 python3 docs/reference/check-reference.py
 ```
@@ -923,18 +923,18 @@ python3 docs/reference/check-reference.py
 
 **Owns**
 
-- `crates/vowp-daemon/Cargo.toml`
-- `crates/vowp-daemon/src/app.rs`
-- `crates/vowp-daemon/src/asif.rs` (new) and `crates/vowp-daemon/src/asif/**` (new helper modules)
-- `crates/vowp-daemon/src/lib.rs`
-- `crates/vowp-daemon/web/sessions.html`
-- `crates/vowp-daemon/web/import.html` (new)
-- `crates/vowp-daemon/web/sw.js` (add `/import` to the shell, bump the cache name)
-- `crates/vowp-daemon/tests/asif_export_api.rs` (new)
-- `crates/vowp-daemon/tests/asif_import_api.rs` (new)
-- `crates/vowp-daemon/tests/session_page.rs`
-- `crates/vowp-daemon/tests/pwa.rs`
-- `crates/vowp-daemon/README.md`
+- `crates/stackspirit-daemon/Cargo.toml`
+- `crates/stackspirit-daemon/src/app.rs`
+- `crates/stackspirit-daemon/src/asif.rs` (new) and `crates/stackspirit-daemon/src/asif/**` (new helper modules)
+- `crates/stackspirit-daemon/src/lib.rs`
+- `crates/stackspirit-daemon/web/sessions.html`
+- `crates/stackspirit-daemon/web/import.html` (new)
+- `crates/stackspirit-daemon/web/sw.js` (add `/import` to the shell, bump the cache name)
+- `crates/stackspirit-daemon/tests/asif_export_api.rs` (new)
+- `crates/stackspirit-daemon/tests/asif_import_api.rs` (new)
+- `crates/stackspirit-daemon/tests/session_page.rs`
+- `crates/stackspirit-daemon/tests/pwa.rs`
+- `crates/stackspirit-daemon/README.md`
 - `docs/design/v0.3/http-api.md`
 - `docs/design/v0.3/web-window.md`
 
@@ -951,10 +951,10 @@ tests, no real home.
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-cargo test -p vowp-daemon --test asif_export_api
-cargo test -p vowp-daemon --test asif_import_api
-cargo test -p vowp-daemon --test session_page
-cargo test -p vowp-daemon --test pwa
+cargo test -p stackspirit-daemon --test asif_export_api
+cargo test -p stackspirit-daemon --test asif_import_api
+cargo test -p stackspirit-daemon --test session_page
+cargo test -p stackspirit-daemon --test pwa
 ```
 
 ### Job D — `v4-asif-docs` (user and design documentation)
@@ -978,7 +978,7 @@ conformance, lossless, continuation or native-import claims.
 
 ```sh
 cargo test --workspace
-cargo build -p vowp-cli --bin vowp
+cargo build -p stackspirit-cli --bin vowp
 python3 docs/reference/check-reference.py
 ```
 
@@ -994,7 +994,7 @@ python3 docs/reference/check-reference.py
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-cargo build -p vowp-cli --bin vowp
+cargo build -p stackspirit-cli --bin vowp
 python3 docs/reference/generate.py --check
 python3 docs/reference/check-reference.py
 ```
@@ -1002,7 +1002,7 @@ python3 docs/reference/check-reference.py
 Then run the end-to-end test that owns the temporary home and the fake project:
 
 ```sh
-cargo test -p vowp-cli --test asif session_export_asif_then_import_round_trip -- --nocapture
+cargo test -p stackspirit-cli --test asif session_export_asif_then_import_round_trip -- --nocapture
 ```
 
 That test creates a synthetic session, exports it, imports it, inspects the new log and
@@ -1016,7 +1016,7 @@ also read the test and confirm:
 
 Finally run `scripts/release/check-packages.sh` and record the exact result. With
 `vowp-asif = "=0.1.1"` resolved from crates.io it must pass for every workspace crate,
-including `vowp-core`/`vowp-daemon`/`vowp-cli`.
+including `stackspirit-core`/`vowp-daemon`/`stackspirit-cli`.
 
 ---
 
@@ -1032,7 +1032,7 @@ import. 9 is enforced in the CLI, the web copy and this document. 1 is resolved:
 12 remains a versioning constraint; no `asif` Cargo feature was added.
 
 1. **Public git dependency vs release pin.** A git `rev` dependency would block crates.io
-   publishing of `vowp-core`, `vowp-daemon` and `vowp-cli`. Resolved: `vowp-asif 0.1.1` is
+   publishing of `stackspirit-core`, `vowp-daemon` and `stackspirit-cli`. Resolved: `vowp-asif 0.1.1` is
    published on crates.io and every manifest uses `vowp-asif = "=0.1.1"`; `Cargo.lock`
    records only the registry source, and `scripts/release/check-packages.sh` passes for all
    nine workspace crates. The vendoring fallback is no longer needed. Do not silently drop

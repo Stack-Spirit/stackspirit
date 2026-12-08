@@ -43,6 +43,28 @@ describe("assistant turn layout", () => {
   });
 });
 
+describe("assistant message actions", () => {
+  it("renders the reply as Markdown and copies the whole answer with Copied feedback", async () => {
+    resetFleetStore();
+    resetConversations();
+    const bridge = new MockBridge({ scenario: "chat-tools", hosts: [] });
+    bridges.push(bridge);
+    const user = userEvent.setup();
+    const writeText = vi.spyOn(navigator.clipboard, "writeText");
+    render(<NextShell bridge={bridge} />);
+    await waitFor(() => expect(useFleetStore.getState().hostsLoaded).toBe(true));
+    await user.click(screen.getByRole("button", { name: /Set up with AI/ }));
+    await user.type(await screen.findByRole("textbox", { name: "Message" }), "go{Enter}");
+
+    const footer = await screen.findByTestId("answer-footer");
+    const message = screen.getByTestId("assistant-message");
+    expect(message.querySelector(".nx-md")).not.toBeNull();
+    await user.click(within(footer).getByTestId("answer-copy"));
+    await waitFor(() => expect(within(footer).getByTestId("answer-copy").textContent).toContain("Copied"));
+    expect(writeText).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("SpiritLoader", () => {
   it("renders the animated sprout character with status semantics", () => {
     render(<SpiritLoader label="StackSpirit is replying" />);

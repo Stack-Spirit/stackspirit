@@ -53,7 +53,7 @@ describe("free-limit retry recovery", () => {
     await user.click(screen.getByRole("button", { name: "Switch model" }));
 
     const menu = await screen.findByTestId("model-picker-popover");
-    await waitFor(() => expect(screen.getByTestId("composer-model-search")).toHaveFocus());
+    await waitFor(() => expect(within(menu).getByRole("listbox")).toHaveFocus());
     expect(
       within(menu).getByRole("option", { name: /Big Pickle/ }),
     ).toBeInTheDocument();
@@ -64,7 +64,7 @@ describe("free-limit retry recovery", () => {
     await user.click(within(menu).getByRole("option", { name: /Big Pickle/ }));
     await waitFor(() =>
       expect(screen.getByTestId("composer-model")).toHaveTextContent(
-        "OpenCode free · Big Pickle",
+        "Big Pickle",
       ),
     );
     expect(screen.getByTestId("retry-notice")).toBeInTheDocument();

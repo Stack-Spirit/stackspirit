@@ -42,13 +42,13 @@ else
     VOWP_MODE=cargo
 fi
 
-vowp_cli() {
+stackspirit_cli() {
     case "$VOWP_MODE" in
         explicit) "$VOWP" "$@" ;;
         path) command vowp "$@" ;;
         local) "$VOWP_REPO/target/debug/vowp" "$@" ;;
         target) "$CARGO_TARGET_DIR/debug/vowp" "$@" ;;
-        cargo) cargo run -q --manifest-path "$VOWP_REPO/Cargo.toml" -p vowp-cli --bin vowp -- "$@" ;;
+        cargo) cargo run -q --manifest-path "$VOWP_REPO/Cargo.toml" -p stackspirit-cli --bin vowp -- "$@" ;;
     esac
 }
 
@@ -94,7 +94,7 @@ cleanup() {
     status=$?
     trap - EXIT INT TERM
     if [ -f "$HOME_DIR/supervisor.lock" ]; then
-        (cd "$REPO" && vowp_cli --home "$HOME_DIR" --project "$REPO" down --force >/dev/null 2>&1) || true
+        (cd "$REPO" && stackspirit_cli --home "$HOME_DIR" --project "$REPO" down --force >/dev/null 2>&1) || true
     fi
     if command -v tmux >/dev/null 2>&1; then
         tmux -L "$VOWP_TMUX_SOCKET" kill-server >/dev/null 2>&1 || true
@@ -127,7 +127,7 @@ git init -q --bare -b main "$ORIGIN"
 # config. `vowp init` writes its own default vowp.toml first; the example replaces it.
 (
     cd "$REPO"
-    vowp_cli --home "$HOME_DIR" init --name hello-vowp --no-framework >/dev/null
+    stackspirit_cli --home "$HOME_DIR" init --name hello-vowp --no-framework >/dev/null
 )
 # `vowp up` schedules the node supervisor from the home-level config, not the project
 # config, so give the demo a one-second tick there too. The project config carries the
@@ -164,7 +164,7 @@ cd "$REPO"
 
 echo "hello-vowp: adding the three-job graph"
 
-vowp_cli --home "$HOME_DIR" --project "$REPO" job add \
+stackspirit_cli --home "$HOME_DIR" --project "$REPO" job add \
     --id hello-greeting \
     --title "Write the greeting" \
     --kind build \
@@ -172,7 +172,7 @@ vowp_cli --home "$HOME_DIR" --project "$REPO" job add \
     --gates "report,owns_respected,grep -qx 'Hello from VOWP' src/greeting.txt" \
     --brief-file "$ROOT/briefs/hello-greeting.md"
 
-vowp_cli --home "$HOME_DIR" --project "$REPO" job add \
+stackspirit_cli --home "$HOME_DIR" --project "$REPO" job add \
     --id hello-farewell \
     --title "Write the farewell" \
     --kind build \
@@ -180,7 +180,7 @@ vowp_cli --home "$HOME_DIR" --project "$REPO" job add \
     --gates "report,owns_respected,grep -qx 'Goodbye from VOWP' src/farewell.txt" \
     --brief-file "$ROOT/briefs/hello-farewell.md"
 
-vowp_cli --home "$HOME_DIR" --project "$REPO" job add \
+stackspirit_cli --home "$HOME_DIR" --project "$REPO" job add \
     --id hello-message \
     --title "Assemble the message" \
     --kind build \
@@ -189,7 +189,7 @@ vowp_cli --home "$HOME_DIR" --project "$REPO" job add \
     --gates "report,owns_respected,grep -qx 'Hello from VOWP' src/message.txt && grep -qx 'Goodbye from VOWP' src/message.txt" \
     --brief-file "$ROOT/briefs/hello-message.md"
 
-vowp_cli --home "$HOME_DIR" --project "$REPO" graph
+stackspirit_cli --home "$HOME_DIR" --project "$REPO" graph
 
 # The supervisor's child processes (the fake harness) resolve fake-worker.sh through PATH.
 PATH="$REPO/.vowp/adapters:$PATH"
@@ -198,16 +198,16 @@ export PATH
 # The supervisor ensures a window layout even when `vowp up` is called with --no-tmux,
 # so give it a private tmux socket directory. The real tmux server is never contacted.
 echo "hello-vowp: starting the supervisor"
-vowp_cli --home "$HOME_DIR" --project "$REPO" up --detach --no-tmux
+stackspirit_cli --home "$HOME_DIR" --project "$REPO" up --detach --no-tmux
 
 job_state() {
-    vowp_cli --home "$HOME_DIR" --project "$REPO" --json job show "$1" 2>/dev/null \
+    stackspirit_cli --home "$HOME_DIR" --project "$REPO" --json job show "$1" 2>/dev/null \
         | tr -d ' \n' \
         | sed -n 's/.*"state":"\([a-z]*\)".*/\1/p'
 }
 
 show_failure_diagnostics() {
-    vowp_cli --home "$HOME_DIR" --project "$REPO" job ls --all >&2 || true
+    stackspirit_cli --home "$HOME_DIR" --project "$REPO" job ls --all >&2 || true
     echo "--- supervisor.log tail ---" >&2
     tail -n 80 "$HOME_DIR/logs/supervisor.log" >&2 || true
 }
@@ -239,7 +239,7 @@ while :; do
 done
 
 echo "hello-vowp: all three jobs are done; stopping the supervisor"
-vowp_cli --home "$HOME_DIR" --project "$REPO" down
+stackspirit_cli --home "$HOME_DIR" --project "$REPO" down
 
 # The acceptance check: merge-queue results are in the main checkout and on origin/main.
 grep -qx 'Hello from VOWP' "$REPO/src/greeting.txt"
@@ -256,8 +256,8 @@ cmp -s "$WORK/expected-message.txt" "$WORK/origin-message.txt"
 grep -qx 'Hello from VOWP' "$WORK/origin-greeting.txt"
 grep -qx 'Goodbye from VOWP' "$WORK/origin-farewell.txt"
 
-vowp_cli --home "$HOME_DIR" --project "$REPO" status
-vowp_cli --home "$HOME_DIR" --project "$REPO" job ls --all
+stackspirit_cli --home "$HOME_DIR" --project "$REPO" status
+stackspirit_cli --home "$HOME_DIR" --project "$REPO" job ls --all
 
 echo
 echo "hello-vowp: all three jobs reached done and origin/main has the result"

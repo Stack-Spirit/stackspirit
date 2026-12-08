@@ -11,7 +11,7 @@ Exported by `stackspirit schema Board` and generated from the protocol types in
 {
   "$defs": {
     "BoardLimit": {
-      "description": "One reduced limit row in [`Board::limits`].\n\n`kind` is [`LimitRowKind`], not the event-only [`crate::limit::LimitKind`], because a\nprovider marked `unavailable` after repeated unknown failures is still an active limit\nand `vowp board --json` prints that class.",
+      "description": "One reduced limit row in [`Board::limits`].\n\n`kind` is [`LimitRowKind`], not the event-only [`crate::limit::LimitKind`], because a\nprovider marked `unavailable` after repeated unknown failures is still an active limit\nand `stackspirit board --json` prints that class.",
       "properties": {
         "kind": {
           "$ref": "#/$defs/LimitRowKind",
@@ -115,7 +115,7 @@ Exported by `stackspirit schema Board` and generated from the protocol types in
       ]
     },
     "ProjectName": {
-      "description": "Project name slug, for example `vowp`.\n\n`_node` is the reserved project that owns project-less session runs.",
+      "description": "Project name slug, for example `stackspirit`.\n\n`_node` is the reserved project that owns project-less session runs.",
       "type": "string"
     },
     "Timestamp": {
@@ -124,7 +124,7 @@ Exported by `stackspirit schema Board` and generated from the protocol types in
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "The `/api/v1/board` document.\n\nThis is exactly the JSON shape `vowp board --json` prints for one project, built from\n`vowp_core::ledger::BoardSnapshot` so the web window and the phone board share one board\ncontract.",
+  "description": "The `/api/v1/board` document.\n\nThis is exactly the JSON shape `stackspirit board --json` prints for one project, built from\n`stackspirit_core::ledger::BoardSnapshot` so the web window and the phone board share one board\ncontract.",
   "properties": {
     "at": {
       "$ref": "#/$defs/Timestamp",

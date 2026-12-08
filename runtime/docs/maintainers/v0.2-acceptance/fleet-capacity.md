@@ -16,17 +16,17 @@ checkout builds its adapter registry in the wrong directory. Both are recorded i
 - Date: 2026-11-10 (UTC). The run finished late on 2026-11-10 UTC / early 2026-11-11
   local time.
 - Worktree: `job/v2-t2-fleet-capacity`, based on `ed3e9c6` (`origin/main` at the time).
-- Binary under test: built with `cargo build -p vowp-cli --bin vowp`; it reports
-  `vowp 0.1.0` (the package version during the v0.2 pre-release), SHA-256
+- Binary under test: built with `cargo build -p stackspirit-cli --bin stackspirit`; it reports
+  `stackspirit 0.1.0` (the package version during the v0.2 pre-release), SHA-256
   `8a2f62b252718178ed9c242eeb27f2393975f7c4968c88f886b7517bfe7ad32e`.
 - Rig: `bash scripts/acceptance/rig.sh up --name t2 --variant sudo --no-build`.
-  Home container `vowp-acceptance-t2-home`, image `vowp-acceptance/vps:sudo`
+  Home container `stackspirit-acceptance-t2-home`, image `stackspirit-acceptance/vps:sudo`
   (`sha256:3c19867d4d633df0ca5f0dda7fa06300e69816a3857c1488be05184c915011ab`),
   Ubuntu 24.04 with sshd, git, tmux, sqlite3 and the rig fixtures.
-- Private tmux: `TMUX_TMPDIR=/home/vowp/.acceptance/tmux`, socket
-  `vowp-acceptance-t2`. The host home, host `~/.vowp` and host tmux server were never
+- Private tmux: `TMUX_TMPDIR=/home/stackspirit/.acceptance/tmux`, socket
+  `stackspirit-acceptance-t2`. The host home, host `~/.stackspirit` and host tmux server were never
   touched.
-- Home under test: `/home/vowp/acceptance/t2/home`, a temporary `VOWP_HOME`.
+- Home under test: `/home/stackspirit/acceptance/t2/home`, a temporary `STACKSPIRIT_HOME`.
 - No real harness, model, network or secret was used. Every worker was the rig's fake
   harness. The only injected host data is the two forced memory-pressure samples
   described under test 3; the broken project's needs cycle is fixture data.
@@ -37,9 +37,9 @@ checkout builds its adapter registry in the wrong directory. Both are recorded i
 The commands below use these shell variables inside the home container:
 
 ```sh
-V=/home/vowp/bin/vowp
-H=/home/vowp/acceptance/t2/home
-E=/home/vowp/evidence
+V=/home/stackspirit/bin/stackspirit
+H=/home/stackspirit/acceptance/t2/home
+E=/home/stackspirit/evidence
 ```
 
 ### Test configuration
@@ -51,7 +51,7 @@ missing. With the fixture as generated, every worker run was refused before the 
 started:
 
 ```text
-ERROR l2 run for alpha-1 failed to start: refused: working directory /home/vowp/projects/alpha-wt/alpha-1 is outside the allow-list
+ERROR l2 run for alpha-1 failed to start: refused: working directory /home/stackspirit/projects/alpha-wt/alpha-1 is outside the allow-list
 ```
 
 The acceptance run therefore sets one explicit worktree root per project and commits it
@@ -59,7 +59,7 @@ in the fixture checkout (a clean main checkout is a merge-queue requirement):
 
 ```toml
 [project]
-worktree_root = "/home/vowp/acceptance/t2/worktrees/<name>"
+worktree_root = "/home/stackspirit/acceptance/t2/worktrees/<name>"
 ```
 
 The home's node config `<home>/config.toml` sets `tick_secs = 1` so the test does not
@@ -70,15 +70,15 @@ wait a minute per supervisor tick; the fixture project configs already set
 
 ### Fixture
 
-A fresh home was created from a throwaway bootstrap checkout with `vowp init`, the
+A fresh home was created from a throwaway bootstrap checkout with `stackspirit init`, the
 bootstrap project was removed from the registry, and three fixture projects were
 generated:
 
 ```sh
-bash scripts/acceptance/rig.sh fixture --name t2 hello /home/vowp/projects/alpha
-bash scripts/acceptance/rig.sh fixture --name t2 memory-hog /home/vowp/projects/bravo \
+bash scripts/acceptance/rig.sh fixture --name t2 hello /home/stackspirit/projects/alpha
+bash scripts/acceptance/rig.sh fixture --name t2 memory-hog /home/stackspirit/projects/bravo \
     --hog-mb 256 --hog-hold 6
-bash scripts/acceptance/rig.sh fixture --name t2 hello /home/vowp/projects/broken
+bash scripts/acceptance/rig.sh fixture --name t2 hello /home/stackspirit/projects/broken
 ```
 
 `alpha` had three build jobs (`alpha-1`…`alpha-3`), `bravo` had three build jobs
@@ -94,20 +94,20 @@ sqlite3 "$H/projects/broken/project.db" \
      ('broken-2','broken-1','needs','$NOW');"
 ```
 
-`vowp project add` was run for each checkout. When run from the home (not from inside
-the checkout) it exited 1 with `vowp: io: No such file or directory` for the projects
+`stackspirit project add` was run for each checkout. When run from the home (not from inside
+the checkout) it exited 1 with `stackspirit: io: No such file or directory` for the projects
 with a custom harness mapping, although the registry row and project database were
 created. Running it again from inside the checkout succeeded; that defect is open item
 2. The registry before the run was:
 
 ```text
 NAME    STATE   WEIGHT  PATH
-alpha   active  1       /home/vowp/projects/alpha
-bravo   active  1       /home/vowp/projects/bravo
-broken  active  1       /home/vowp/projects/broken
+alpha   active  1       /home/stackspirit/projects/alpha
+bravo   active  1       /home/stackspirit/projects/bravo
+broken  active  1       /home/stackspirit/projects/broken
 ```
 
-The supervisor was started with `vowp --home "$H" up --detach`. It sampled the host and
+The supervisor was started with `stackspirit --home "$H" up --detach`. It sampled the host and
 chose the measured auto target **6** workers (the CPU fit,
 `floor(8 × 0.85 / 1.0)`, was the binding limit for the default estimate); the project
 worker limit is a preference, not a cap.
@@ -239,7 +239,7 @@ memory-heavy worker, not a claim that the 512 MiB hog alone drove host pressure 
 ```sh
 AT=$(date -u -d '+20 seconds' +%Y-%m-%dT%H:%M:%S.000Z)
 for PRESSURE in 14.2 15.0; do
-  sqlite3 "$H/vowp.db" "
+  sqlite3 "$H/stackspirit.db" "
     INSERT INTO host_samples (
       at, interval_secs, mem_total_bytes, mem_available_bytes, swap_used_bytes,
       load1, load5, load15, cpu_count, cpu_quota_cores, disk_free_home_bytes,
@@ -254,7 +254,7 @@ for PRESSURE in 14.2 15.0; do
 done
 ```
 
-`capacity show` then reported the brake, and `vowp project resume hog` let the next tick
+`capacity show` then reported the brake, and `stackspirit project resume hog` let the next tick
 try to dispatch `hog-2`:
 
 ```json
@@ -331,33 +331,33 @@ is a release-candidate blocker and must be re-run after E3 merges.
    `[node].cwd_allow`. A fixture with the default config therefore refuses every run
    with `refused: working directory ... is outside the allow-list`. The acceptance run
    worked around it by setting and committing `worktree_root` per project.
-   Suggested owner paths: `crates/vowp-core/src/session/service.rs`,
-   `crates/vowp-core/src/session/switch.rs`, and/or
-   `crates/vowp-cli/src/cmd/project.rs` (persist the resolved default when a project is
+   Suggested owner paths: `crates/stackspirit-core/src/session/service.rs`,
+   `crates/stackspirit-core/src/session/switch.rs`, and/or
+   `crates/stackspirit-cli/src/cmd/project.rs` (persist the resolved default when a project is
    registered).
 2. **Fix job: `project add` from outside a checkout fails to prepare the project.**
    With a fixture whose harness mapping is a relative path, running
-   `vowp --home "$H" project add /home/vowp/projects/io-check` from the home exits 1
-   with `vowp: io: No such file or directory (os error 2)`. The registry row and
+   `stackspirit --home "$H" project add /home/stackspirit/projects/io-check` from the home exits 1
+   with `stackspirit: io: No such file or directory (os error 2)`. The registry row and
    project database are created anyway; running the same command from inside the
    checkout exits 0 (`already registered`). The cause is that `register_checkout()`
    loads the project config with `project.path = None` and
    `AdapterRegistry::from_config()` resolves the relative mapping against the current
-   directory. Suggested owner paths: `crates/vowp-cli/src/cmd/project.rs` (set
-   `config.project.path` before `prepare`) or `crates/vowp-core/src/deps.rs`
+   directory. Suggested owner paths: `crates/stackspirit-cli/src/cmd/project.rs` (set
+   `config.project.path` before `prepare`) or `crates/stackspirit-core/src/deps.rs`
    (`mapping_path` should resolve against the config file's directory).
 3. **Advisor acceptance is not complete until E3 merges.** `v2-e3-advisor` is a separate
    Wave 4 card; the T2 `needs` list in the plan names E2, C2 and T0, not E3. Re-run
    3c after E3, or add E3 to T2's needs in a future revision. The expected shape is the
    §6.4 advice row and a `decision` inbox item titled `Capacity: …` (the spec's §16
    deviation from the plan's "capacity" kind), applied with
-   `vowp capacity set --target N` only after the owner answers yes.
+   `stackspirit capacity set --target N` only after the owner answers yes.
 4. **Observation, not a product failure: the fake worker log is never written.** The
    fixture's `[harnesses.acceptance-hello]` lists `env_pass =
-   ["VOWP_ACCEPTANCE_WORKER_LOG"]`, but `env_pass` is resolved through the vault as
+   ["STACKSPIRIT_ACCEPTANCE_WORKER_LOG"]`, but `env_pass` is resolved through the vault as
    secret names, not from the supervisor's process environment. Every turn logged
-   `vault secret VOWP_ACCEPTANCE_WORKER_LOG is not set; not injected` and
-   `/home/vowp/evidence/t2-worker.log` stayed empty. The acceptance run used the run
+   `vault secret STACKSPIRIT_ACCEPTANCE_WORKER_LOG is not set; not injected` and
+   `/home/stackspirit/evidence/t2-worker.log` stayed empty. The acceptance run used the run
    timestamps and `run_usage` rows from the databases instead. This is a T0 fixture
    documentation mismatch; the rig's README should not promise the log without storing
    the value as a secret.
@@ -365,28 +365,28 @@ is a release-candidate blocker and must be re-run after E3 merges.
 ## How to reproduce
 
 On a fresh rig (`bash scripts/acceptance/rig.sh up --name t2 --variant sudo --no-build`),
-copy the built `vowp` into the home container, then inside the home container:
+copy the built `stackspirit` into the home container, then inside the home container:
 
 ```sh
-V=/home/vowp/bin/vowp
-H=/home/vowp/acceptance/t2/home
-E=/home/vowp/evidence
+V=/home/stackspirit/bin/stackspirit
+H=/home/stackspirit/acceptance/t2/home
+E=/home/stackspirit/evidence
 ```
 
-1. Create a bootstrap checkout, `vowp --home "$H" init`, `vowp --home "$H" project rm
+1. Create a bootstrap checkout, `stackspirit --home "$H" init`, `stackspirit --home "$H" project rm
    bootstrap --yes`. Write `<home>/config.toml` with `[node] tick_secs = 1` and
    `max_workers = 4`.
 2. Generate `alpha` (`hello`), `bravo` (`memory-hog --hog-mb 256 --hog-hold 6`) and
    `broken` (`hello`) with the host command
    `bash scripts/acceptance/rig.sh fixture --name t2 <kind> <path>` (inside the home
-   container the same script is `/opt/vowp-acceptance/fixtures/project.sh`). Add and
+   container the same script is `/opt/stackspirit-acceptance/fixtures/project.sh`). Add and
    commit the explicit
-   `worktree_root` shown above in each project, then run `vowp --home "$H" project add .`
+   `worktree_root` shown above in each project, then run `stackspirit --home "$H" project add .`
    from inside each checkout. Seed three jobs in `alpha` and `bravo`, two in `broken`,
    and insert the two `needs` edges shown in the test 2 fixture.
-3. `vowp --home "$H" up --detach`. Observe `vowp --home "$H" fleet status` while both
+3. `stackspirit --home "$H" up --detach`. Observe `stackspirit --home "$H" fleet status` while both
    projects have running jobs, then wait for `alpha` and `bravo` to be `done`; check
-   `vowp --home "$H" project ls` and `fleet inbox` for the broken project's pause.
+   `stackspirit --home "$H" project ls` and `fleet inbox` for the broken project's pause.
 4. For the override, run the `capacity set` commands in 3a. For the brake, add the
    `hog` project, run `hog-1`, pause the project, add `hog-2`, insert the two
    `pressure_mem_avg10` samples at `now + 20 s`, run `capacity show`, resume the project
@@ -394,7 +394,7 @@ E=/home/vowp/evidence
    finish.
 
 The evidence files from this run were kept outside the repository in the container's
-`/home/vowp/evidence` (now removed with the rig); the key documents are
+`/home/stackspirit/evidence` (now removed with the rig); the key documents are
 `t2-status-during-3s.json`, `t2-status-during-6s.json`, `t2-status-final.json`,
 `t2-worker-runs.txt`, `t3-capacity-before.json`, `t3-set-refused.json`,
 `t3-set-override.json`, `t3-capacity-brake.json`, `t3-queue-brake.json`,
@@ -403,13 +403,13 @@ The evidence files from this run were kept outside the repository in the contain
 ## Gate status on the rebased tree
 
 The first merge-queue attempt on the rebased branch failed `cargo test --workspace` in
-`vowp-core --test switch`; the merge log was truncated to the test binary line and did
+`stackspirit-core --test switch`; the merge log was truncated to the test binary line and did
 not contain the panic. The test and the full suite pass on the same rebased tree:
 
 ```text
 cargo fmt --all -- --check                              exit 0
 cargo clippy --workspace --all-targets -- -D warnings   exit 0
-cargo test -p vowp-core --test switch                   17 passed; 0 failed
+cargo test -p stackspirit-core --test switch                   17 passed; 0 failed
 cargo test --workspace                                  exit 0
 ```
 

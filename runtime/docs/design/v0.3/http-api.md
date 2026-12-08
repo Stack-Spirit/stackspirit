@@ -6,12 +6,12 @@ job-detail snapshot SSE streams, the cost, inbox and nodes snapshot SSE streams,
 token-gated writes
 (inbox answer, local session switch, ASIF import and the seven job actions) and the ASIF
 download are implemented in
-`crates/vowp-daemon`, and `vowp up` starts the daemon as a separate child process; the rest of
+`crates/stackspirit-daemon`, and `vowp up` starts the daemon as a separate child process; the rest of
 this note is design. The daemon is not part of v0.2. Nothing here is implemented in v0.1.
 
 ## First slice (implemented)
 
-`crates/vowp-daemon` ships a library and the `vowp-daemon` binary:
+`crates/stackspirit-daemon` ships a library and the `vowp-daemon` binary:
 
 `vowp-daemon [--home <dir>] [--project <name>] [--port <n>]`
 
@@ -132,8 +132,8 @@ Served endpoints; every response is JSON except the SSE streams and the static p
   remote or SSH switch.
 - `POST /api/v1/jobs/{id}/retry`, `POST /api/v1/jobs/{id}/park` and
   `POST /api/v1/jobs/{id}/cancel` — the three token-gated job actions. Each validates the
-  current state with `vowp_graph::transition` and queues exactly one
-  `vowp_core::requests::Request` on the writable, non-creating store; the supervisor applies
+  current state with `stackspirit_graph::transition` and queues exactly one
+  `stackspirit_core::requests::Request` on the writable, non-creating store; the supervisor applies
   it on its next tick and the handler never changes the job row. Retry follows the CLI:
   `failed` queues `retry_job`, `stalled` queues `retry_job` (the same `KeeperRestart` event
   the CLI applies) and `parked` queues `resolve_job`; every other state is `409`. Park accepts
@@ -150,8 +150,8 @@ Served endpoints; every response is JSON except the SSE streams and the static p
   There is no direct state write and no other job action route.
 - `POST /api/v1/jobs/{id}/nudge`, `POST /api/v1/jobs/{id}/restart`,
   `POST /api/v1/jobs/{id}/replan` and `POST /api/v1/jobs/{id}/fail` — the four keeper job
-  actions. Each validates the current state with `vowp_graph::transition` and queues exactly
-  one `vowp_core::requests::Request` on the writable, non-creating store; the supervisor
+  actions. Each validates the current state with `stackspirit_graph::transition` and queues exactly
+  one `stackspirit_core::requests::Request` on the writable, non-creating store; the supervisor
   applies it on its next tick and the handler never changes the job row. Nudge
   (`KeeperNudge { text: None }` → `nudge_job`) and restart (`KeeperRestart` →
   `restart_job`) accept only `stalled`. Fail (`KeeperFail` → `fail_job`) accepts only
@@ -215,7 +215,7 @@ Served endpoints; every response is JSON except the SSE streams and the static p
 The whole live-window contract for the six snapshot endpoints (board, jobs list/detail, cost,
 inbox and nodes) is in [`v0.5/live-streams.md`](../v0.5/live-streams.md).
 
-The new wire documents are exported from `vowp_protocol::api` and `schema::all_schemas()`:
+The new wire documents are exported from `stackspirit_protocol::api` and `schema::all_schemas()`:
 `Health`, `Board`, `BoardRun`, `BoardLimit`, `Page<T>`, `JobPage`, `RunPage`,
 `GateResultPage`, `JobAction`, `JobActionResponse`, `SessionPage`, `NodePage`, `SessionDetail`,
 `EventPage`, `InboxPage`,
@@ -361,8 +361,8 @@ the cost dashboard and third-party tools do not have to shell out to `vowp`:
   implemented in this slice. The window's capsule view remains later.
 - `POST /api/v1/jobs/{id}/retry|park|cancel` and
   `POST /api/v1/jobs/{id}/nudge|restart|replan|fail` — enqueue the existing
-  `vowp_core::requests::Request`; implemented in this slice. The daemon validates the state
-  with `vowp_graph::transition`, queues exactly one request and never duplicates the state
+  `stackspirit_core::requests::Request`; implemented in this slice. The daemon validates the state
+  with `stackspirit_graph::transition`, queues exactly one request and never duplicates the state
   machine or writes the job row.
 - `POST /api/v1/sessions/{id}/switch` — run the same `SessionService` switch path as
   `vowp session switch`; implemented in this slice for the local node. The v0.1 request queue
@@ -387,7 +387,7 @@ error in v0.1 and should be tolerated as opaque in v0.3. The API sends the envel
 wrapping the payload, so a stored log line and an SSE `data:` value are the same object.
 
 `Job`, `Session`, `Run`, `GateResult`, `Switch`, `Capsule`, `Limit`, `Cost` and `LedgerEntry` are
-served in their `vowp-protocol` JSON form. The new document and transport types are:
+served in their `stackspirit-protocol` JSON form. The new document and transport types are:
 
 - `Health { version, node, project, schema_version, heartbeat }` — the `/api/v1/health` document.
   `version` is the binary version, `node` and `project` are names, `schema_version` is the integer
@@ -471,12 +471,12 @@ exception above.
 
 ## Existing crates it builds on
 
-- `vowp-store` — `Store`, `JobFilter`, `SessionFilter`, `event_rows`, `cost_totals`, `list_inbox`.
-- `vowp-core` — `Deps`, `BoardSnapshot::collect`, `SessionService` (the store-injected switch),
+- `stackspirit-store` — `Store`, `JobFilter`, `SessionFilter`, `event_rows`, `cost_totals`, `list_inbox`.
+- `stackspirit-core` — `Deps`, `BoardSnapshot::collect`, `SessionService` (the store-injected switch),
   the ASIF export/import facade, `requests::Request` and the ledger query.
-- `vowp-protocol` — every served type and `schema::all_schemas`.
-- `vowp-cli` — keep as the first client; its `--json` shapes are the reference for the API.
-- New `vowp-daemon` crate proposed: `axum` + `tokio` live here, not in `vowp-core`.
+- `stackspirit-protocol` — every served type and `schema::all_schemas`.
+- `stackspirit-cli` — keep as the first client; its `--json` shapes are the reference for the API.
+- New `stackspirit-daemon` crate proposed: `axum` + `tokio` live here, not in `stackspirit-core`.
 
 ## Non-goals
 
@@ -518,7 +518,7 @@ exception above.
 
 ## First-issue-sized slice
 
-Implemented: `crates/vowp-daemon` opens an existing node home read-only for reads
+Implemented: `crates/stackspirit-daemon` opens an existing node home read-only for reads
 (and writable-but-non-creating for the writes) and serves
 `GET /api/v1/health`, `GET /api/v1/board`, `GET /api/v1/board/stream`, `GET /api/v1/jobs`,
 `GET /api/v1/jobs/stream`,

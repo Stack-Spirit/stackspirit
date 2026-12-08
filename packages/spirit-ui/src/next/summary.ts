@@ -13,7 +13,10 @@ export interface ProjectSummary {
   name: string;
   state: string;
   running: number;
+  /** Ready-lane jobs whose dependencies are met. */
   ready: number;
+  /** Ready-lane jobs queued behind another job (`pending`). */
+  queued: number;
   review: number;
   blocked: number;
   /** Real completed count from `jobs_by_state` (done + replanned). */
@@ -29,7 +32,7 @@ export type NodeTone = "ok" | "neutral" | "info" | "warn" | "danger" | "faint";
 /** Lanes in the order the node map and row filters show them. */
 export const LANE_INFO: ReadonlyArray<{ key: LaneKey; label: string; tone: NodeTone }> = [
   { key: "running", label: "Running", tone: "ok" },
-  { key: "ready", label: "Queued / Waiting", tone: "neutral" },
+  { key: "ready", label: "Ready / Queued", tone: "neutral" },
   { key: "review_fix", label: "In review / fixing", tone: "info" },
   { key: "parked_blocked", label: "Needs attention", tone: "warn" },
   { key: "done", label: "Done", tone: "faint" },
@@ -58,27 +61,61 @@ function laneJobs(lanes: JobLanes, key: LaneKey): JobCardView[] {
   return lanes[key];
 }
 
-const CHILD_JOB = /^(.+)-(?:fix|verify)-[^-].*$/;
+/** Rank of a `-fix-N` / `-verify-N[-gK][-rM]` attempt: generation, then index, then retry. */
+function childRank(jobId: string): { parent: string; kind: string; rank: [number, number, number] } | null {
+  const match = /^(.+)-(fix|verify)-(\d+)(?:-g(\d+))?(?:-r(\d+))?$/.exec(jobId);
+  if (!match) return null;
+  return {
+    parent: match[1] ?? "",
+    kind: match[2] ?? "",
+    rank: [Number(match[4] ?? 0), Number(match[3]), Number(match[5] ?? 0)],
+  };
+}
+
+function rankGreater(a: [number, number, number], b: [number, number, number]): boolean {
+  for (let i = 0; i < 3; i += 1) {
+    if (a[i] !== b[i]) return (a[i] ?? 0) > (b[i] ?? 0);
+  }
+  return false;
+}
 
 /**
- * A retired failed/cancelled `*-fix-*` or `*-verify-*` child whose parent job is already
- * `replanned` or `done`: it can no longer need a decision, so Needs attention hides it.
- * Genuine failures (parent still live, or not a child job) stay visible.
+ * A retired failed/cancelled/stalled `*-fix-N` or `*-verify-N` child: it can no longer need a
+ * decision, so Needs attention and the work graph hide it. It is retired unless its parent is
+ * still active (running, ready, review/fix, or parked) and no newer sibling attempt exists.
+ * Parked jobs and non-child jobs always stay visible. Mirrors the MCP App's `withoutRetired`.
  */
 export function isRetiredChild(job: JobCardView, fleet: FleetView): boolean {
-  if (!/fail|cancel/i.test(job.state)) return false;
-  const parentId = CHILD_JOB.exec(job.job_id)?.[1];
-  if (!parentId) return false;
+  if (!/fail|cancel|stall/i.test(job.state)) return false;
+  const child = childRank(job.job_id);
+  if (!child) return false;
+  const sameProject = (card: JobCardView) => card.project === job.project;
+  const parentActive =
+    [...fleet.lanes.running, ...fleet.lanes.ready, ...fleet.lanes.review_fix].some(
+      (card) => sameProject(card) && card.job_id === child.parent,
+    ) ||
+    fleet.lanes.parked_blocked.some(
+      (card) => sameProject(card) && card.job_id === child.parent && card.state === "parked",
+    );
+  if (!parentActive) return true;
   const cards = [
-    ...fleet.lanes.done,
-    ...(fleet.lanes.history ?? []),
     ...fleet.lanes.running,
     ...fleet.lanes.ready,
     ...fleet.lanes.review_fix,
     ...fleet.lanes.parked_blocked,
+    ...fleet.lanes.done,
+    ...(fleet.lanes.history ?? []),
   ];
-  const parent = cards.find((card) => card.job_id === parentId && card.project === job.project);
-  return parent !== undefined && /^(replanned|done)$/.test(parent.state);
+  return cards.some((card) => {
+    if (!sameProject(card)) return false;
+    const other = childRank(card.job_id);
+    return (
+      other !== null &&
+      other.parent === child.parent &&
+      other.kind === child.kind &&
+      rankGreater(other.rank, child.rank)
+    );
+  });
 }
 
 /** Every active job of a project, before any stage promotion. */
@@ -101,7 +138,7 @@ export interface StageChild {
 
 const STAGE_CHILD = /^(.+)-(verify|fix)-(\d+)(?:-g\d+)?(?:-r\d+)?$/;
 
-/** Parses a Review/Fix child id, including VOWP's `-gN` generation and `-rN` retry suffixes. */
+/** Parses a Review/Fix child id, including StackSpirit's `-gN` generation and `-rN` retry suffixes. */
 export function parseStageChild(jobId: string): StageChild | null {
   const match = STAGE_CHILD.exec(jobId);
   if (!match) return null;
@@ -280,7 +317,7 @@ export function findJob(fleet: FleetView | null, project: string, jobId: string)
   return rawProjectJobs(fleet, project).find((item) => item.job.job_id === jobId) ?? null;
 }
 
-/** A job reads as failed when VOWP put it in the attention lane with a failure state. */
+/** A job reads as failed when StackSpirit put it in the attention lane with a failure state. */
 export function jobTone(item: ProjectJob): NodeTone {
   if (item.lane === "parked_blocked" && /fail|error|crash/i.test(item.job.state)) return "danger";
   return LANE_INFO.find((lane) => lane.key === item.lane)?.tone ?? "neutral";
@@ -306,11 +343,61 @@ export function jobPhase(item: ProjectJob): string | null {
   return null;
 }
 
-/** Why a queued job is waiting. Uses VOWP's `waiting_reason`, else the queue state. */
-export function waitReason(job: JobCardView): string {
+/** Why the dispatcher holds a queued job. Unknown kinds from newer runtimes fall back to StackSpirit text. */
+export interface WaitReasonView {
+  kind: "slots" | "owns" | "deps" | "provider" | "profile" | "limit" | "capacity" | (string & {});
+  /** Jobs or providers involved: blocking jobs, unmet dependencies, the limited provider. */
+  with?: string[];
+  /** Safe extra text, such as overlapping globs. */
+  detail?: string | null;
+}
+
+/** A job card that may carry the typed `wait_reason`; older bridges omit it. */
+export type JobWithWait = JobCardView & { wait_reason?: WaitReasonView | null };
+
+/**
+ * Why a queued job is waiting. Prefers the runtime's typed `wait_reason`, then StackSpirit's
+ * `waiting_reason` text, then the queue state. `freeWorkers` (when known) stops the fallback
+ * from ever claiming a slot shortage while slots are free.
+ */
+export function waitReason(job: JobWithWait, freeWorkers?: number): string {
+  const typed = job.wait_reason;
+  const who = typed?.with?.filter(Boolean).join(", ") ?? "";
+  switch (typed?.kind) {
+    case "owns":
+      if (who) return `Held for shared files in use by ${who}`;
+      break;
+    case "deps":
+      if (who) return `Queued behind ${who}`;
+      break;
+    case "slots":
+      return "No free worker slot yet";
+    case "limit":
+      return who ? `The ${who} limit has to reset first` : "A provider limit has to reset first";
+    case "provider":
+      return who ? `No free ${who} session yet` : "No free provider session yet";
+    case "profile":
+      return who ? `The ${who} profile has to be configured first` : "Its profile has to be configured first";
+    case "capacity":
+      return "No free capacity yet";
+  }
   const reason = job.reason?.trim();
   if (reason) return reason;
-  return job.state === "pending" ? "Waiting on its dependencies" : "Waiting for a free worker slot";
+  if (job.state === "pending") return "Queued behind its dependencies";
+  return freeWorkers !== undefined && freeWorkers > 0
+    ? "Ready; the dispatcher has not started it yet"
+    : "No free worker slot yet";
+}
+
+/** Job state wording: `pending` (held by `needs`) is Queued; anything else in the ready lane is Ready. */
+export function readyOrQueued(job: JobCardView): "Ready" | "Queued" {
+  return job.state === "pending" ? "Queued" : "Ready";
+}
+
+/** Badge label for a job: Ready/Queued for the ready lane, otherwise its lane label. */
+export function jobStateLabel(item: ProjectJob): string {
+  if (item.lane === "ready") return readyOrQueued(item.job);
+  return LANE_INFO.find((entry) => entry.key === item.lane)?.label ?? item.job.state;
 }
 
 export function jobName(job: JobCardView): string {
@@ -326,7 +413,8 @@ export function projectSummaries(fleet: FleetView | null): ProjectSummary[] {
     name: project.name,
     state: project.state,
     running: count(running, project.name),
-    ready: count(fleet.lanes.ready, project.name),
+    ready: count(fleet.lanes.ready.filter((job) => job.state !== "pending"), project.name),
+    queued: count(fleet.lanes.ready.filter((job) => job.state === "pending"), project.name),
     review:
       (project.jobs_by_state.gating ?? 0) +
       (project.jobs_by_state.reviewing ?? 0) +
@@ -367,6 +455,8 @@ export interface DagNode {
   title: string;
   kind: DagKind;
   state: DagState;
+  /** Badge wording: Ready or Queued for waiting jobs, else the state label. */
+  stateLabel: string;
   tone: NodeTone;
   /** Verbose metadata line: phase, provider, harness and model, or the wait reason. */
   sub: string;
@@ -424,7 +514,7 @@ export const KIND_LABEL: Record<DagKind, string> = { root: "Orchestrator", build
 export const STATE_LABEL: Record<DagState, string> = {
   root: "Active",
   active: "Active",
-  queued: "Queued",
+  queued: "Ready / Queued",
   attention: "Needs attention",
 };
 
@@ -505,6 +595,7 @@ export function layoutDag(
       title: `${project} orchestrator`,
       kind: "root",
       state: "root",
+      stateLabel: STATE_LABEL.root,
       tone: "ok",
       sub: rootSub,
       model: null,
@@ -530,10 +621,11 @@ export function layoutDag(
       title: jobName(item.job),
       kind: dagKind(item.job.kind),
       state,
+      stateLabel: state === "queued" ? readyOrQueued(item.job) : STATE_LABEL[state],
       tone: jobTone(item),
       sub:
         wait !== null
-          ? `Waiting: ${wait}`
+          ? wait
           : [phase, model].filter(Boolean).join(" · ") ||
             (state === "attention" ? (item.job.reason ?? "needs attention") : `${item.job.kind} · ${item.job.role}`),
       model,

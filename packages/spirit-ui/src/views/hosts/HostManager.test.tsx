@@ -129,7 +129,7 @@ describe("Host Manager", () => {
     expect(screen.getAllByText("Add your VPS").length).toBeGreaterThan(0);
     const checks = screen.getByRole("list", { name: "What you need" });
     expect(within(checks).getByText(/SSH key or agent/)).toBeInTheDocument();
-    expect(within(checks).getByText(/VOWP on the host/)).toBeInTheDocument();
+    expect(within(checks).getByText(/StackSpirit on the host/)).toBeInTheDocument();
     expect(within(checks).getByText(/Host key verified/)).toBeInTheDocument();
   });
 });

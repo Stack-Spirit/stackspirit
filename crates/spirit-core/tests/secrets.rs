@@ -3,7 +3,7 @@
 //!
 //! Every test is hermetic. The list and remove tests use `FakeCommandRunner`; the set
 //! tests use a recording prompt runner or a tiny local `sh` script. Nothing here talks
-//! to a VOWP home, a real server or the owner's vault, and no fixture contains a
+//! to a STACKSPIRIT home, a real server or the owner's vault, and no fixture contains a
 //! real-looking key.
 
 use std::sync::{Arc, Mutex};
@@ -16,10 +16,11 @@ use spirit_core::ssh::command::{CommandOutput, CommandSpec};
 use spirit_core::ssh::{
     CommandRunner, FakeCommandRunner, SshOptions, SshTarget, SystemCommandRunner,
 };
-use spirit_core::time::Timestamp;
-use spirit_core::vowp::{
-    MockVowpClient, SecretEntry, SecretListView, SecretSetRequest, SshVowpClient, VowpClient,
+use spirit_core::stackspirit::{
+    MockStackspiritClient, SecretEntry, SecretListView, SecretSetRequest, SshStackspiritClient,
+    StackspiritClient,
 };
+use spirit_core::time::Timestamp;
 use spirit_core::wire::{parse_capacity_report, parse_fleet_status};
 
 const SECRETS_LIST: &str = r#"[
@@ -49,8 +50,8 @@ const SECRETS_DOCUMENT: &str = r#"{
   "storage": "vault_user"
 }"#;
 
-const FRESH: &str = include_str!("../fixtures/vowp/fleet-status-fresh.json");
-const CAPACITY: &str = include_str!("../fixtures/vowp/capacity-report-full.json");
+const FRESH: &str = include_str!("../fixtures/stackspirit/fleet-status-fresh.json");
+const CAPACITY: &str = include_str!("../fixtures/stackspirit/capacity-report-full.json");
 
 /// A test value split so the repository never contains a key-shaped literal.
 fn fake_value() -> String {
@@ -65,9 +66,9 @@ fn options() -> SshOptions {
     SshOptions::new("/tmp/opencode/known_hosts")
 }
 
-fn client_with(responses: Vec<CommandOutput>) -> (Arc<FakeCommandRunner>, SshVowpClient) {
+fn client_with(responses: Vec<CommandOutput>) -> (Arc<FakeCommandRunner>, SshStackspiritClient) {
     let fake = Arc::new(FakeCommandRunner::new(responses));
-    let client = SshVowpClient::new(fake.clone(), target(), options(), None);
+    let client = SshStackspiritClient::new(fake.clone(), target(), options(), None);
     (fake, client)
 }
 
@@ -96,7 +97,7 @@ fn entry(name: &str, last4: &str) -> SecretEntry {
 // ---------------------------------------------------------------------------
 
 #[tokio::test]
-async fn secret_list_parses_metadata_without_a_value_and_keeps_vowp_order() {
+async fn secret_list_parses_metadata_without_a_value_and_keeps_stackspirit_order() {
     let (fake, client) = client_with(vec![CommandOutput::ok(SECRETS_LIST)]);
     let view = client.secret_list().await.unwrap();
 
@@ -107,7 +108,7 @@ async fn secret_list_parses_metadata_without_a_value_and_keeps_vowp_order() {
             .map(|entry| entry.name.as_str())
             .collect::<Vec<_>>(),
         vec!["OPENAI_API_KEY", "DEEPSEEK_API_KEY"],
-        "VOWP order must be preserved"
+        "STACKSPIRIT order must be preserved"
     );
     assert_eq!(view.secrets[0].last4, "a1b2");
     assert_eq!(
@@ -154,7 +155,7 @@ async fn secret_list_accepts_a_storage_document_but_never_invents_a_mode() {
 }
 
 #[tokio::test]
-async fn secret_list_maps_the_vowp_05_mode_to_storage() {
+async fn secret_list_maps_the_stackspirit_05_mode_to_storage() {
     for mode in ["basic", "vault_user", "encrypted", "future_mode"] {
         let doc = format!(
             r#"{{"mode":"{mode}","secrets":[{{"name":"DEEPSEEK_API_KEY","last4":"3b35","created_at":"2026-11-15T09:00:00.000Z","updated_at":"2026-11-16T10:30:00.000Z"}}]}}"#
@@ -184,7 +185,7 @@ async fn secret_list_rejects_an_unsafe_mode() {
         let error = client.secret_list().await.unwrap_err();
         assert_eq!(
             error.code,
-            SpiritErrorCode::VowpIncompatible,
+            SpiritErrorCode::StackspiritIncompatible,
             "mode {mode:?}"
         );
     }
@@ -195,12 +196,12 @@ async fn secret_list_rejects_an_unsafe_metadata_row() {
     let unsafe_name = r#"[{"name":"lower_case","last4":"a1b2","created_at":"2026-11-15T09:00:00.000Z","updated_at":"2026-11-16T10:30:00.000Z"}]"#;
     let (_, client) = client_with(vec![CommandOutput::ok(unsafe_name)]);
     let error = client.secret_list().await.unwrap_err();
-    assert_eq!(error.code, SpiritErrorCode::VowpIncompatible);
+    assert_eq!(error.code, SpiritErrorCode::StackspiritIncompatible);
 
     let unsafe_last4 = r#"[{"name":"TEST_KEY","last4":"ab\ncd","created_at":"2026-11-15T09:00:00.000Z","updated_at":"2026-11-16T10:30:00.000Z"}]"#;
     let (_, client) = client_with(vec![CommandOutput::ok(unsafe_last4)]);
     let error = client.secret_list().await.unwrap_err();
-    assert_eq!(error.code, SpiritErrorCode::VowpIncompatible);
+    assert_eq!(error.code, SpiritErrorCode::StackspiritIncompatible);
 }
 
 // ---------------------------------------------------------------------------
@@ -216,7 +217,7 @@ async fn secret_remove_validates_the_name_before_any_command() {
 }
 
 #[tokio::test]
-async fn secret_remove_sends_yes_and_returns_the_vowp_outcome() {
+async fn secret_remove_sends_yes_and_returns_the_stackspirit_outcome() {
     let (fake, client) = client_with(vec![CommandOutput::ok(
         r#"{"name":"TEST_KEY","removed":true}"#,
     )]);
@@ -353,7 +354,7 @@ fn set_stream(last4: &str) -> Vec<u8> {
         "updated_at": "2026-11-16T10:30:00.000Z"
     });
     // A pty transcript: a control sequence, the exact hidden prompt, CRLF, then the
-    // pretty JSON VOWP prints.
+    // pretty JSON STACKSPIRIT prints.
     format!(
         "\u{1b}[2Kvalue for TEST_KEY: \r\n\u{1b}[?25l{}\r\n\u{1b}[?25h",
         serde_json::to_string_pretty(&json).unwrap()
@@ -368,7 +369,7 @@ async fn secret_set_writes_only_after_the_exact_prompt() {
         set_stream("9f8e"),
         PromptBehavior::Succeed,
     ));
-    let client = SshVowpClient::new(runner.clone(), target(), options(), None);
+    let client = SshStackspiritClient::new(runner.clone(), target(), options(), None);
     let request = SecretSetRequest::new("TEST_KEY", SecretString::new(value.clone())).unwrap();
 
     let debug_request = format!("{request:?}");
@@ -443,7 +444,7 @@ async fn secret_set_refuses_an_invalid_name_or_value_before_ssh() {
     assert!(
         SecretSetRequest::new(
             "TEST_KEY",
-            SecretString::new("x".repeat(spirit_core::vowp::SECRET_VALUE_MAX_BYTES + 1))
+            SecretString::new("x".repeat(spirit_core::stackspirit::SECRET_VALUE_MAX_BYTES + 1))
         )
         .is_err()
     );
@@ -457,7 +458,7 @@ async fn secret_set_prompt_timeout_is_typed_and_never_contains_the_value() {
         set_stream("9f8e"),
         PromptBehavior::Timeout,
     ));
-    let client = SshVowpClient::new(runner.clone(), target(), options(), None);
+    let client = SshStackspiritClient::new(runner.clone(), target(), options(), None);
     let request = SecretSetRequest::new("TEST_KEY", SecretString::new(value.clone())).unwrap();
 
     let error = client.secret_set(request).await.unwrap_err();
@@ -478,7 +479,7 @@ async fn secret_set_command_failure_never_echoes_the_pty_transcript() {
         String::from_utf8(set_stream("9f8e")).unwrap()
     );
     let runner = Arc::new(PromptRunner::new(stream.into_bytes(), PromptBehavior::Fail));
-    let client = SshVowpClient::new(runner, target(), options(), None);
+    let client = SshStackspiritClient::new(runner, target(), options(), None);
     let request = SecretSetRequest::new("TEST_KEY", SecretString::new(value.clone())).unwrap();
 
     let error = client.secret_set(request).await.unwrap_err();
@@ -583,10 +584,10 @@ async fn the_default_run_with_prompt_refuses_before_writing() {
 // Mock and trait defaults
 // ---------------------------------------------------------------------------
 
-fn mock() -> MockVowpClient {
+fn mock() -> MockStackspiritClient {
     let status = parse_fleet_status(FRESH.as_bytes()).unwrap().value;
     let capacity = parse_capacity_report(CAPACITY.as_bytes()).unwrap().value;
-    MockVowpClient::new(status, capacity)
+    MockStackspiritClient::new(status, capacity)
 }
 
 #[tokio::test]
@@ -612,8 +613,8 @@ async fn a_client_without_a_server_vault_refuses_all_three_calls() {
     struct BareClient;
 
     #[async_trait]
-    impl VowpClient for BareClient {
-        async fn probe(&self) -> Result<spirit_core::vowp::VowpProbe, SpiritError> {
+    impl StackspiritClient for BareClient {
+        async fn probe(&self) -> Result<spirit_core::stackspirit::StackspiritProbe, SpiritError> {
             Err(SpiritError::new(SpiritErrorCode::Gate, "no probe"))
         }
         async fn fleet_status(&self) -> Result<spirit_core::wire::FleetStatus, SpiritError> {

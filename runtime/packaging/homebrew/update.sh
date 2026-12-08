@@ -1,16 +1,14 @@
 #!/bin/sh
-# update.sh — fill packaging/homebrew/vowp.rb from a release SHA256SUMS file.
+# update.sh — fill packaging/homebrew/stackspirit.rb from a release SHA256SUMS file.
 #
-# Usage: update.sh [--product vowp|stackspirit] <version> [SHA256SUMS] [formula]
+# Usage: update.sh <version> [SHA256SUMS] [formula]
 #
-# --product stackspirit fills the private stackspirit.rb from the private
-# stackspirit-<version>-<target>.tar.gz hashes. There is no public default URL
-# for it: pass a SHA256SUMS path or set STACKSPIRIT_RELEASE_BASE_URL.
-#
+# The formula is filled from the stackspirit-<version>-<target>.tar.gz hashes.
 # With no SHA256SUMS path, the file is downloaded from
 # https://github.com/Stack-Spirit/stackspirit/releases/download/v<version>/SHA256SUMS
-# (override the base with VOWP_RELEASE_BASE_URL). The formula path defaults to
-# vowp.rb next to this script. Nothing is published; commit the tap separately.
+# (override the base with STACKSPIRIT_RELEASE_BASE_URL). The formula path defaults
+# to stackspirit.rb next to this script. Nothing is published; commit the tap
+# separately.
 
 set -eu
 
@@ -18,27 +16,23 @@ PROGRAM=update.sh
 SCRIPT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 DEFAULT_RELEASE_BASE_URL=https://github.com/Stack-Spirit/stackspirit/releases/download
 FORMULA=
-PRODUCT=vowp
+PRODUCT=stackspirit
 CHECKSUMS=
 TMP_DIR=
 
 usage() {
     cat <<'EOF'
-Usage: update.sh [--product vowp|stackspirit] <version> [SHA256SUMS] [formula]
+Usage: update.sh <version> [SHA256SUMS] [formula]
 
 Fill the Homebrew formula with the version and the four archive SHA256 hashes
 from a release SHA256SUMS file. When SHA256SUMS is omitted it is downloaded
 from
 https://github.com/Stack-Spirit/stackspirit/releases/download/v<version>/SHA256SUMS
-by default (override with VOWP_RELEASE_BASE_URL). The formula defaults to
-vowp.rb next to this script.
+by default. The formula defaults to stackspirit.rb next to this script.
 
 Environment:
-  VOWP_RELEASE_BASE_URL          release download base URL (vowp)
-  STACKSPIRIT_RELEASE_BASE_URL   private release base URL (stackspirit; required
-                                 when SHA256SUMS is not given)
-
-With --product stackspirit the formula defaults to stackspirit.rb.
+  STACKSPIRIT_RELEASE_BASE_URL   release download base URL (default: the
+                                 Stack-Spirit/stackspirit GitHub releases)
 EOF
 }
 
@@ -56,15 +50,6 @@ case "${1:-}" in
         usage
         exit 0
         ;;
-    --product)
-        [ "$#" -ge 2 ] || die "--product needs vowp or stackspirit"
-        PRODUCT=$2
-        shift 2
-        ;;
-esac
-case "$PRODUCT" in
-    vowp|stackspirit) ;;
-    *) die "unknown product: $PRODUCT (use vowp or stackspirit)" ;;
 esac
 
 [ "$#" -ge 1 ] || {
@@ -93,12 +78,7 @@ if ! printf '%s\n' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z
 fi
 
 if [ -z "$CHECKSUMS" ]; then
-    if [ "$PRODUCT" = stackspirit ]; then
-        base=${STACKSPIRIT_RELEASE_BASE_URL:-}
-        [ -n "$base" ] || die "set STACKSPIRIT_RELEASE_BASE_URL or pass a SHA256SUMS path; the private release has no public URL"
-    else
-        base=${VOWP_RELEASE_BASE_URL:-$DEFAULT_RELEASE_BASE_URL}
-    fi
+    base=${STACKSPIRIT_RELEASE_BASE_URL:-$DEFAULT_RELEASE_BASE_URL}
     base=${base%/}
     case "$base" in
         https://*) curl_proto='=https' ;;
@@ -106,7 +86,7 @@ if [ -z "$CHECKSUMS" ]; then
         http://*) die "refusing an insecure release URL: $base" ;;
         *) die "invalid release URL: $base" ;;
     esac
-    TMP_DIR=$(mktemp -d "${TMPDIR:-/tmp}/vowp-homebrew.XXXXXX") || die "mktemp failed"
+    TMP_DIR=$(mktemp -d "${TMPDIR:-/tmp}/stackspirit-homebrew.XXXXXX") || die "mktemp failed"
     trap 'rm -rf "$TMP_DIR"' 0 1 2 15
     url="$base/v$VERSION/SHA256SUMS"
     note "downloading $url"
@@ -157,7 +137,7 @@ hash_x86_64_apple=$(checked_hash x86_64-apple-darwin)
 hash_aarch64_linux=$(checked_hash aarch64-unknown-linux-gnu)
 hash_x86_64_linux=$(checked_hash x86_64-unknown-linux-gnu)
 
-out=$(mktemp "${TMPDIR:-/tmp}/vowp-formula.XXXXXX") || die "mktemp failed"
+out=$(mktemp "${TMPDIR:-/tmp}/stackspirit-formula.XXXXXX") || die "mktemp failed"
 trap 'rm -f "$out"; if [ -n "$TMP_DIR" ]; then rm -rf "$TMP_DIR"; fi' 0 1 2 15
 
 # Replace the version and each platform sha256 by reading the surrounding
@@ -210,7 +190,7 @@ if ! awk \
     die "formula must have one version line and four platform sha256 lines: $FORMULA"
 fi
 
-if grep -Eq '__VOWP_|__STACKSPIRIT_|__SHA256_' "$out"; then
+if grep -Eq '__STACKSPIRIT_|__SHA256_' "$out"; then
     die "formula still contains placeholders after the update"
 fi
 if ! grep -q "^[[:space:]]*version \"$VERSION\"[[:space:]]*$" "$out"; then

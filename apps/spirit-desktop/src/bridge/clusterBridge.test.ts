@@ -58,7 +58,7 @@ function formInput(): ClusterFormInput {
     backup: { every_secs: 86_400, keep: 7 },
     home_project: { name: "stackspirit", root: "/srv/code/stackspirit" },
     worker_projects: [],
-    backup_target: "backup-host:/srv/vowp-backups",
+    backup_target: "backup-host:/srv/stackspirit-backups",
     confirmed: true,
   };
 }
@@ -66,7 +66,7 @@ function formInput(): ClusterFormInput {
 function promoteInput(): ClusterPromoteInput {
   return {
     target: "host-worker-a",
-    backup_dir: "/srv/vowp-backups/cluster-backup",
+    backup_dir: "/srv/stackspirit-backups/cluster-backup",
     new_home: null,
     confirmation: "promote-backup-to-home",
   };

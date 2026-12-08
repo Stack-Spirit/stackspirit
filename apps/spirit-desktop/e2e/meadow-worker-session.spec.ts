@@ -22,7 +22,7 @@ async function openWorkerPanel(page: Page, theme: "light" | "dark") {
   await page.goto(`/?scenario=busy&theme=${theme}`);
   await page.getByTestId("sidebar-connect").click();
   const sidebar = page.getByRole("navigation", { name: "Sessions" });
-  await sidebar.getByRole("button", { name: /^vowp/ }).click();
+  await sidebar.getByRole("button", { name: /^stackspirit/ }).click();
   await sidebar.getByRole("button", { name: /^Workers/ }).click();
   await page
     .getByRole("region", { name: "Jobs" })
@@ -31,24 +31,17 @@ async function openWorkerPanel(page: Page, theme: "light" | "dark") {
 }
 
 for (const theme of ["light", "dark"] as const) {
-  test(`Open session streams events and Stop & Take over confirms (${theme})`, async ({ page }) => {
+  test(`Open session shows the full-height embedded terminal (${theme})`, async ({ page }) => {
     await openWorkerPanel(page, theme);
     const panel = page.getByTestId("details-panel");
     await panel.getByRole("button", { name: "Open session" }).click();
 
-    const view = page.getByTestId("worker-session");
-    await expect(view.getByTestId("session-status")).toHaveText("Live · polling");
-    await expect(view.getByTestId("session-events").getByRole("listitem").first()).toBeVisible();
-    await expectNoWcagViolations(page);
-
-    await view.getByRole("button", { name: "Stop & Take over" }).click();
-    const dialog = page.getByRole("alertdialog", { name: "Confirm take over" });
-    await expect(dialog).toContainText("hands the session to you. Take over?");
-    await expectNoWcagViolations(page);
-
-    await dialog.getByRole("button", { name: "Take over" }).click();
-    await expect(page.getByTestId("takeover-result")).toContainText("You now own this session");
-    await expect(view.getByTestId("session-status")).toHaveText("Taken over");
+    const view = page.getByTestId("worker-terminal");
+    await expect(view.getByTestId("terminal-status")).toHaveText("Live · Read-only");
+    await expect(view.getByTestId("terminal-slot")).toContainText("Slot #");
+    await expect(view.locator(".xterm")).toBeVisible();
+    // The stacked ASIF event list is gone.
+    await expect(page.getByTestId("session-events")).toHaveCount(0);
     await expectNoWcagViolations(page);
   });
 }

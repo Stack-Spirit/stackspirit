@@ -1,7 +1,7 @@
 //! Typed identifiers at the wire boundary.
 //!
 //! IDs are strings in JSON and newtypes in the core. ULID-backed ids validate the
-//! 26-character Crockford base32 shape; slug-backed ids validate VOWP's slug grammar.
+//! 26-character Crockford base32 shape; slug-backed ids validate StackSpirit's slug grammar.
 
 use std::fmt;
 use std::str::FromStr;
@@ -99,7 +99,7 @@ macro_rules! slug_id {
         pub struct $name(String);
 
         impl $name {
-            /// Parses a VOWP slug.
+            /// Parses a StackSpirit slug.
             pub fn parse(input: &str) -> Result<Self, SpiritError> {
                 let allow_node = false $(|| $allow_node)?;
                 if is_slug(input) || (allow_node && input == "_node") {
@@ -163,7 +163,7 @@ fn is_ulid_char(c: char) -> bool {
 
 fn is_slug(input: &str) -> bool {
     let bytes = input.as_bytes();
-    if bytes.is_empty() || bytes.len() > 64 {
+    if bytes.is_empty() || bytes.len() > 128 {
         return false;
     }
     let Some(first) = bytes.first() else {

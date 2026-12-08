@@ -279,6 +279,11 @@ Exported by `stackspirit schema SessionDetail` and generated from the protocol t
           "const": "job_end",
           "description": "The job finished.",
           "type": "string"
+        },
+        {
+          "const": "compact",
+          "description": "Rolling compaction folded older turns into one cumulative capsule.",
+          "type": "string"
         }
       ]
     },
@@ -349,7 +354,7 @@ Exported by `stackspirit schema SessionDetail` and generated from the protocol t
       "type": "string"
     },
     "ProjectName": {
-      "description": "Project name slug, for example `vowp`.\n\n`_node` is the reserved project that owns project-less session runs.",
+      "description": "Project name slug, for example `stackspirit`.\n\n`_node` is the reserved project that owns project-less session runs.",
       "type": "string"
     },
     "Session": {
@@ -480,7 +485,7 @@ Exported by `stackspirit schema SessionDetail` and generated from the protocol t
       "type": "string"
     },
     "SessionRole": {
-      "description": "The role a session serves. User sessions exist for `vowp session new`.\n\nDefined in the event module because [`SessionCreated`] needs it; the session domain\nrows use the same role vocabulary.",
+      "description": "The role a session serves. User sessions exist for `stackspirit session new`.\n\nDefined in the event module because [`SessionCreated`] needs it; the session domain\nrows use the same role vocabulary.",
       "oneOf": [
         {
           "const": "planner",

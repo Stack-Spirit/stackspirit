@@ -25,29 +25,29 @@ use crate::wire::{AGENT_PROTOCOL, AgentPathMap, NodeCard, NodePresence, NodeStat
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LocalOrchestratorAction {
-    /// `vowp surface pair`.
+    /// `stackspirit surface pair`.
     SurfacePair,
-    /// `vowp surface ls`.
+    /// `stackspirit surface ls`.
     SurfaceList,
-    /// `vowp surface rotate`.
+    /// `stackspirit surface rotate`.
     SurfaceRotate,
-    /// `vowp surface revoke`.
+    /// `stackspirit surface revoke`.
     SurfaceRevoke,
-    /// `vowp agent status --json`.
+    /// `stackspirit agent status --json`.
     AgentStatus,
-    /// `vowp agent pair`.
+    /// `stackspirit agent pair`.
     AgentPair,
-    /// `vowp agent paths ls` / `add` / `rm`.
+    /// `stackspirit agent paths ls` / `add` / `rm`.
     AgentPaths,
-    /// `vowp orchestrator new`.
+    /// `stackspirit orchestrator new`.
     OrchestratorNew,
-    /// `vowp orchestrator ls`.
+    /// `stackspirit orchestrator ls`.
     OrchestratorList,
-    /// `vowp orchestrator stop`.
+    /// `stackspirit orchestrator stop`.
     OrchestratorStop,
-    /// `vowp orchestrator resume`.
+    /// `stackspirit orchestrator resume`.
     OrchestratorResume,
-    /// `vowp orchestrator move`.
+    /// `stackspirit orchestrator move`.
     OrchestratorMove,
 }
 
@@ -105,7 +105,7 @@ pub enum LocalOrchestratorPrerequisite {
     Gate,
     /// The local agent is not `connected`.
     AgentConnection,
-    /// The negotiated agent protocol is not `vowp-agent/1`.
+    /// The negotiated agent protocol is not `stackspirit-agent/1`.
     AgentProtocol,
     /// The target node is not the active local-agent node.
     NodeName,
@@ -182,7 +182,7 @@ pub struct LocalNodeState {
 }
 
 impl LocalNodeState {
-    /// Builds the guard state from a `vowp node show --json` card.
+    /// Builds the guard state from a `stackspirit node show --json` card.
     #[must_use]
     pub fn from_card(card: &NodeCard) -> Self {
         Self {
@@ -217,7 +217,7 @@ impl LocalOrchestratorState {
         }
     }
 
-    /// Replaces the known path maps from a fresh `vowp agent paths ls --json`.
+    /// Replaces the known path maps from a fresh `stackspirit agent paths ls --json`.
     pub fn set_path_maps(&mut self, maps: &[AgentPathMap]) {
         self.path_maps.clear();
         for map in maps {
@@ -342,7 +342,7 @@ impl LocalOrchestratorGuard {
     fn ensure_gate(&self) -> Result<(), SpiritError> {
         match &self.gate {
             LocalOrchestratorGate::Ready { .. } => Ok(()),
-            LocalOrchestratorGate::WaitingForVowpPhase3 { missing, .. } => Err(refusal(
+            LocalOrchestratorGate::WaitingForStackspiritPhase3 { missing, .. } => Err(refusal(
                 LocalOrchestratorPrerequisite::Gate,
                 format!(
                     "local orchestrator gate is not ready; missing {}",
@@ -626,7 +626,7 @@ mod tests {
     #[test]
     fn cleanup_and_reads_remain_available_when_the_gate_is_waiting() {
         let mut snapshot = ready_snapshot();
-        snapshot.local_orchestrator = LocalOrchestratorGate::WaitingForVowpPhase3 {
+        snapshot.local_orchestrator = LocalOrchestratorGate::WaitingForStackspiritPhase3 {
             missing: vec!["surface rotation".to_owned()],
             detected_version: Some("0.4.0".to_owned()),
             evidence: vec!["test".to_owned()],

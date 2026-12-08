@@ -25,10 +25,10 @@ async function seededBusy() {
 }
 
 function openJob(jobId: string) {
-  useShellUi.getState().openPanel({ kind: "job", project: "vowp", jobId });
+  useShellUi.getState().openPanel({ kind: "job", project: "stackspirit", jobId });
   render(
     <ContextPanel
-      project="vowp"
+      project="stackspirit"
       onOpenServer={() => {}}
       onOpenWorkers={() => {}}
       onOpenSession={() => {}}
@@ -43,7 +43,7 @@ afterEach(() => {
 
 const card = (extra: Partial<JobCardView>): JobCardView => ({
   job_id: "x",
-  project: "vowp",
+  project: "stackspirit",
   title: null,
   kind: "build",
   role: "worker",
@@ -120,7 +120,7 @@ describe("worker executor details", () => {
     await user.click(within(form).getByRole("button", { name: "Apply" }));
     await waitFor(() =>
       expect(bridge.executorChanges).toEqual([
-        { project: "vowp", jobId: "ss-5-mock", executor: "opencode:deepseek/deepseek-flash#max" },
+        { project: "stackspirit", jobId: "ss-5-mock", executor: "opencode:deepseek/deepseek-flash#max" },
       ]),
     );
     expect((await screen.findByTestId("change-model-result")).textContent).toContain("Planned model changed");

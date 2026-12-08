@@ -6,8 +6,11 @@ for the broader registry split. `ss-179` landed that `HarnessSurface` split
 (**Orchestrator + Workers (ACP / Embedded Chat)** versus **Workers Only (Stock CLI
 Terminal View)**), the expanded presets, the `HarnessesPanel` grouping and a reusable
 ACP stdio JSON-RPC client (`crates/spirit-core/src/harnesses/acp.rs`) with mock-process
-tests. Since then `ss-185` added the Settings → Harnesses **Chat transport** default
-(persisted in `chat.json`, gate and ToS copy, no composer dropdown) and `ss-186` added
+tests. Since then `ss-185` added a Settings → Harnesses **Chat transport** default
+(persisted in `chat.json`, gate and ToS copy, no composer dropdown; **historical:** the
+`ui-32` Settings overhaul (`5644564f`) removed that selector, so the current Settings UI
+has no transport control; the stored default/gate, the harness registry, the chat harness
+chip and the owner-run ACP path remain) and `ss-186` added
 the transport-neutral `HarnessChatAdapter` trait, the `AcpChatAdapter` and hermetic
 duplex-stream tests (`crates/spirit-core/src/engine/chat/{adapter,acp_adapter}.rs`,
 `tests/harness_chat_acp.rs`). Phase 2 is now **wired, owner-run unproven**: `ss-188`
@@ -40,20 +43,20 @@ phased delivery plan and a test strategy.
 
 Non-goals: no implementation in this document, no registry schema change beyond the
 `ss-179` surface split, no handoff claim, no new secret store, no `cli-pty` chat, no
-remote (Home VPS) chat transport, and no change to the VOWP-owned `global`/`project`
+remote (Home VPS) chat transport, and no change to the StackSpirit-owned `global`/`project`
 log contract. The handoff remains the source of truth for what is live; nothing here
 overrides it.
 
 ## 0. Short version
 
 - The embedded chat that exists today is **OpenCode-only**. The bundled OpenCode
-  sidecar backs the setup assistant and the local project fallback; VOWP-reported
+  sidecar backs the setup assistant and the local project fallback; StackSpirit-reported
   local orchestrators are also OpenCode. `ss-179` added the registry's
   `HarnessSurface` split (**Orchestrator + Workers (ACP / Embedded Chat)** versus
   **Workers Only (Stock CLI Terminal View)**) and a reusable ACP stdio client
   (`crates/spirit-core/src/harnesses/acp.rs`). Consumer-OAuth CLIs such as Claude Code
   and Gemini CLI are workers-only and are never wrapped in embedded chat. Connect still
-  only installs and signs in. A chat-transport default and gate now exist (`ss-185`)
+  only installs and signs in. A stored chat-transport default and gate exist (`ss-185`; its Settings selector was removed by `ui-32`)
   and an `AcpChatAdapter` exists (`ss-186`); ACP Setup sessions route to it today
   (`ss-188`, `ss-191`), but `ss-196` superseded that routing per the Decision below
   (Setup stays on OpenCode and never reaches an adapter); only the Local chat is
@@ -64,11 +67,11 @@ overrides it.
 - **Recommendation:** one **global default** for new **Local chats** (not the Setup
   assistant), captured by each session at creation. Existing sessions never move when the default
   changes. A per-session picker is deferred until there is more than one eligible
-  app-owned conversation kind (or VOWP supports a non-OpenCode app).
-- The **VOWP boundary is real**: `global` and `project` chats keep their durable log
-  in VOWP and the endpoint validator only accepts `app: "opencode"`. A local CLI
+  app-owned conversation kind (or StackSpirit supports a non-OpenCode app).
+- The **StackSpirit boundary is real**: `global` and `project` chats keep their durable log
+  in StackSpirit and the endpoint validator only accepts `app: "opencode"`. A local CLI
   harness cannot mirror turns into that log in this phase. Those sessions stay
-  OpenCode and show `VOWP · OpenCode`, not a harness selector.
+  OpenCode and show `StackSpirit · OpenCode`, not a harness selector.
 - The adapter contract is transport-agnostic: start, send a turn, stream safe events,
   abort, list models when proven, handle native ids, honour ownership, stay bounded
   and reap every process. `opencode-http`, `stream-json`, `codex-json` and `acp` map
@@ -90,11 +93,11 @@ overrides it.
 | Public core boundary | `ChatTransport` in `crates/spirit-core/src/engine/chat/local.rs` (`start`, `attach`, `send_turn`, `stop`, `provision_orchestrator`, `set_model`, `log`); `LocalChatProvider` implements it. |
 | Engine boundary | `ChatEngine` (`ensure_ready`, `selected_model`, `available_models`, `select_model`, `status`) is injected; the desktop wires it to the single `EngineSupervisor`. Chat never spawns a second engine. |
 | Bundled engine | `engine/manifest.json` pins OpenCode `1.19.5`; `serve --hostname 127.0.0.1 --port <reserved>`; health `GET /global/health`. The contract is `docs/ORCHESTRATOR-CHAT.md` §2.1–§2.2. |
-| Session keys | `ChatSessionId` is only `setup`, `global` or `project:<name>`. It is a shell routing key, never a native or VOWP session id. |
+| Session keys | `ChatSessionId` is only `setup`, `global` or `project:<name>`. It is a shell routing key, never a native or StackSpirit session id. |
 | Safe DTOs | `ChatSessionView`, `ChatMessage`, `ChatEvent`, `ChatUsageView`, `ChatModelView`, `ChatOwnershipView` and `ChatAccess` in `crates/spirit-core/src/engine/chat/model.rs`. None carries an endpoint URL, port, credential, native id, workspace or binary path. |
 | Event pump | `ChatEventBus` adds a monotonic revision; `message` upserts by id, `delta` only appends, `done` closes the turn, `error` is typed. A revision gap asks the transport to reload its log. |
 | Streaming honesty | Production starts with `StreamSupport::Unpinned`; the pinned v1 event names are recorded, but the runtime cadence of `message.part.updated`, `message.part.delta` and `session.idle` is not proven without a model turn. The setup chat uses the final message response and says live text is unavailable. |
-| VOWP local chat | `global`/`project` attach to a VOWP-reported local orchestrator endpoint. The resolver rejects an app other than `opencode`; Server chat remains gated. |
+| StackSpirit local chat | `global`/`project` attach to a StackSpirit-reported local orchestrator endpoint. The resolver rejects an app other than `opencode`; Server chat remains gated. |
 | Renderer path | The desktop `TauriBridge` and `MockBridge` implement `SpiritBridge.chat`; the read-only Web bridge omits it. Preview messages are the only `origin: "preview"` values. |
 
 The important gap: every one of these paths is named OpenCode. `LocalChatProvider` is
@@ -146,9 +149,9 @@ Two registry facts still matter for the gate:
 The repo already uses typed gates for other capabilities. They are the pattern to
 follow, not chat gates to reuse:
 
-- `LocalOrchestratorGate` (`Unknown`, `Probing`, `Ready`, `WaitingForVowpPhase3`,
+- `LocalOrchestratorGate` (`Unknown`, `Probing`, `Ready`, `WaitingForStackspiritPhase3`,
   `Incompatible`, `Unreachable`) and `AsifGate` (`Unknown`, `Probing`, `Ready`,
-  `WaitingForVowpAsif`, `Incompatible`, `Unreachable`) live in
+  `WaitingForStackspiritAsif`, `Incompatible`, `Unreachable`) live in
   `crates/spirit-core/src/engine/gate.rs`. `GateSnapshot` adds the Mac-side agent
   status and `GateFeatureFlags`; actions stay disabled unless the gate is `Ready` and
   the matching flag is on.
@@ -186,19 +189,19 @@ This is the part that keeps the design honest.
 |---|---|---|---|
 | `setup` | The app (bundled engine, private workspace) | **No**; OpenCode only. The setup prompt never moves to a harness | ACP `session/new` carries only `cwd` and `mcpServers`, so it cannot carry the app-owned `SETUP_SYSTEM_PROMPT`; Setup is never relabeled as a generic harness chat (owner decision, 2026-11-28). |
 | `local` (Local chat) | The app | **Entry landed** (`ss-196` core, `ss-197` UI); ACP-eligible when the selected adapter is ready. ACP turn: wired, owner-run unproven | Separate app-owned entry, the only harness target (`ChatSessionId::Local`, wire `"local"`). Without a ready ACP selection it runs on OpenCode. |
-| `global` | VOWP (home) | **No**; stays OpenCode | The endpoint resolver requires `app: "opencode"`; a local harness cannot mirror turns into the VOWP session log. |
-| `project:<name>` with a VOWP orchestrator | VOWP (home) | **No**; stays OpenCode | Same reason. The owner decision is that the session log always lives on the server. |
-| `project:<name>` one-click fallback | The app, but keyed as a VOWP project session | **No** in Phases 1–4; stays OpenCode | The fallback is explicitly upgradeable to the real VOWP orchestrator. Binding it to a CLI harness would remove that upgrade path. A future explicit “local-only project chat” is a separate product decision. |
+| `global` | StackSpirit (home) | **No**; stays OpenCode | The endpoint resolver requires `app: "opencode"`; a local harness cannot mirror turns into the StackSpirit session log. |
+| `project:<name>` with a StackSpirit orchestrator | StackSpirit (home) | **No**; stays OpenCode | Same reason. The owner decision is that the session log always lives on the server. |
+| `project:<name>` one-click fallback | The app, but keyed as a StackSpirit project session | **No** in Phases 1–4; stays OpenCode | The fallback is explicitly upgradeable to the real StackSpirit orchestrator. Binding it to a CLI harness would remove that upgrade path. A future explicit “local-only project chat” is a separate product decision. |
 | Any future app-owned local conversation | The app | Yes, under the same contract | The adapter contract is reusable; a new session kind only needs a binding and a UI entry. |
 | Home VPS target | The harness runs remotely | **No** | Chat transport is Local-only in this design; the registry can still install/probe/connect the Home VPS for worker use. |
 
 Consequences:
 
-- A non-OpenCode harness backs **app-owned local** conversations, not VOWP
+- A non-OpenCode harness backs **app-owned local** conversations, not StackSpirit
   orchestrator sessions.
 - The selection UI must say this next to the control; it must not imply that a project
   orchestrator log will move to an ACP orchestrator such as Goose or Codex.
-- If the owner later wants a harness-backed project log, that is a VOWP app/durability
+- If the owner later wants a harness-backed project log, that is a StackSpirit app/durability
   question, not an adapter question. It is not silently approximated by a local
   transcript.
 - `cli-pty` stays worker-only in every session kind. It needs a terminal emulator and
@@ -215,7 +218,7 @@ Consequences:
 | New sessions | Use the current default | Use an explicit choice, falling back to the default |
 | Existing sessions | Must be pinned or the default change silently rebinds them | Naturally pinned by the session record |
 | Mixed needs | One harness for every eligible new chat | Different harnesses for different conversations |
-| VOWP boundary | Must exclude VOWP sessions explicitly | The same exclusion is still required, but the per-session record makes it visible |
+| StackSpirit boundary | Must exclude StackSpirit sessions explicitly | The same exclusion is still required, but the per-session record makes it visible |
 | State | One `default_harness_id` | Default plus a binding for every session; durable sessions need durable bindings |
 | UI/test cost | Low: one radio group and one header chip | Higher: a picker, per-session validation, stale/missing bindings, more e2e states |
 | Risk of silent migration | Real unless sessions capture their harness at creation | Low by construction |
@@ -224,17 +227,19 @@ Consequences:
 
 Recommend the **global default** for Phase 1:
 
-- Settings → Harnesses gets one **Chat transport** control. It applies only to new
+- *(Historical design; the selector was removed by the `ui-32` Settings overhaul and the
+  current Settings UI has no transport control. The stored default and gate remain.)*
+  Settings → Harnesses gets one **Chat transport** control. It applies only to new
   **Local chats**, never to the Setup assistant, and existing setup sessions never
   move. It applies to app-owned local conversations only. The existing “Default harness · OpenCode”
   section is the natural place; do not add a second selector in the chat composer.
 - Each session captures `harness_id` and `protocol` when it is created. Changing the
   default never changes an existing session. This is the no-silent-migration
   guarantee without a per-session picker.
-- VOWP `global`/`project` sessions are always `opencode` and show a read-only
-  `VOWP · OpenCode` chip. They are not candidates for the default.
+- StackSpirit `global`/`project` sessions are always `opencode` and show a read-only
+  `StackSpirit · OpenCode` chip. They are not candidates for the default.
 - Per-session choice is deferred. It becomes necessary when there is more than one
-  app-owned local conversation kind, or when VOWP can own a non-OpenCode app. Shipping
+  app-owned local conversation kind, or when StackSpirit can own a non-OpenCode app. Shipping
   it now would add a selector that has only one eligible session to act on.
 
 This is still a two-level model: a global default for new sessions and an immutable
@@ -300,14 +305,14 @@ derived from the session record, never from a renderer toggle.
 |---|---|---|
 | Setup on OpenCode | `Local · this Mac` + `Harness · OpenCode` + state | Unchanged. Model picker/usage from the bundled engine. |
 | Local chat on an ACP orchestrator (entry landed; ACP owner-run unproven) | `Local · this Mac` + `Harness · <name>` + state | Enabled when the gate is ready. If the adapter cannot prove a model list, the picker says “Model chosen by <name>” and is not a fake list. |
-| `global`/`project` VOWP | `Local · this Mac` or `Server · name` + `VOWP · OpenCode` + ownership chip | Unchanged. No harness selector. |
+| `global`/`project` StackSpirit | `Local · this Mac` or `Server · name` + `StackSpirit · OpenCode` + ownership chip | Unchanged. No harness selector. |
 | Bound harness missing | `Local · this Mac` + `Harness · <name>` + `Needs attention` | Disabled. Gate card shows Install / Connect / “Use OpenCode”. |
 | Preview | Existing preview badge and copy | No harness selection; every real action is `preview_unavailable`. |
 
 Additional rules:
 
 - The chip's tooltip says “This conversation is bound to X. Changing the default
-  affects new conversations only.” For a VOWP session it says “VOWP owns this log; the
+  affects new conversations only.” For a StackSpirit session it says “StackSpirit owns this log; the
   chat transport is OpenCode.”
 - Do not add a harness dropdown to `ComposerBar`. The owner changes the default in
   Settings. A future per-session override can add a picker to the new-conversation
@@ -344,12 +349,12 @@ a silent fallback; it is a new owner choice.
 
 ### 3.6 How existing OpenCode sessions keep working
 
-- With no settings file, the default is `opencode`; the setup assistant and VOWP
+- With no settings file, the default is `opencode`; the setup assistant and StackSpirit
   sessions behave exactly as they do today.
 - A session captures its harness at creation. Changing the default to an ACP
   orchestrator does not move an existing OpenCode session, recreate its native session
   or rewrite its transcript.
-- VOWP `global`/`project` sessions are OpenCode by contract, not by default. They
+- StackSpirit `global`/`project` sessions are OpenCode by contract, not by default. They
   cannot be rebound by this feature. The endpoint resolver rejects any app other than
   `opencode` with a typed `chat_gated` error that says StackSpirit chat only speaks
   OpenCode.
@@ -393,7 +398,7 @@ and a provider/router that implements the existing `ChatTransport` surface:
 ```text
 SpiritBridge.chat
   -> ChatTransport (existing public core boundary)
-       -> LocalChatProvider        (bundled OpenCode + VOWP, unchanged)
+       -> LocalChatProvider        (bundled OpenCode + StackSpirit, unchanged)
        -> HarnessChatProvider      (new: owns one bound adapter)
             -> Arc<dyn HarnessChatAdapter>
                  -> OpenCodeAdapter | StreamJsonAdapter | CodexJsonAdapter | AcpAdapter
@@ -553,13 +558,13 @@ flag. Never forward a raw oversized frame to the renderer.
 
 - A local harness session has one writer: StackSpirit's adapter child. Report
   `ChatAccess::Owner` and `ownership: None`, matching the bundled engine.
-- A VOWP orchestrator keeps its existing rule: `ChatAccess::ReadOnly` means the
+- A StackSpirit orchestrator keeps its existing rule: `ChatAccess::ReadOnly` means the
   composer is disabled and the adapter must not spawn a writer. `ChatOwnershipView`
   stays display-only.
-- Never copy a VOWP lease token into the renderer, a chat DTO, an error, a log or an
-  adapter argument. VOWP's own MCP server is the model: `runtime/crates/vowp-cli/src/mcp/backend.rs`
+- Never copy a StackSpirit lease token into the renderer, a chat DTO, an error, a log or an
+  adapter argument. StackSpirit's own MCP server is the model: `runtime/crates/stackspirit-cli/src/mcp/backend.rs`
   re-reads the token file on every write and refuses a taken-over surface; its
-  ownership view is token-free. If a harness session is ever mirrored to VOWP, it must
+  ownership view is token-free. If a harness session is ever mirrored to StackSpirit, it must
   go through that same gate, not a cached “I am the owner” boolean.
 - A bound session is one writer even if the harness itself can run elsewhere. If the
   harness reports a session lock (for example, another process is resuming the same
@@ -669,8 +674,8 @@ Not installed in this workspace. Treat every shape as probe-first:
 Not installed in this workspace; the orchestrator-group ACP presets (for example Goose
 and Cursor CLI) share the protocol value but not the launch command. Gemini CLI also
 speaks ACP but is workers-only under the owner's split, so it is not a chat target. The
-ACP family is JSON-RPC 2.0 over stdio; the local `vowp mcp` server
-(`runtime/crates/vowp-cli/src/mcp/jsonrpc.rs`) proves a newline-delimited JSON-RPC
+ACP family is JSON-RPC 2.0 over stdio; the local `stackspirit mcp` server
+(`runtime/crates/stackspirit-cli/src/mcp/jsonrpc.rs`) proves a newline-delimited JSON-RPC
 request/notification loop for a **different** protocol, so use it only as a framing
 precedent.
 
@@ -856,6 +861,41 @@ time. Leave a request unanswered and confirm it cancels after the timeout. Confi
 path, native id or secret appears in the card, transcript, logs or DOM." Until the owner
 records this, ACP permissions are not claimed as proven.
 
+### 4.11 Compaction (implemented, owner-run pending)
+
+Status: **implemented / owner-run pending.** No real desktop chat or real OpenCode/ACP
+compaction has been exercised on a device; the checklist is in
+[`OWNER-VERIFICATION.md`](OWNER-VERIFICATION.md) §4.9. Compaction **folds context**; it does
+not delete the session, clear the visible log or stop the engine.
+
+- **Triggers.** The `/compact` slash command in the composer palette
+  (`/compact`, `/model`, `/stop`, `/new`, `/handoff`; `slashCommands.ts`) and the
+  **Compact session** button in the context-ring popover (`ComposerStats.tsx`,
+  `data-testid="context-compact"`). A typed `/compact` is intercepted before send and never
+  travels as a chat message. The button is disabled while compacting ("Compacting…") or when
+  the session is read-only; the slash item explains why it is unavailable instead.
+- **Route.** UI store `compact(session)` (`conversations.ts`) → `bridge.chat.compact` →
+  `TauriBridge.ts` `chat_compact` → `LocalChatProvider::compact`
+  (`crates/spirit-core/src/engine/chat/local.rs`). The store owns `compactBusy` and
+  `compactError` per session: a second trigger while busy is ignored, a failure is kept as a
+  typed error, and the call is a no-op when the bridge has no `chat.compact`. The composer
+  hides the button for the Setup assistant.
+- **Engine call.** On an OpenCode 2.x endpoint (`/api/` prefix) core posts
+  `/api/session/:id/compact`; on 1.x, or when 2.x answers 404 or 405, it posts
+  `/session/:id/summarize`. A 404 from the fallback is reported as a lost session.
+- **Gate.** An orchestrator (non-bundled, non-engine-backed) session needs owner access and a
+  **held writer lease**; otherwise core refuses with `chat_compact_gated` and the hint to take
+  over the session. An ACP-harness session is refused by the router with
+  `chat_compact_gated` ("cannot be compacted from here"); nothing is sent to the harness.
+- **Capsule sync (best effort).** For an orchestrator session with a Universal Session id, core
+  also runs `stackspirit --json session compact <id>` on the gateway so the capsule follows. Its
+  output is discarded and every failure, including an older CLI, is ignored; it never fails the
+  app-side compaction.
+- **Refresh.** After the engine call core re-reads the log and usage and emits the refreshed
+  `ChatSessionView`; the store replaces the view, so the context ring and usage stats update.
+
+Evidence status: owner-run **NOT RUN**. Unit and fake-endpoint tests are not owner evidence.
+
 ## 5. Safety and honesty
 
 ### 5.1 ToS note at selection
@@ -875,8 +915,8 @@ warning is shown alongside it when applicable.
 
 ### 5.2 No secret values in argv, logs or the renderer
 
-- Keys stay in the harness's own credential store, the local OS keychain or VOWP's
-  `vowp secret` vault. The chat selection settings file has no credential field.
+- Keys stay in the harness's own credential store, the local OS keychain or StackSpirit's
+  `stackspirit secret` vault. The chat selection settings file has no credential field.
 - Spawn with an absolute binary path and an argv array; never a shell, `sh -c`, a
   command string or an interpolated provider key. User text and attachments go over
   stdin (or a `0600` temp file that is deleted immediately) so they do not appear in
@@ -955,11 +995,11 @@ copy/evidence labels, never a path, URL, port, token or native id.
 - One adapter child per session; one turn at a time; a turn lock around `send`.
 - `read_only` disables the composer and refuses to spawn a writer.
 - `start` and `attach` never create a second native session while one is attached.
-- VOWP's lease token stays core-only and is re-read on every write by the layer that
+- StackSpirit's lease token stays core-only and is re-read on every write by the layer that
   owns it. The adapter never caches it, logs it or passes it to the harness.
 - A harness that reports its own lock (`harness_session_locked`) is a conflict, not a
   reason to bypass the lock.
-- The app can run the setup assistant and a VOWP orchestrator at the same time only
+- The app can run the setup assistant and a StackSpirit orchestrator at the same time only
   because they are different sessions/writers; the same session is never double-opened.
 
 ### 5.6 Process lifetime and cleanup
@@ -980,7 +1020,7 @@ copy/evidence labels, never a path, URL, port, token or native id.
 
 | Phase | Status | Evidence / what remains |
 |---|---|---|
-| **1** selection, gates, dry run | **Landed** | Core `selection.rs`/`harness.rs` gate, `chat.json` store, desktop state/command wiring and the Settings "Chat transport" UI (`ss-180`, `ss-183`, `ss-184`, `ss-185`). |
+| **1** selection, gates, dry run | **Landed** | Core `selection.rs`/`harness.rs` gate, `chat.json` store, desktop state/command wiring and a Settings "Chat transport" UI (`ss-180`, `ss-183`, `ss-184`, `ss-185`; the UI was removed by `ui-32`, the stored default/gate remain). |
 | **2** ACP adapter | **Wired, owner-run unproven** | `acp.rs` client (`ss-179`); `HarnessChatAdapter` + `AcpChatAdapter` (`ss-186`); ACP Setup sessions through the router (`ss-188`, superseded by `ss-196`: Setup is always OpenCode); app-owned Local chat core (`ss-196`) and UI entry (`ss-197`); `chat_argv` (`ss-190`); desktop adapter/event forwarding (`ss-191`); custom launch-argv form (`ss-192`). `ss-200` landed the ChatView harness chip. The permission round-trip is implemented (`ss-202`, `ss-203`, `ss-205`; §4.10). Remaining: the real-harness owner check (§7.5), including permission allow/reject, and the shared fake contract suite (§7.1) if not already covered. **Not live; not claimed.** |
 | **3** next adapter | Not started | Waits on Phase 2 acceptance. |
 | **4** model/usage parity | Not started | Waits on Phase 2 acceptance. |
@@ -1011,8 +1051,8 @@ Deliver:
   boundary like `EnginePreferencesStore`.
 - `HarnessChatGate` and `preflight`/`dry_run`; no `HarnessChatAdapter` start path is
   enabled. A non-OpenCode selection returns `harness_not_wired`.
-- Settings → Harnesses “Chat transport” control with eligibility, ToS note and probe
-  status. A header chip and a gate card in `ChatView`; no composer dropdown.
+- *(Historical; removed by `ui-32`.)* Settings → Harnesses “Chat transport” control with
+  eligibility, ToS note and probe status. A header chip and a gate card in `ChatView`; no composer dropdown.
 - `HarnessChatProvider`/router skeleton that resolves the captured harness and routes
   `opencode` to the existing `LocalChatProvider`. Other ids return the gate.
 - Tests for selection persistence, eligibility, corrupt/unknown settings, custom
@@ -1074,7 +1114,7 @@ Target: the only harness target is the app-owned "Local chat" entry
 never label a generic harness chat as the setup assistant.
 
 Common: the fake CLI, fixtures, the contract suite and the real owner-run check. No
-VOWP session changes, no `cli-pty`.
+StackSpirit session changes, no `cli-pty`.
 
 Suggested `owns`:
 
@@ -1196,7 +1236,7 @@ instead of a test that calls a real `claude`/`codex`/`gemini`/`goose`/`opencode`
 - A missing/auth-required selection shows the gate card and a disabled composer; no
   process is spawned.
 - Changing the default does not change an existing bound session's header tooltip.
-- A VOWP session shows `VOWP · OpenCode` and no selector.
+- A StackSpirit session shows `StackSpirit · OpenCode` and no selector.
 - Preview returns `preview_unavailable` for save/start and never renders a real reply.
 - Axe/WCAG in light and dark for the new control and gate card.
 - A secret-planting test asserts no key/path/native id appears in the DOM or a bridge
@@ -1221,14 +1261,14 @@ These cannot run in CI and must not use a paid model automatically:
 The existing `scripts/verify-orchestrator-chat.mjs` remains the owner checklist for
 OpenCode/streaming. `node scripts/verify-harness-chat.mjs --check` runs repository-only
 static checks of the shipped pieces and `--checklist` prints this fixed owner checklist.
-The script is inert: it never spawns a harness, VOWP, the app or a shell, and never
+The script is inert: it never spawns a harness, StackSpirit, the app or a shell, and never
 touches the network, `.env`, keychain or app data. Passing `--check` is not owner
 evidence and claims no real ACP turn; permission allow/reject is an owner-run check, and
 without an owner answer a request cancels.
 
 ### 7.6 CI rules
 
-- No network, no real harness binary, no real `~/.stackspirit`, `~/.vowp` or keychain.
+- No network, no real harness binary, no real `~/.stackspirit`, `~/.stackspirit` or keychain.
 - No paid model call, no subscription login, no OAuth callback.
 - Fixtures are tracked text; fake binaries are generated in the temp dir.
 - `node scripts/check-doc-links.mjs` and `bash scripts/check-public-readiness.sh` stay
@@ -1243,12 +1283,12 @@ without an owner answer a request cancels.
 - It does not change `LocalChatProvider`, the bundled engine, the Tauri bridge or the
   chat UI. The `ss-179` registry `HarnessSurface` split and `HarnessesPanel` grouping
   landed separately; this document does not reopen them.
-- It does not make VOWP `global`/`project` logs harness-agnostic; that is a VOWP app
+- It does not make StackSpirit `global`/`project` logs harness-agnostic; that is a StackSpirit app
   decision.
 - It does not add Home VPS chat transport or an SSH stdio forward.
 - It does not enable `cli-pty` chat or add a terminal emulator.
 - It does not add a provider-key store; keys remain in the harness's own store, the OS
-  keychain or the VOWP vault.
+  keychain or the StackSpirit vault.
 - It does not add a per-session picker in Phase 1; the global default plus the captured
   binding is the smaller, safer first step.
 - It does not promise model/usage/attachments/reasoning parity before Phase 4; those
@@ -1262,14 +1302,14 @@ without an owner answer a request cancels.
   contract, SSE mapping, ownership and error rules.
 - [`docs/HANDOFF-DESKTOP-UI.md`](HANDOFF-DESKTOP-UI.md) — owner decisions (the session
   log lives on the server), §5 chat status, §6 streaming/owner-run caveats.
-- [`docs/SERVER-CHAT-OPTIONS.md`](SERVER-CHAT-OPTIONS.md) — the VOWP endpoint and
+- [`docs/SERVER-CHAT-OPTIONS.md`](SERVER-CHAT-OPTIONS.md) — the StackSpirit endpoint and
   remote-transport boundary this design does not reopen.
-- [`SECURITY.md`](../SECURITY.md) — keys, redaction and the VOWP secret path.
+- [`SECURITY.md`](../SECURITY.md) — keys, redaction and the StackSpirit secret path.
 - `crates/spirit-core/src/engine/chat/` — `local.rs`, `model.rs`, `pump.rs`,
   `endpoint.rs`, `sse.rs`.
 - `crates/spirit-core/src/harnesses/` — `manifest.rs`, `probe.rs`, `store.rs`,
   `toml.rs`, `acp.rs` (reusable ACP stdio client; not a chat adapter).
 - `crates/spirit-core/src/engine/gate.rs` — `LocalOrchestratorGate`, `AsifGate`,
   `GateSnapshot`.
-- `runtime/crates/vowp-cli/src/mcp/` — JSON-RPC stdio framing (`jsonrpc.rs`) and the
+- `runtime/crates/stackspirit-cli/src/mcp/` — JSON-RPC stdio framing (`jsonrpc.rs`) and the
   lease gate/ownership pattern (`backend.rs`); a precedent, not an ACP implementation.

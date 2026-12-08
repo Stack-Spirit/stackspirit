@@ -1,7 +1,7 @@
 # loops.md — L1–L9, the job state machine, gates, merge queue, failover
 
-Behavioural spec for `vowp-core::{loops, gates, ledger, schedules}` and everything that reads their rows. Vocabulary is
-`types.md` / `schema.sql`; pure logic (transitions, dispatch, stall judging) is `crates/vowp-graph.md`; adapters are `adapters.md`;
+Behavioural spec for `stackspirit-core::{loops, gates, ledger, schedules}` and everything that reads their rows. Vocabulary is
+`types.md` / `schema.sql`; pure logic (transitions, dispatch, stall judging) is `crates/stackspirit-graph.md`; adapters are `adapters.md`;
 sessions/switch are `sessions.md`.
 
 ## 1. Vocabulary and the L1 tick
@@ -9,7 +9,7 @@ sessions/switch are `sessions.md`.
 | Term | Meaning |
 |---|---|
 | tick | one pass of L1, every `[node].tick_secs` (60 s). Never blocks on a long operation: gates, merges, verifies, planner turns and harness runs execute on **runner threads** (`std::thread`) that report completion through an `mpsc` channel + DB rows; L1 only polls them. |
-| request | a CLI → supervisor message: a `kv` row with key `req:<ulid>` and JSON value `{"kind":"<snake_case request kind>","payload":{…}}` exactly as defined by `vowp_core::requests::Request` (crates/vowp-core.md §2: kinds `retry_job park_job cancel_job resolve_job nudge_job restart_job replan_job fail_job answer_inbox pause_loop resume_loop run_loop wake`); consumed (deleted) at tick step 0. |
+| request | a CLI → supervisor message: a `kv` row with key `req:<ulid>` and JSON value `{"kind":"<snake_case request kind>","payload":{…}}` exactly as defined by `stackspirit_core::requests::Request` (crates/stackspirit-core.md §2: kinds `retry_job park_job cancel_job resolve_job nudge_job restart_job replan_job fail_job answer_inbox pause_loop resume_loop run_loop wake`); consumed (deleted) at tick step 0. |
 | outcome | `RunOutcome` of a finished run (types.md §9). |
 | rung | index into a profile's ladder. |
 
@@ -19,7 +19,7 @@ Each step is wrapped so one failing step logs, records `loops.last_status`, bump
 All time from `Clock`.
 
 0. **Pause + requests.** If `kv['paused']='1'`, do only steps 0, 1, 12, 13 (no dispatch, no merges, no planner). Read and apply `req:*` rows
-   per the `Request` kinds of crates/vowp-core.md §2 (kv value `{"kind","payload"}`), **every** kind handled:
+   per the `Request` kinds of crates/stackspirit-core.md §2 (kv value `{"kind","payload"}`), **every** kind handled:
 
    | `kind` | Applied as |
    |---|---|
@@ -72,14 +72,14 @@ All time from `Clock`.
 
 Loop rows created on first `vowp up` (`name`, `kind`, `interval_secs`): `l1-supervisor` L1 60 · `l2-worker` L2 0 · `l3-verify` L3 0 · `l4-planner` L4 1800 · `l5-keeper` L5 1200 · `l6-failover` L6 0 · `l7-inbox` L7 0 · `l8-watchdog` L8 300 · `l9-schedules` L9 60. A `paused` loop is skipped by its step (L1 itself cannot be paused except via `kv['paused']`).
 
-## 2. The job state machine (`vowp_graph::transition` implements this table exactly)
+## 2. The job state machine (`stackspirit_graph::transition` implements this table exactly)
 
 Defaults: `MAX_CONTINUES=2` (per attempt), `MAX_HANG_RESTARTS=3`, `max_attempts = job.loop.max_attempts` (2). L1 reads the first two from
 `LoopBounds.max_continues` / `max_hang_restarts` (these defaults when unset); `attempts` counts **fix rounds started**;
 `continues` is reset to 0 whenever a new attempt or a retry begins. "Counter effects" are applied by the caller when the effect is listed; guards read the **current** job row.
 Every transition also writes one ledger row (`kind=state`, summary `"<job>: <from> -> <to> (<event>)"`) — not listed as an effect.
 
-Events are `JobEvent` variants (crates/vowp-graph.md §3). `Exhausted(x)` means `attempts >= max_attempts` and uses `on_exhausted`:
+Events are `JobEvent` variants (crates/stackspirit-graph.md §3). `Exhausted(x)` means `attempts >= max_attempts` and uses `on_exhausted`:
 **Escalate** ⇒ `Failed` + `CreateDecisionJob` + `NotifyInbox(Decision)` + `WakeKeeper`, **Park** ⇒ `Parked(Exhausted)` + `NotifyInbox(Question)`, **Fail** ⇒ `Failed` + `WakeKeeper`.
 
 | # | From | Event | Guard | To | Effects |
@@ -200,7 +200,7 @@ Each evaluation writes one `gate_results` row (types.md §8 `GateResult`) and on
 | `slack_token` | `xox[abp]-[A-Za-z0-9-]{10,}` |
 | `secret_file` | not a content rule: a file **path** in the diff matching `.env*`, `*.pem`, `id_rsa*`, `id_ed25519*` (hit has `line: 0`) |
 
-A hit stores `{path, line, rule}` only. `vowp_core::gates::secret_scan::rules()` returns exactly the seven content rules above in this order; `scan_paths` implements `secret_file`.
+A hit stores `{path, line, rule}` only. `stackspirit_core::gates::secret_scan::rules()` returns exactly the seven content rules above in this order; `scan_paths` implements `secret_file`.
 
 **Anti-pattern ban (enforced in `Gate::validate`, types.md §8):** a gate may not merely check that a file exists for anything that must *work*. Concretely `validate` rejects: a `cmd`/`script` whose `run` is only `test -f …`/`[ -e … ]`/`ls …`/`stat …`/`cat …` (regex `^\s*(test\s+-[fed]|\[\s+-[fed]|ls|stat|cat|true|:)\b`), a `cmd` with `expect_exit` ≠ 0 and no `expect_pattern` (negative gates need a pattern), and a `deploy` gate without a `probe` whose `run` is non-trivial. The `report` gate is exempt (existence **plus parsed content** is its purpose).
 
@@ -249,7 +249,7 @@ Both are **sessions** with a fixed role (`SessionRole::Planner|Keeper`), one per
 (a) an unseen event for the planner exists (job `done|failed|stalled|parked`, new inbox answer, finished verify, limit/failover event, schedule firing) **or** (b) the `l4-planner` loop interval (`[loops.l4-planner].interval_secs`, default 30 min) elapsed **or** (c) there is no active job (`pending|ready|running|gating|reviewing|fixing|merging`) but non-terminal jobs exist and `LoopBounds.idle_gap_minutes` (default 15 min) elapsed.
 **Keeper due**: an unseen stall/failure event (`stalled`, `failed`, hang, run crash with continues exhausted, rate-limit re-queue) **or** the `l5-keeper` loop interval (`[loops.l5-keeper].interval_secs`, default 20 min) elapsed; min gap `LoopBounds.planner_min_gap_minutes` (default 5 min); also when the planner's provider is limited (the keeper then *covers planning*: its prompt gains the planner duties and the planner digest).
 
-**Digest** (`vowp_core::loops::digest::Digest::build`, ≤ 24 000 chars, each item ≤ 600 chars): new jobs done/failed/stalled/parked since the last turn with gate evidence summaries and report `open_items`, open inbox items and answers, limit/failover state (who is limited until when), counts by state, cost totals (receipts), slot usage, the last 5 ledger errors, and (planner only) the checkpoint text. Keeper digest additionally has the last 60 lines of each stalled job's session log (pretty).
+**Digest** (`stackspirit_core::loops::digest::Digest::build`, ≤ 24 000 chars, each item ≤ 600 chars): new jobs done/failed/stalled/parked since the last turn with gate evidence summaries and report `open_items`, open inbox items and answers, limit/failover state (who is limited until when), counts by state, cost totals (receipts), slot usage, the last 5 ledger errors, and (planner only) the checkpoint text. Keeper digest additionally has the last 60 lines of each stalled job's session log (pretty).
 **Actions** are CLI calls the agent runs itself in its turn: `vowp job add|update|retry|park|cancel`, `vowp inbox answer`, writing brief files, and for the keeper `vowp job nudge <id>` / `vowp job restart <id>` (= requests `KeeperNudge|KeeperRestart`), `vowp job replan <id>`, `vowp job fail <id>`. These CLI commands only write `req:` rows (D2) — the next tick applies them. The planner/keeper never edits the DB or merges.
 **Failure of a planner turn:** counted in `limits` streak (§8.6); a failed turn is re-attempted at the next heartbeat, never in a tight loop.
 **Takeover and hand-back:** while the planner's rung-0 provider is limited the keeper session is given the planner's capsule (SessionOps::write_capsule on the planner session, trigger `limit`) and the planner duties; when the probe succeeds (§8.5) the planner session resumes on rung 0 seeded with a fresh capsule written from the keeper's covering turns.
@@ -352,9 +352,9 @@ the table or are fixed v0.1 constants.
 
 `RepeatGuard` keys: `(job, action-kind)` with a fingerprint of the evidence (gate tails hash, report sha, run outcome). Three consecutive identical fingerprints for the same key ⇒ the job is moved to `failed` with `note="no progress: <action> x3"`, the loop trips (`loops.last_status`), inbox `decision`.
 
-## 13. Drill tests (`crates/vowp-core/tests/drills*.rs`) — fake harness scripts and `FakeClock` only
+## 13. Drill tests (`crates/stackspirit-core/tests/drills*.rs`) — fake harness scripts and `FakeClock` only
 
-All drills use: temp project dir with a bare `origin` + clone, a `Store` on a temp dir, `FakeWindows`, `FakeClock`, and fake harness scripts from `vowp-adapters/tests/fakes/` (copied path via a `FAKES_DIR` helper in the test). No network, no real tmux needed.
+All drills use: temp project dir with a bare `origin` + clone, a `Store` on a temp dir, `FakeWindows`, `FakeClock`, and fake harness scripts from `stackspirit-adapters/tests/fakes/` (copied path via a `FAKES_DIR` helper in the test). No network, no real tmux needed.
 
 | Test | Given | When | Then |
 |---|---|---|---|

@@ -165,6 +165,7 @@ fn view(session: &ChatSessionId) -> ChatSessionView {
         ownership: None,
         access: ChatAccess::Owner,
         writer: None,
+        harness: None,
     }
 }
 
@@ -206,6 +207,10 @@ impl ChatTransport for FakeDelegate {
     }
     async fn stop(&self, session: &ChatSessionId) -> Result<ChatSessionView, SpiritError> {
         self.rec(format!("stop:{}", session.as_wire()));
+        Ok(view(session))
+    }
+    async fn compact(&self, session: &ChatSessionId) -> Result<ChatSessionView, SpiritError> {
+        self.rec(format!("compact:{}", session.as_wire()));
         Ok(view(session))
     }
     async fn provision_orchestrator(&self, project: &str) -> Result<ChatSessionView, SpiritError> {

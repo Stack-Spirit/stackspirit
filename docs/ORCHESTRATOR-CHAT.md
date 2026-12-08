@@ -1,33 +1,27 @@
-# Orchestrator chat contract: bundled OpenCode server and the VOWP 0.5 endpoint
+# Orchestrator chat contract: bundled OpenCode server and the StackSpirit 0.5 endpoint
 
-Status: implementation contract, 2026-11-18; live-probe facts applied 2026-11-18; the
-Local `global`/`project` endpoint resolver landed 2026-11-19 (ss-61) behind the VOWP 0.5
-command gate. The setup free-model default, inline `setModel` and usage projection landed
-2026-11-19 (ss-72). A real free-model turn on 2026-11-20 proved the `msg` `messageID`
-prefix (the `msg_<ULID>` id form) and the live `tokens.total` shape (ss-74); `messageID`
-log preservation and the `message.part.*` cadence remain owner-turn unknowns. Live
-tool-activity rows and explicit inline permission Allow/Reject cards landed 2026-11-20
-(ss-81); the pinned `1.19.5` `/doc` proves the permission list and reply routes, while a
-live tool/permission turn remains owner verification. OpenCode `session.status` retry
-surfacing and Stop recovery landed 2026-11-20 (ss-83): a free-tier limit now shows a calm
-inline notice with Switch model, Connect a provider and Stop retrying, and Stop aborts the
-turn and re-attaches the same session ready, so it never locks the composer. Server chat
-remains gated.
-Audience: the follow-up chat jobs named in §8, the VOWP owner, and the desktop reviewer.
+Status: implementation contract, 2026-11-18; updated 2026-12-07 for shipped Universal Sessions and
+single-connection Home Chat (`HomeTransport`). Live-probe facts applied 2026-11-18; the Local
+`global`/`project` endpoint resolver landed 2026-11-19 (ss-61); Home-hosted OpenCode chat now
+attaches over the single-connection `HomeTransport` loopback bridge (`HomeBridgeAttach` with
+`X-StackSpirit-Bridge-Token`), supporting SSE streaming, image attachments, mid-turn abort,
+typed `chat_home_unreachable` gating (no local fallback), and reconnect log catch-up (see
+[`UNIVERSAL-SESSIONS.md`](UNIVERSAL-SESSIONS.md)).
+Audience: the follow-up chat jobs named in §8, the StackSpirit owner, and the desktop reviewer.
 
 This document specifies how the Meadow shell's orchestrator chat moves from the preview store
 in `packages/spirit-ui/src/next/conversations.ts` onto a real OpenCode server:
 
 1. the exact local command, port policy, auth, health check, reuse rule and HTTP/SSE
    surface for the bundled StackSpirit Engine;
-2. the server path through VOWP `0.5`'s planned `vowp orchestrator endpoint`; the
+2. the server path through StackSpirit `0.5`'s planned `stackspirit orchestrator endpoint`; the
    app-owned SSH loopback forward is designed but **not approved** (decision A,
    2026-11-19);
 3. the bridge types, methods, event flow, state machine and `MockBridge` behavior;
 4. the security rules that keep provider keys, surface tokens, SSH key paths, endpoint
    URLs and remote paths out of the renderer;
 5. small, disjoint follow-up jobs with `owns` and `needs`, and an explicit split between
-   what can land now and what is blocked on VOWP `0.5`.
+   what can land now and what is blocked on StackSpirit `0.5`.
 
 The document is deliberately precise about what the current tree proves, what the live
 probe of the pinned `opencode` `1.19.5` sidecar proved, and what still needs an owner model
@@ -37,6 +31,8 @@ answers. The 2026-11-20 real free-model turn recorded the `msg` `messageID` pref
 `msg_<ULID>` id form) and the live token shape; do not turn an unproven delta cadence,
 user-message log preservation or other real-turn runtime behavior into a claim.
 
+Note: the newer HomeTransport / Universal Sessions live path is owner-pending ([`OWNER-VERIFICATION.md`](OWNER-VERIFICATION.md) §4.13); its current automated coverage is hermetic, and the `ss-43` claims above do not extend to it.
+
 Contents: §1 vocabulary and rules; §2 local engine and v1 HTTP/SSE contract; §3 server
 endpoint and SSH forward; §4 bridge types, methods and state machine; §5 security; §6
 error states; §7 what can land now; §8 follow-up jobs; §9 owner verification; §10 open
@@ -44,11 +40,11 @@ questions; §11 references; §12 chat UX state after ss-116..ss-118.
 
 | Surface | State on 2026-11-19 |
 |---|---|
-| Setup assistant on the bundled engine | Contract complete; the live probe pinned the v1 surface; core/view jobs can land; no VOWP dependency |
-| `global`/`project` on the home | **Gated** on VOWP `0.5` `orchestrator endpoint`; the app-owned forward (§3.3) is not approved |
-| `global`/`project` Local on the owner's Mac | **Live**, verified 2026-11-19 for the endpoint document (loopback URL and Basic auth). The transport requires the `native_session_id` reported by VOWP 0.5.1+ and returns typed `chat_not_configured` when it is absent (`ss-154`); it never guesses a host session. |
-| `global`/`project` Local on this Linux host | **Still `chat_not_configured`** — not live. `/home/user/.local/bin/vowp` is `0.4.0`; its `agent orchestrator` subcommand has no local orchestrator record on this host (`vowp agent orchestrator endpoint global --json` exits `3` with `not_found`), so there is no endpoint to attach to. The bundled engine is not silently used as a fallback. |
-| Local/Server switch | Out of scope; `vowp orchestrator move` (VOWP `0.5`, HANDOFF §5 step 6) |
+| Setup assistant on the bundled engine | Contract complete; the live probe pinned the v1 surface; core/view jobs can land; no StackSpirit dependency |
+| `global`/`project` on the home | **Gated** on StackSpirit `0.5` `orchestrator endpoint`; the app-owned forward (§3.3) is not approved |
+| `global`/`project` Local on the owner's Mac | **Live**, verified 2026-11-19 for the endpoint document (loopback URL and Basic auth). The transport requires the `native_session_id` reported by StackSpirit 0.5.1+ and returns typed `chat_not_configured` when it is absent (`ss-154`); it never guesses a host session. |
+| `global`/`project` Local on this Linux host | **Still `chat_not_configured`** — not live. `/home/user/.local/bin/stackspirit` is `0.4.0`; its `agent orchestrator` subcommand has no local orchestrator record on this host (`stackspirit agent orchestrator endpoint global --json` exits `3` with `not_found`), so there is no endpoint to attach to. The bundled engine is not silently used as a fallback. |
+| Local/Server switch | Out of scope; `stackspirit orchestrator move` (StackSpirit `0.5`, HANDOFF §5 step 6) |
 | Preview chat in `MockBridge` | Stays, explicitly `origin: "preview"` |
 
 ## 0. Sources and pinned versions
@@ -63,13 +59,13 @@ questions; §11 references; §12 chat UX state after ss-116..ss-118.
 | Bundled engine pin | `engine/manifest.json`: product `opencode`, version `1.19.5`, MIT, loopback host `127.0.0.1`, health `/global/health` | Read in this job |
 | Live pinned-engine probe | `.vowp/jobs/ss-43-open-chat-probe-live/report.md`: `opencode` `1.19.5` on `x86_64-unknown-linux-gnu`; `serve --help`, `GET /doc` (OpenAPI 3.1.0, 162 paths), session/message/abort shapes, SSE and restart facts | Read in this job; incorporated in §2.1–§2.5 |
 | Fetch/verify script | `scripts/fetch-engine.mjs` (downloads and verifies the pinned sidecar) | Read in this job |
-| VOWP installed locally | `vowp 0.4.0` | Read-only `vowp --version` |
-| VOWP `0.5` scope | `vowp` repository `docs/design/v0.5/scope.md`, accepted 2026-11-18; `orchestrator endpoint` and `orchestrator move` are **planned** | Read in this job |
-| VOWP local-orchestrator design | `vowp` repository `docs/design/v0.4/local-orchestrator.md` | Read in this job |
-| VOWP protocol shapes | `vowp` repository `crates/vowp-protocol/src/{surface,agent,session}.rs` | Read in this job |
-| OpenCode app-surface spike | `vowp` repository `docs/maintainers/v0.2-spikes/app-surfaces.md`; it pins opencode **2.0.28**, which is **not** the StackSpirit pin | Reference only |
+| StackSpirit installed locally | `stackspirit 0.4.0` | Read-only `stackspirit --version` |
+| StackSpirit `0.5` scope | `stackspirit` repository `docs/design/v0.5/scope.md`, accepted 2026-11-18; `orchestrator endpoint` and `orchestrator move` are **planned** | Read in this job |
+| StackSpirit local-orchestrator design | `stackspirit` repository `docs/design/v0.4/local-orchestrator.md` | Read in this job |
+| StackSpirit protocol shapes | `stackspirit` repository `crates/stackspirit-protocol/src/{surface,agent,session}.rs` | Read in this job |
+| OpenCode app-surface spike | `stackspirit` repository `docs/maintainers/v0.2-spikes/app-surfaces.md`; it pins opencode **2.0.28**, which is **not** the StackSpirit pin | Reference only |
 
-The `vowp` repository is the source of truth for VOWP commands and JSON. The OpenCode
+The `stackspirit` repository is the source of truth for StackSpirit commands and JSON. The OpenCode
 binary is the source of truth for its HTTP API. If this document disagrees with either,
 fix the document and the contract test; do not guess at runtime.
 
@@ -78,10 +74,10 @@ fix the document and the contract test; do not guess at runtime.
 | Term | Meaning in this document |
 |---|---|
 | **StackSpirit Engine** | The bundled `opencode` sidecar pinned in `engine/manifest.json`, supervised by `spirit-core`. It listens on an ephemeral loopback port. |
-| **Orchestrator server** | The OpenCode server that owns one orchestrator's native session. It may be the StackSpirit Engine (when VOWP reports that pairing), or a VOWP-managed `opencode serve` on the Mac or the home. |
-| **Native session** | An OpenCode `session` document/id. It is not a VOWP session id and not the shell's `SessionId`. |
-| **VOWP session** | The durable session record and log on the home. VOWP owns it and mirrors attached OpenCode turns into it. |
-| **Shell `SessionId`** | The routing key `"setup" \| "global" \| "project:<name>"`. It is a UI key, not a native or VOWP id. |
+| **Orchestrator server** | The OpenCode server that owns one orchestrator's native session. It may be the StackSpirit Engine (when StackSpirit reports that pairing), or a StackSpirit-managed `opencode serve` on the Mac or the home. |
+| **Native session** | An OpenCode `session` document/id. It is not a StackSpirit session id and not the shell's `SessionId`. |
+| **StackSpirit session** | The durable session record and log on the home. StackSpirit owns it and mirrors attached OpenCode turns into it. |
+| **Shell `SessionId`** | The routing key `"setup" \| "global" \| "project:<name>"`. It is a UI key, not a native or StackSpirit id. |
 | **Location** | Where the orchestrator server actually runs for this session: `local` (this Mac) or `server` (the selected home). For `global`/`project`, both keep the durable log on the home; `local` never means "local-only log". |
 | **Transport** | The concrete way the app reaches that server: direct loopback (local engine) or a verified SSH loopback forward (server). |
 | **Turn** | One user message and the assistant work it starts. A turn is in flight from `send` until the server signals idle or the app stops it. |
@@ -91,7 +87,7 @@ Rules that every follow-up job must preserve:
 
 1. **One durable log for `global`/`project`.** Setup is local-only by design. Global and
    project sessions keep their log on the home. The app only attaches to an OpenCode
-   server that VOWP reports (or to the bundled engine for setup); it never creates an
+   server that StackSpirit reports (or to the bundled engine for setup); it never creates an
    unmirrored native session under a global/project key.
 2. **One bundled engine.** The app never starts a second `opencode serve` for models or
    setup. The existing `EngineSupervisor` is the only owner of the bundled process. Chat
@@ -102,7 +98,7 @@ Rules that every follow-up job must preserve:
 4. **The chip reflects the actual transport.** The current label-only Local/Server switch
    is removed from `ChatView`. The chip is derived from `ChatSessionView.location`, which
    is derived from the endpoint, not from a user toggle. Moving an orchestrator is
-   `vowp orchestrator move` (VOWP `0.5`, HANDOFF §5 step 6), not this contract.
+   `stackspirit orchestrator move` (StackSpirit `0.5`, HANDOFF §5 step 6), not this contract.
 5. **The renderer never receives a credential, endpoint URL, SSH key path or remote
    path.** It receives only the safe `ChatSessionView`, `ChatMessage` and `ChatEvent`
    shapes in this document. The core holds the URL, port, auth header, forward process and
@@ -289,7 +285,7 @@ password, token or key in chat. Use the secure server card. Do not claim a serve
 connected until StackSpirit confirms a verified key-only login. Ask one short question at
 a time." It contains no secret and no machine path.
 
-For a project workspace, the core resolves the project's local checkout from VOWP's
+For a project workspace, the core resolves the project's local checkout from StackSpirit's
 path map. When the cached map is empty, core first refreshes it from the local agent's
 `agent paths ls --json` before refusing. Only if the map is still missing (the agent
 does not have the project mapped, or the read fails) is the error `path_unmapped`, and
@@ -311,27 +307,27 @@ small wrapper with the same semantics) and then attaches:
 | `Ready` with a port | Reuse it. Verify `/global/health` with a 3 s timeout first; if unhealthy, restart once and wait. |
 | `Stopped` | Start once; wait; attach. |
 | `Degraded`/`Failed` | Restart once through the supervisor; if still not `Ready`, return the engine's redacted `last_error`. |
-| `External` | Do **not** spawn or guess a port. For setup, return `engine_external` ("the setup assistant needs the bundled StackSpirit Engine; switch to it in Settings → Advanced"). For `global`/`project`, use the VOWP endpoint; the external harness is model-only. |
+| `External` | Do **not** spawn or guess a port. For setup, return `engine_external` ("the setup assistant needs the bundled StackSpirit Engine; switch to it in Settings → Advanced"). For `global`/`project`, use the StackSpirit endpoint; the external harness is model-only. |
 | Restarted while attached | The `SpiritEvent::Engine` event publishes the new status. The event pump sees the port change, reconnects, re-reads the session log and dedupes. A short `connecting` state is normal; do not show an error unless the restart fails. |
 | Two windows / two views | One engine, one event pump per endpoint, one chat service. Views subscribe; they do not spawn or duplicate the stream. |
 
-If the app already runs a **VOWP local orchestrator server** as well, that server is not
+If the app already runs a **StackSpirit local orchestrator server** as well, that server is not
 the bundled engine. For `global`/`project`, the endpoint is authoritative: attach to the
-server VOWP reports, and leave the bundled engine for setup/models. Do not kill VOWP's
+server StackSpirit reports, and leave the bundled engine for setup/models. Do not kill StackSpirit's
 server on app exit, and do not assume `EngineStatus.port` is the orchestrator. The setup
 assistant still uses the bundled engine.
 
 #### 2.1.5 What starts a native session
 
 - `setup`: the app creates one native session in the private setup workspace, with the
-  title `StackSpirit setup`. It is local-only; no VOWP session and no server log. It may
+  title `StackSpirit setup`. It is local-only; no StackSpirit session and no server log. It may
   be resumed across app restarts from the private data dir.
-- `global`/`project` local — the target is a VOWP local orchestrator. The app attaches
-  only to the `native_session_id` that `vowp agent orchestrator endpoint --json` reports
-  (VOWP 0.5.1+). A missing id is a typed `chat_not_configured` naming the version
+- `global`/`project` local — the target is a StackSpirit local orchestrator. The app attaches
+  only to the `native_session_id` that `stackspirit agent orchestrator endpoint --json` reports
+  (StackSpirit 0.5.1+). A missing id is a typed `chat_not_configured` naming the version
   requirement; the app never lists or guesses a host session. It **attaches**, never
   creates, and never invents a reply.
-- `global`/`project` server: same rule; the VOWP endpoint reports the native session. The
+- `global`/`project` server: same rule; the StackSpirit endpoint reports the native session. The
   app attaches and never creates an unmirrored server session.
 
 The app stores a small mapping in `<APP_DATA>/chat/sessions.json` (`0600`):
@@ -347,7 +343,7 @@ The app stores a small mapping in `<APP_DATA>/chat/sessions.json` (`0600`):
     },
     "global": {
       "host_id": "<HOST_ID>",
-      "vowp_session_id": "<VOWP_SESSION_ID>",
+      "stackspirit_session_id": "<STACKSPIRIT_SESSION_ID>",
       "native_session_id": "<NATIVE_SESSION_ID>",
       "location": "server",
       "updated_at": "<TIMESTAMP>"
@@ -357,7 +353,7 @@ The app stores a small mapping in `<APP_DATA>/chat/sessions.json` (`0600`):
 ```
 
 It contains no token, URL, provider key, SSH path or remote path. The server mapping is a
-cache; VOWP's endpoint wins on every attach. The app never deletes a native or VOWP
+cache; StackSpirit's endpoint wins on every attach. The app never deletes a native or StackSpirit
 session to clean up; `stop` only aborts the turn and detaches.
 
 ### 2.2 OpenCode HTTP contract
@@ -400,7 +396,7 @@ keep ignoring unknown fields and keep `directory` core-only.
 The `model` field is optional in the request. Use it for the local setup turn: split the
 selected `ModelChoice.id` at the first `/` into `providerID`/`modelID` exactly as
 `verify_against_engine` does. For a server-hosted orchestrator, omit `model` and let the
-orchestrator's own OpenCode config choose, unless the VOWP endpoint reports a model that
+orchestrator's own OpenCode config choose, unless the StackSpirit endpoint reports a model that
 the client is allowed to use. The renderer never constructs this body.
 
 The current key-verification path creates a session with `{}`, sends one message with a
@@ -427,7 +423,7 @@ The implementation rule:
    an endpoint rejects it, fall back to the documented `directory` query rather than
    guessing.
 3. The setup assistant still uses a single private workspace (the setup directory).
-   A Local `global`/`project` session attaches to VOWP's reported orchestrator endpoint
+   A Local `global`/`project` session attaches to StackSpirit's reported orchestrator endpoint
    (§4.3, ss-61); it does not send the setup workspace header and does not select a
    workspace from the renderer. Directory selection is not the gate. Do not ship a
    project session that silently writes to the app's inherited working directory.
@@ -544,7 +540,7 @@ Cancellation:
   re-attaches ready and shows a non-fatal `stop_unconfirmed` notice: "The turn may still
   be running on the orchestrator." It does **not** delete the session and does not pretend
   the turn stopped.
-- `stop` is not `vowp orchestrator stop`. It never stops the VOWP app host and never
+- `stop` is not `stackspirit orchestrator stop`. It never stops the StackSpirit app host and never
   deletes the native session.
 
 Reconnect:
@@ -628,9 +624,9 @@ event.
 | A private `XDG_*` tree isolates sessions and config | **Proven live** | Probe: create, SIGTERM, restart with the same tree, list/retrieve every session; the owner's OpenCode roots were unchanged. The `ProcessEngineRuntime` regression test is still required by §2.1.3 |
 | The local `serve` has no CLI auth flag, but `OPENCODE_SERVER_PASSWORD` is an optional env credential | **Proven live** | `serve --help` has no auth flag; set: 401 / 200 with Basic; unset: expected "server is unsecured" warning and 200 unauthenticated |
 | The server orchestrator uses OpenCode v1 | **Assumed** | Health/version gate; the live 1.19.5 `/doc` also lists `/api/...` paths, but their presence is not proof of v2 |
-| VOWP `0.5` `orchestrator endpoint` ships with auth metadata | **Planned, not shipped** | VOWP `0.5` scope; `vowp 0.4.0 --help` has no endpoint command |
-| VOWP can attach a surface to an already-running StackSpirit Engine | **Not available in 0.4.0** | `vowp agent --help` has no `surface` command; PLAN §9.8 says no attach command |
-| `vowp orchestrator move` preserves the native session | **Landed (`ss-97`, `ss-98`); live Mac check pending** | `vowp orchestrator move --help` exits 0; HANDOFF §5 step 6 |
+| StackSpirit `0.5` `orchestrator endpoint` ships with auth metadata | **Planned, not shipped** | StackSpirit `0.5` scope; `stackspirit 0.4.0 --help` has no endpoint command |
+| StackSpirit can attach a surface to an already-running StackSpirit Engine | **Not available in 0.4.0** | `stackspirit agent --help` has no `surface` command; PLAN §9.8 says no attach command |
+| `stackspirit orchestrator move` preserves the native session | **Landed (`ss-97`, `ss-98`); live Mac check pending** | `stackspirit orchestrator move --help` exits 0; HANDOFF §5 step 6 |
 | `POST /session/{id}/message` accepts an omitted `model` | **Schema confirms optional; runtime server/owner** | `/doc` marks `model` optional; a successful server turn is still an owner/server check |
 | `GET /doc` exposes OpenAPI | **Proven live** | 200 `application/json`, OpenAPI 3.1.0, 162 paths, 479,667 bytes |
 | `permission.asked` is the v1 permission event | **Proven by `/doc`** | `permission.updated` is absent; `permission.replied` and v2-only `permission.v2.*` are separate |
@@ -771,20 +767,21 @@ contract and must not be turned into claims in code or UI.
 
 ## 3. Server path
 
-> **Gate:** the Server path is **not enabled** until VOWP `0.5`'s
-> `vowp orchestrator endpoint` ships. The owner declined the app-owned SSH forward in
-> §3.3 (decision A, 2026-11-19), so it is not a gate option. Until the endpoint ships the
-> UI shows a typed `chat_gated` error and never a fake reply. A Local `global`/`project`
-> session uses the Mac-side `vowp agent orchestrator endpoint` instead (§4.3): it
-> attaches when the installed VOWP provides the command and reports a mirrored session,
-> and otherwise returns `chat_not_configured`/`chat_gated`/`chat_not_mirrored`.
+> **Shipped (2026-12-07):** Home-hosted OpenCode orchestrators (`location: "home"`) are reached
+> via the single-connection `HomeTransport` loopback bridge (`HomeBridgeAttach` +
+> `X-StackSpirit-Bridge-Token`) over the existing `stackspirit agent` control connection.
+> `LocalChatProvider` never dials the Home loopback URL directly and never falls back to the
+> bundled local engine; when the bridge is down it returns `chat_home_unreachable`, and on
+> reconnect it catches up from the Home session log (`session tail` / `/session/{id}/message`).
+> See [`UNIVERSAL-SESSIONS.md`](UNIVERSAL-SESSIONS.md) for the shipped Universal Sessions
+> contract. The historical 0.5 design notes below are retained for context.
 
-### 3.1 The VOWP 0.5 endpoint (preferred)
+### 3.1 The StackSpirit 0.5 endpoint (preferred)
 
-The server path uses VOWP's read model for the orchestrator and its endpoint:
+The server path uses StackSpirit's read model for the orchestrator and its endpoint:
 
 1. Read the orchestrator list over the verified SSH connection:
-   `vowp --json orchestrator ls` (the existing `SshVowpClient` style). The response is an
+   `stackspirit --json orchestrator ls` (the existing `SshStackspiritClient` style). The response is an
    array of `OrchestratorCard` values.
 2. Resolve the card for the shell session:
    - `global`: the card with `project == null` (the global orchestrator). If there is more
@@ -797,21 +794,21 @@ The server path uses VOWP's read model for the orchestrator and its endpoint:
      Resume/Start card for a project chat (the Resume action is owned by the existing
      orchestrator lifecycle, not by chat; ss-215); `node_offline`/
      `failed` name the state. The chat never starts or resumes an orchestrator itself.
-3. Read the endpoint with the planned VOWP `0.5` command:
+3. Read the endpoint with the planned StackSpirit `0.5` command:
 
    ```text
-   vowp --json orchestrator endpoint <ORCHESTRATOR_NAME>
+   stackspirit --json orchestrator endpoint <ORCHESTRATOR_NAME>
    ```
 
-   The command is **not in VOWP 0.4.0**. `vowp orchestrator --help` lists only
-   `new`, `ls`, `stop` and `resume`. `vowp 0.5`'s accepted scope says the command is
+   The command is **not in StackSpirit 0.4.0**. `stackspirit orchestrator --help` lists only
+   `new`, `ls`, `stop` and `resume`. `stackspirit 0.5`'s accepted scope says the command is
    planned. The app must gate on both the installed version (>= `0.5.0`) and a successful
    read; a version string alone is not proof (the existing gate rule).
 
 4. For a Mac-hosted orchestrator, the local inspection command is planned as:
 
    ```text
-   vowp --json agent orchestrator endpoint <ORCHESTRATOR_NAME>
+   stackspirit --json agent orchestrator endpoint <ORCHESTRATOR_NAME>
    ```
 
    It runs on this Mac through the local agent client, not SSH. The app checks
@@ -824,7 +821,7 @@ The expected endpoint document (a **proposed** shape; the 0.5 implementation pin
 {
   "name": "<ORCHESTRATOR_NAME>",
   "app": "opencode",
-  "session_id": "<VOWP_SESSION_ID>",
+  "session_id": "<STACKSPIRIT_SESSION_ID>",
   "location": "server",
   "node": "<NODE_NAME>",
   "state": "running",
@@ -846,14 +843,14 @@ shapes, and only in core:
 - `auth` absent (loopback-trusted server).
 
 If the document returns only a username and a file path, this version does **not** read
-the file; it returns `vowp_incompatible` and asks the owner to upgrade. If the URL contains
+the file; it returns `stackspirit_incompatible` and asks the owner to upgrade. If the URL contains
 userinfo (`user:pass@`), a query string, a path other than `/`, a non-loopback host or a
-`0.0.0.0` host, reject with `vowp_incompatible`. The core accepts only `127.0.0.1`,
+`0.0.0.0` host, reject with `stackspirit_incompatible`. The core accepts only `127.0.0.1`,
 `localhost` or `[::1]` plus a port and normalizes `localhost` to `127.0.0.1`. The URL and
 auth are never serialized to a `ChatSessionView`, `ChatMessage`, `ChatEvent` or Tauri
 error.
 
-`native_session_id` must be reported for `global`/`project` Local endpoints; VOWP 0.5.1+
+`native_session_id` must be reported for `global`/`project` Local endpoints; StackSpirit 0.5.1+
 provides it. A null value is a typed `chat_not_configured` and the transport never lists
 host sessions to guess one. The Server path is still gated; it does not create a native
 session. That is how the contract enforces "the log always lives on the server".
@@ -916,16 +913,16 @@ Rules:
 - The forward URL is `http://127.0.0.1:<LOCAL_PORT>`; the remote port and URL stay in
   core. The auth header from the endpoint is attached to every request by the HTTP client.
 
-If the owner already runs VOWP's tunnel manager, `vowp --json tunnel open <NAME>
---remote-port <REMOTE_PORT>` can produce an equivalent local port and `vowp tunnel close
-<NAME>` cleans it up. It is **not** the default: it uses VOWP's own SSH configuration,
+If the owner already runs StackSpirit's tunnel manager, `stackspirit --json tunnel open <NAME>
+--remote-port <REMOTE_PORT>` can produce an equivalent local port and `stackspirit tunnel close
+<NAME>` cleans it up. It is **not** the default: it uses StackSpirit's own SSH configuration,
 not StackSpirit's app-private known_hosts and pin. Use it only as an explicitly
 owner-managed alternative, and never assume its local port in the app's own flow.
 
 ### 3.3 The app-owned SSH forward (designed, **not approved** by the owner on 2026-11-19)
 
 **Appendix only:** decision **A** (`ss-50`, 2026-11-19) closed this path — Server chat
-waits for VOWP `0.5`'s `vowp orchestrator endpoint`. The design below is kept for
+waits for StackSpirit `0.5`'s `stackspirit orchestrator endpoint`. The design below is kept for
 reference and is not a live fallback.
 
 The design assumed the server path could be enabled only by an explicit owner approval.
@@ -944,16 +941,16 @@ That approval is not a secret and is not a default:
    server is closed and reported as `protocol_unsupported` until a v2 adapter job ships
    (see §8). The probe never sends a model turn.
 4. The owner did not approve this path (decision A), so the server path stays gated. The
-   UI says exactly: "Server chat needs VOWP 0.5's `vowp orchestrator endpoint`." It does
+   UI says exactly: "Server chat needs StackSpirit 0.5's `stackspirit orchestrator endpoint`." It does
    not show a fake reply.
 
-Do not parse VOWP's internal `host.json`, `service.json` or snapshot files in this
+Do not parse StackSpirit's internal `host.json`, `service.json` or snapshot files in this
 fallback. They are internal, may contain a password, and are not a stable contract. The
 endpoint command is the supported read.
 
 ### 3.4 Version gate: v1 vs v2
 
-The pinned StackSpirit Engine is `1.19.5` (v1 contract). The VOWP spike used opencode
+The pinned StackSpirit Engine is `1.19.5` (v1 contract). The StackSpirit spike used opencode
 `2.0.28` (v2 API under `/api/...`). A server orchestrator may be either. The client must
 not guess:
 
@@ -961,7 +958,7 @@ not guess:
 - If it returns 404 and `GET /api/...` style health succeeds, the server is v2. Return
   `protocol_unsupported` with a hint that the server orchestrator must run the pinned
   `1.19.5` sidecar or wait for the v2 adapter.
-- The VOWP `0.5` endpoint should report an app version/dialect. If it does, use it; if it
+- The StackSpirit `0.5` endpoint should report an app version/dialect. If it does, use it; if it
   does not, the health probe above is authoritative.
 - The live `1.19.5` `/doc` lists many `/api/...` paths alongside the v1 paths. Do not
   treat their presence as proof of v2; a health-200 server still uses this v1 contract.
@@ -975,21 +972,21 @@ not guess:
 | Shell session | Where it runs | Where the durable log lives | Chip |
 |---|---|---|---|
 | `setup` | The bundled engine, this Mac | Nowhere durable; local setup transcript only | Fixed `Local · this Mac`; no switch |
-| `global` | The VOWP orchestrator for the global session, on the home or a reported Mac node | The home (VOWP session log) | `Server · <HOST_LABEL>` or `Local · this Mac` exactly as the endpoint reports |
-| `project:<name>` | That project's VOWP orchestrator, on the home or a reported Mac node | The home (VOWP session log) | Same rule |
+| `global` | The StackSpirit orchestrator for the global session, on the home or a reported Mac node | The home (StackSpirit session log) | `Server · <HOST_LABEL>` or `Local · this Mac` exactly as the endpoint reports |
+| `project:<name>` | That project's StackSpirit orchestrator, on the home or a reported Mac node | The home (StackSpirit session log) | Same rule |
 
 - A `local` location for `global`/`project` means "the orchestrator server runs on this
-  Mac and VOWP mirrors its turns to the home log". It never means "local-only log".
-- If VOWP cannot report a mirrored endpoint, the session is not attached. The app does
+  Mac and StackSpirit mirrors its turns to the home log". It never means "local-only log".
+- If StackSpirit cannot report a mirrored endpoint, the session is not attached. The app does
   not fall back to the bundled engine, the preview store or a local-only log.
 - The current `⇄ Run on server` / `Run on this Mac` button is removed. It is a label-only
-  switch today; the real move is `vowp orchestrator move` (VOWP `0.5`, HANDOFF §5 step 6)
+  switch today; the real move is `stackspirit orchestrator move` (StackSpirit `0.5`, HANDOFF §5 step 6)
   and is out of scope of this contract. The chip is read-only.
 - **Host control (cross-reference, not part of the engine contract).** The session host can
-  be moved explicitly with `vowp orchestrator move` through the chat `Host` control
+  be moved explicitly with `stackspirit orchestrator move` through the chat `Host` control
   (HANDOFF §5 step 6; `ss-97`, `ss-98`). It is distinct from the read-only transport
   location chip: the chip only reports where the attached endpoint runs, while the Host
-  control asks VOWP to move the orchestrator. A successful move refreshes the card and asks
+  control asks StackSpirit to move the orchestrator. A successful move refreshes the card and asks
   the user to reconnect.
 - If the host is disconnected, the chip shows the last known location with a disconnected
   state and the composer is disabled. No silent fallback.
@@ -998,11 +995,11 @@ not guess:
 
 | Path | State on 2026-11-18 | Gate |
 |---|---|---|
-| Setup assistant on the bundled engine | Can land now | The live probe §2.5 pins the v1 API details; no VOWP dependency |
-| `global`/`project` on the server, VOWP endpoint | Blocked | VOWP `0.5` `orchestrator endpoint` (not shipped) |
-| `global`/`project` on the server, app-owned forward | Not approved | Owner decision A (2026-11-19): designed but declined; Server chat waits for VOWP `0.5` `orchestrator endpoint` |
-| `global`/`project` Local on a VOWP local orchestrator | Implemented behind the VOWP 0.5 command gate; fake-`vowp` tests only here | `vowp agent orchestrator endpoint` (0.5). The installed `vowp 0.4.0` binary has no such subcommand, so the typed result there is `chat_not_configured`; the app attaches to the reported endpoint and never uses the bundled engine for this session |
-| Explicit session host move | Landed (`ss-97`, `ss-98`); live Mac check pending | `vowp orchestrator move` through the chat `Host` control, HANDOFF §5 step 6; the transport chip stays read-only and the D6 gate stays `Waiting` until the owner's agent reports `0.4.0+` |
+| Setup assistant on the bundled engine | Can land now | The live probe §2.5 pins the v1 API details; no StackSpirit dependency |
+| `global`/`project` on the server, StackSpirit endpoint | Blocked | StackSpirit `0.5` `orchestrator endpoint` (not shipped) |
+| `global`/`project` on the server, app-owned forward | Not approved | Owner decision A (2026-11-19): designed but declined; Server chat waits for StackSpirit `0.5` `orchestrator endpoint` |
+| `global`/`project` Local on a StackSpirit local orchestrator | Implemented behind the StackSpirit 0.5 command gate; fake-`stackspirit` tests only here | `stackspirit agent orchestrator endpoint` (0.5). The installed `stackspirit 0.4.0` binary has no such subcommand, so the typed result there is `chat_not_configured`; the app attaches to the reported endpoint and never uses the bundled engine for this session |
+| Explicit session host move | Landed (`ss-97`, `ss-98`); live Mac check pending | `stackspirit orchestrator move` through the chat `Host` control, HANDOFF §5 step 6; the transport chip stays read-only and the D6 gate stays `Waiting` until the owner's agent reports `0.4.0+` |
 | Live chat through the bundled engine for setup | Ready for the core job | §2 |
 
 ## 4. Bridge contract
@@ -1150,7 +1147,7 @@ This keeps the bridge package free of `next/` imports and preserves the existing
 Validation:
 
 - `SessionId` is validated in core as `setup`, `global`, or `project:<PROJECT_NAME>`.
-  `<PROJECT_NAME>` uses the same slug rules as VOWP; a path, `..`, `/`, a NUL byte or a
+  `<PROJECT_NAME>` uses the same slug rules as StackSpirit; a path, `..`, `/`, a NUL byte or a
   non-UTF-8 value is `invalid_input`. The renderer only sends names, never paths.
 - `ProjectRequest.source.path` is the one path-like user input in the add-project dialog.
   It is not a leaked server path: the user chose it. Core validates it and never echoes
@@ -1197,7 +1194,7 @@ export interface ChatUsageView {
 /** Cooperative, not enforced: read_only means a well-behaved client must not write. */
 export type ChatAccess = "owner" | "read_only";
 
-/** Display-only owner metadata from VOWP; never a surface id, lease or token. */
+/** Display-only owner metadata from StackSpirit; never a surface id, lease or token. */
 export interface ChatOwnershipView {
   kind: string;
   label?: string | null;
@@ -1245,14 +1242,14 @@ export interface ChatStartInput {
   /** The project name for project:<name>; null for setup/global. Never a path. */
   project: string | null;
   /**
-   * A transport hint. Setup is always local. For global/project, VOWP's endpoint is
+   * A transport hint. Setup is always local. For global/project, StackSpirit's endpoint is
    * authoritative and may override this hint; the reply reports the actual location.
    */
   location: SessionLocation;
   /**
    * Reuse the stored native session when true (default). For `setup` only,
    * `false` creates a new local session and leaves the old log intact.
-   * `global`/`project` never create a session here; they attach to VOWP's.
+   * `global`/`project` never create a session here; they attach to StackSpirit's.
    */
   resume?: boolean;
 }
@@ -1363,7 +1360,7 @@ export interface ChatBridgeSurface {
   stop(session: SessionId): Promise<ChatSessionView>;
   /**
    * Switch the setup assistant's model to one in `available_models` and return the
-   * updated view. Persists locally; never writes to VOWP. An orchestrator owns its own
+   * updated view. Persists locally; never writes to StackSpirit. An orchestrator owns its own
    * model config, so that session rejects. Optional for older bridges.
    */
   setModel?(session: SessionId, modelId: string): Promise<ChatSessionView>;
@@ -1401,36 +1398,36 @@ Semantics:
   bundled engine adapter to select a model from `available_models`, and the adapter writes
   the explicit choice to the local engine preferences (`selected_model_id`) before
   returning the updated view. An automatic first-run default never writes that file. A
-  `global`/`project` session rejects with `chat_model_gated` because VOWP's orchestrator
+  `global`/`project` session rejects with `chat_model_gated` because StackSpirit's orchestrator
   owns its model config; StackSpirit does not pretend to change it.
 - `start` is idempotent. For `setup`, it ensures the bundled engine and creates one native
   session if none is attached; `resume: false` creates a new one and leaves the old log
-  intact. For `global`/`project`, `start` resolves the VOWP endpoint and attaches only to
-  the `native_session_id` VOWP reports (0.5.1+); a missing id is a typed
+  intact. For `global`/`project`, `start` resolves the StackSpirit endpoint and attaches only to
+  the `native_session_id` StackSpirit reports (0.5.1+); a missing id is a typed
   `chat_not_configured`, never a guessed host session. It **never creates one**. An
   unusable reported native id or a different `session_id` is `chat_not_mirrored`; if the
   mapping is stale, `session_lost`.
   `resume: false` on a `global`/`project` session is a gate ("create a new orchestrator
-  session in VOWP"), not a new unmirrored local session.
+  session in StackSpirit"), not a new unmirrored local session.
 - **Local `global`/`project` endpoint source (ss-61).** For `location: "local"`,
-  `start`/`attach` run `vowp agent orchestrator endpoint <ORCHESTRATOR_NAME> --json` —
+  `start`/`attach` run `stackspirit agent orchestrator endpoint <ORCHESTRATOR_NAME> --json` —
   `global` for `ChatSessionId::Global`, the project name for
   `ChatSessionId::Project(name)` — with argv only, a bounded 10 s budget and a minimal
-  child environment (`PATH`, `HOME`, `VOWP_AGENT_HOME` only; no inherited provider key
+  child environment (`PATH`, `HOME`, `STACKSPIRIT_AGENT_HOME` only; no inherited provider key
   or `OPENCODE_AUTH_CONTENT`). They attach to the reported loopback `url` and
   `native_session_id`; they never call `ensure_engine`, create a native session or copy
   the setup model into the orchestrator turn. This path is conditional on the installed
-  VOWP providing the subcommand: VOWP `0.5` ships it and `0.4.0` does not, so a missing
+  StackSpirit providing the subcommand: StackSpirit `0.5` ships it and `0.4.0` does not, so a missing
   or failed command is `chat_not_configured`, a null `url`, a non-`running`/`degraded`
   `state` or a non-`opencode` `app` is `chat_gated`, and an unusable reported native id
   or a different `session_id` than the attached log is `chat_not_mirrored`. The endpoint
-  URL/host/port, auth value, VOWP `session_id`, `native_session_id` and workspace path
+  URL/host/port, auth value, StackSpirit `session_id`, `native_session_id` and workspace path
   stay core-only; no chat DTO, error, log or report carries them. This bullet opens only
   the Local endpoint. Server remains gated pending the owner's transport decision (A).
 - **Require the reported native session id (ss-154).** `start`/`attach` never guess.
-  VOWP 0.5.1+ reports `native_session_id` from `vowp agent orchestrator endpoint --json`;
+  StackSpirit 0.5.1+ reports `native_session_id` from `stackspirit agent orchestrator endpoint --json`;
   a null value is a typed `chat_not_configured` ("the orchestrator did not report its
-  OpenCode session id; VOWP 0.5.1 or newer is required") and the transport makes no
+  OpenCode session id; StackSpirit 0.5.1 or newer is required") and the transport makes no
   `/api/session` list read and no per-session attach or log read. The deleted
   newest-`time.updated` discovery fallback (ss-62) was the wrong-session bug the handoff
   called out. `detect_api_prefix` still probes `/session` and `/api/session` to recognise
@@ -1442,15 +1439,15 @@ Semantics:
 - `send` rejects while `streaming` (`chat_busy`). There is no queue. The composer is
   disabled accordingly; the check is the race guard.
 - `stop` aborts the current turn if supported and returns the legacy `stopped` view; it
-  never stops the engine, the VOWP orchestrator host or the server. It clears
+  never stops the engine, the StackSpirit orchestrator host or the server. It clears
   `active_turn`, `retry` and `pending_permissions`, keeps the native session attached and
   invalidates the background turn. The client then `attach`es the same session, which
   returns `ready`, so the composer stays usable and the next `send` is accepted without a
   Start step. An unconfirmed abort adds the `stop_unconfirmed` notice rather than locking
   the chat.
-- `log` reads the active OpenCode log; it is not the VOWP session log. The VOWP log stays
-  VOWP's. If the native session is lost, `session_lost`; the existing Sessions drawer can
-  still show/export the VOWP session.
+- `log` reads the active OpenCode log; it is not the StackSpirit session log. The StackSpirit log stays
+  StackSpirit's. If the native session is lost, `session_lost`; the existing Sessions drawer can
+  still show/export the StackSpirit session.
 - `subscribe` is a single in-process subscription; it does not open a second SSE
   connection per caller.
 
@@ -1578,7 +1575,7 @@ pub struct ChatEndpoint {
     pub dialect: ChatDialect,      // V1; V2 is gated
     pub location: ChatSessionLocation,
     pub native_session_id: Option<String>, // server attach; core-only
-    pub vowp_session_id: Option<String>,   // server mapping; core-only
+    pub stackspirit_session_id: Option<String>,   // server mapping; core-only
 }
 
 pub enum ChatAuth {
@@ -1622,7 +1619,7 @@ pub struct ChatEndpointRequest {
 
 - The **local** provider returns the bundled engine's `http://127.0.0.1:<PORT>` with no
   auth and `ChatDialect::V1`. It calls `ensure_engine_setup` and rejects `External`.
-- The **server** provider returns the VOWP endpoint plus the forward's local URL and auth.
+- The **server** provider returns the StackSpirit endpoint plus the forward's local URL and auth.
   It is the follow-up server job.
 - `ChatService` owns the session map, the event broadcast sender and a map of
   `EngineEventPump` by endpoint URL. One pump per endpoint; one SSE connection; fan-out to
@@ -1680,7 +1677,7 @@ Additional rules:
 - On app restart the state is `idle`; `attach` succeeds only if the native session still
   exists. A missing native session is `session_lost`. For `setup`, the UI offers "Start a
   new conversation" (`resume: false`). For `global`/`project`, it offers a gate to
-  create/recreate the orchestrator in VOWP and keeps the old log in Sessions; it never
+  create/recreate the orchestrator in StackSpirit and keeps the old log in Sessions; it never
   creates an unmirrored session.
 
 ### 4.6 `conversations.ts` and `ChatView.tsx`
@@ -1717,7 +1714,7 @@ Behaviour:
 - `ChatView` on mount calls `open(session, project)`. If `bridge.chat` is absent, it sets
   a `chat_unavailable` view; it never shows the preview replies.
 - `open` calls `start` for `setup` if no view exists; for `global`/`project` it calls
-  `start`, which resolves the VOWP endpoint and attaches (it does not create). It then
+  `start`, which resolves the StackSpirit endpoint and attaches (it does not create). It then
   calls `log` and merges the history. It is guarded by `opening[session]`.
 - `send` trims, checks `views[session]?.state === "ready"`, calls
   `bridge.chat.send`, appends the returned user message if it is not already present, and
@@ -1844,7 +1841,7 @@ in this contract.
 
 ### 4.9 Ownership in the UI (ss-153)
 
-`ss-152` maps VOWP's endpoint `owner`/`access` to `ChatSessionView.ownership` and
+`ss-152` maps StackSpirit's endpoint `owner`/`access` to `ChatSessionView.ownership` and
 `ChatSessionView.access`. Both fields are optional on the wire so an older bridge keeps
 today's behaviour exactly: no chip, no notice, composer enabled.
 
@@ -1870,7 +1867,7 @@ eligible co-located home-hosted session behind the `ChatWriterView` eligibility 
 Take over when the probe reports `writer.state === "available"` and Release while
 this app holds the lease, and the composer opens only while the state is `held`. A
 node-hosted session stays read-only with a safe reason and no action. Direct-engine
-writer fencing and VOWP node-side attach remain open (HANDOFF §5.1 item 3); the
+writer fencing and StackSpirit node-side attach remain open (HANDOFF §5.1 item 3); the
 existing worker-session ownership banner and its Take over command are a separate
 surface. The full contract is in [`SESSION-TAKEOVER.md`](SESSION-TAKEOVER.md); the
 ownership chip and read-only notice semantics above do not change.
@@ -1890,7 +1887,7 @@ ownership chip and read-only notice semantics above do not change.
 Never sent to the renderer: endpoint URL, port, `Authorization` header, Basic username or
 password, bearer token, surface token, provider key, SSH identity path, app-private
 known_hosts path, remote host path, local checkout path, engine binary path, PID, native
-session id, VOWP session id, remote port, forward command line.
+session id, StackSpirit session id, remote port, forward command line.
 
 The existing Settings → Advanced engine diagnostic may continue to show the local
 loopback port and binary path under Advanced; that is an existing engine diagnostic, not a
@@ -1902,7 +1899,7 @@ chat field. The chat surface adds no URL/port. No token is ever in the DOM.
   test that rejects `0.0.0.0` stays.
 - The forward binds `127.0.0.1` only; no wildcard, no `-g`, no `0.0.0.0`.
 - The remote endpoint URL must be loopback (`127.0.0.1`, `localhost`, `[::1]`) with no
-  userinfo, query or non-root path. A public/non-loopback URL is `vowp_incompatible`; never
+  userinfo, query or non-root path. A public/non-loopback URL is `stackspirit_incompatible`; never
   fetch it.
 - No browser `fetch` to the engine. The Tauri CSP does not need a new `connect-src`.
 - One SSE connection per endpoint; no unbounded connections. The reconnect backoff is
@@ -1928,10 +1925,10 @@ chat field. The chat surface adds no URL/port. No token is ever in the DOM.
 - Provider keys stay in the OS keychain (or the selected external harness's own login).
   The bundled engine receives them only through `OPENCODE_AUTH_CONTENT` at spawn. Chat
   never reads a provider key and never puts one in a message.
-- Server provider keys stay in VOWP's `vowp secret` vault, injected by VOWP's orchestrator
-  host. The app never asks for a value, never reads `vowp secret` values and never sends
+- Server provider keys stay in StackSpirit's `stackspirit secret` vault, injected by StackSpirit's orchestrator
+  host. The app never asks for a value, never reads `stackspirit secret` values and never sends
   one to the model.
-- A VOWP surface token or endpoint auth returned by `vowp orchestrator endpoint` is a
+- A StackSpirit surface token or endpoint auth returned by `stackspirit orchestrator endpoint` is a
   secret. It lives in a zeroizing `SecretString` in core, is used only in the HTTP header,
   and is never serialized, logged, rendered or included in a parse error. The endpoint
   parser reports field names only, never values.
@@ -1964,11 +1961,11 @@ chat field. The chat surface adds no URL/port. No token is ever in the DOM.
   redacted hint; tool input, output and error text never enter a view.
 - The app sends a permission reply only after an explicit owner click, and only for a
   request currently in `pending_permissions`. Nothing auto-approves.
-- No chat data is written to the VOWP home from the app. VOWP writes its own log; the app
+- No chat data is written to the StackSpirit home from the app. StackSpirit writes its own log; the app
   does not open it.
-- The app never deletes a native or VOWP session. `stop` aborts/detaches. A new setup
+- The app never deletes a native or StackSpirit session. `stop` aborts/detaches. A new setup
   conversation creates a new local session and leaves the old log intact; a `global`/
-  `project` conversation is created in VOWP, not by the app.
+  `project` conversation is created in StackSpirit, not by the app.
 
 ### 5.7 Threat notes
 
@@ -2001,13 +1998,13 @@ The UI shows `errorTitle(error)` plus the message and hint; it never shows a raw
 
 | State / code | Trigger | UI | Retry |
 |---|---|---|---|
-| `gate` — `chat_gated` | Server path has no VOWP 0.5 endpoint (the app-owned forward is not approved); a Local endpoint reports a null `url`, a non-`running`/`degraded` `state` or a non-`opencode` `app` | Gate banner naming the exact missing piece; composer disabled. Exception: a project chat gated as `chat_gated: ... orchestrator is stopped` renders the one-click project-orchestrator card (see below) instead of a dead-end banner | After the gate clears, or after the card's Resume/Start |
+| `gate` — `chat_gated` | Server path has no StackSpirit 0.5 endpoint (the app-owned forward is not approved); a Local endpoint reports a null `url`, a non-`running`/`degraded` `state` or a non-`opencode` `app` | Gate banner naming the exact missing piece; composer disabled. Exception: a project chat gated as `chat_gated: ... orchestrator is stopped` renders the one-click project-orchestrator card (see below) instead of a dead-end banner | After the gate clears, or after the card's Resume/Start |
 | `gate` — `chat_gated` (stopped project orchestrator) | A project chat whose orchestrator `state` is stopped | The same one-click card as `chat_not_configured`: button "Resume `<project>` orchestrator" when its card is known and Resume is available, otherwise "Start `<project>` orchestrator". Gate hints now say to resume it in StackSpirit. Automated-tested only | After the click |
 | `gate` — `chat_unavailable` | `bridge.chat` is absent (Web) or the bridge cannot run chat | "Chat is not available in this client." | No |
 | `gate` — `chat_gated` (unsupported app) | The orchestrator's `app` is `claude-code` or `chat`, not `opencode` | "This orchestrator uses <app>; the OpenCode chat contract does not apply." | No (different app) |
-| `gate` — `chat_not_configured` | No local endpoint: the installed VOWP has no `agent orchestrator endpoint`, the local agent is not enrolled/paired, or no orchestrator card exists | "Create the orchestrator in VOWP first." | After enrolling with VOWP or creating the orchestrator |
-| `gate` — `chat_not_configured` (missing native session id) | A Local endpoint reports `native_session_id: null` (VOWP older than 0.5.1) | "The orchestrator did not report its OpenCode session id; VOWP 0.5.1 or newer is required." | After upgrading VOWP and restarting the orchestrator |
-| `gate` — `chat_not_mirrored` | The endpoint reports an unusable `native_session_id`, or reports a different `session_id` than the attached home log | "This orchestrator has no usable mirrored OpenCode session." | After VOWP repairs the mirror |
+| `gate` — `chat_not_configured` | No local endpoint: the installed StackSpirit has no `agent orchestrator endpoint`, the local agent is not enrolled/paired, or no orchestrator card exists | "Create the orchestrator in StackSpirit first." | After enrolling with StackSpirit or creating the orchestrator |
+| `gate` — `chat_not_configured` (missing native session id) | A Local endpoint reports `native_session_id: null` (StackSpirit older than 0.5.1) | "The orchestrator did not report its OpenCode session id; StackSpirit 0.5.1 or newer is required." | After upgrading StackSpirit and restarting the orchestrator |
+| `gate` — `chat_not_mirrored` | The endpoint reports an unusable `native_session_id`, or reports a different `session_id` than the attached home log | "This orchestrator has no usable mirrored OpenCode session." | After StackSpirit repairs the mirror |
 | `gate` — `path_unmapped` | The project still has no local path map after core refreshed `agent paths ls --json` from the local agent (a map the agent already has is picked up automatically; manual mapping is needed only when the agent lacks it or the read fails) | "Map the project path in Engine → Local orchestrator paths." | After adding the path |
 | `gate` — `local_agent_not_connected` | The Mac agent is not enrolled/connected for a local endpoint | "Connect the local agent in Engine → Local orchestrator." | After the agent connects |
 | `engine` — `engine_not_ready` | The engine is starting/stopped/degraded after the wait | "StackSpirit Engine is not ready." with the redacted reason | Retry after Restart |
@@ -2018,7 +2015,7 @@ The UI shows `errorTitle(error)` plus the message and hint; it never shows a raw
 | `conflict` — `chat_model_gated` | `setModel` on a `global`/`project` session | "An orchestrator owns its own model choice." | Change it in the orchestrator's OpenCode config |
 | `conflict` — `chat_busy` | A second send while streaming | Composer disabled; the race guard shows "Wait for the current reply or stop it." | After done/stop |
 | `conflict` — `chat_not_started` | `attach`/`log` before a native session | "Start the conversation first." | Start |
-| `not_found` — `session_lost` | The native session was deleted/recreated; the mapping is stale | "The orchestrator's app session was recreated. Its server log is still in Sessions." | Setup: `resume: false`; global/project: create/recreate in VOWP |
+| `not_found` — `session_lost` | The native session was deleted/recreated; the mapping is stale | "The orchestrator's app session was recreated. Its server log is still in Sessions." | Setup: `resume: false`; global/project: create/recreate in StackSpirit |
 | `remote` — `host_disconnected` | The host is not connected or the forward died | "The server is not connected; server chat needs the verified SSH connection." | Reconnect the host |
 | `ssh_auth` / `ssh_unavailable` / `host_key_mismatch` — `ssh_forward_failed` | The forward could not start | "The SSH forward to the server failed." (host label only) | After fixing the host/key |
 | `remote_timeout` — `stream_lost` | SSE retries exhausted | "Live updates stopped; reconnect to continue." | Reattach/backfill |
@@ -2073,35 +2070,35 @@ error object.
 - The `ChatMessageView` card flow, the secure server card and the onboarding actions are
   unchanged and real.
 
-### 7.2 Blocked on VOWP 0.5
+### 7.2 Blocked on StackSpirit 0.5
 
 The Server transport code can be built and fake-tested behind the `chat_gated` switch;
 what is blocked is enabling the live path and claiming it works.
 
-- Server `global`/`project` chat through the VOWP endpoint and the owner's transport
+- Server `global`/`project` chat through the StackSpirit endpoint and the owner's transport
   decision (A).
 - Live verification of Local `global`/`project` chat. The attach code landed (ss-61) and
-  is fake-tested against `vowp agent orchestrator endpoint`, but the installed
-  `vowp 0.4.0` on this host has no such subcommand. A missing command is
-  `chat_not_configured`; an owner Mac with VOWP `0.5` must run §9 before anyone claims
+  is fake-tested against `stackspirit agent orchestrator endpoint`, but the installed
+  `stackspirit 0.4.0` on this host has no such subcommand. A missing command is
+  `chat_not_configured`; an owner Mac with StackSpirit `0.5` must run §9 before anyone claims
   the live path works.
-- The bundled StackSpirit Engine is **not** the VOWP orchestrator app. VOWP runs its own
+- The bundled StackSpirit Engine is **not** the StackSpirit orchestrator app. StackSpirit runs its own
   `opencode serve` and reports that endpoint; the setup assistant keeps the bundled
   engine.
-- The D6 live flip: the owner's agent must report VOWP `0.4.0+` before the D6 gate leaves
+- The D6 live flip: the owner's agent must report StackSpirit `0.4.0+` before the D6 gate leaves
   `Waiting`. The move (`ss-97`, `ss-98`) and Add project (`ss-99`, `ss-100`) surfaces
   have landed; see §3.5 and §3.6.
 
 ### 7.3 Rules this contract enforces
 
-- The Server path is not silently enabled. It waits for VOWP 0.5's endpoint; the
+- The Server path is not silently enabled. It waits for StackSpirit 0.5's endpoint; the
   app-owned forward in §3.3 is not approved (decision A). The app shows the exact gate.
-- The Local chip for `global`/`project` appears only when VOWP reports a local orchestrator
+- The Local chip for `global`/`project` appears only when StackSpirit reports a local orchestrator
   and the turn is mirrored to the home. A UI-only Local label is forbidden.
-- The setup assistant remains local-only. It is not a VOWP session and does not claim a
+- The setup assistant remains local-only. It is not a StackSpirit session and does not claim a
   server log.
 - The app never creates a native session under a `global`/`project` key. It attaches to a
-  VOWP-reported one, or shows a gate.
+  StackSpirit-reported one, or shows a gate.
 
 ## 8. Split follow-up jobs
 
@@ -2115,7 +2112,7 @@ except the doc job that owns it. Code jobs also run the repository's standard ga
 
 - **owns:** `scripts/probe-opencode-chat.mjs` (new only)
 - **needs:** the pinned sidecar present (run `node scripts/fetch-engine.mjs` on the owner's
-  machine; the probe job must not download it). No VOWP dependency.
+  machine; the probe job must not download it). No StackSpirit dependency.
 - **work:** implement §2.4 as a script that fails closed if the binary is not the pinned
   one; write a redacted report with the §2.5 answers; never start a model turn, never use
   the `opencode` on `PATH`, never print a path/id/token. If the sidecar is absent, record
@@ -2130,7 +2127,7 @@ except the doc job that owns it. Code jobs also run the repository's standard ga
   `packages/spirit-ui/src/bridge/MockBridge.ts`,
   `packages/spirit-ui/src/bridge/index.ts`,
   `packages/spirit-ui/src/test/bridge.test.ts`
-- **needs:** this document. No core/VOWP dependency.
+- **needs:** this document. No core/StackSpirit dependency.
 - **work:** move `SessionId`, `SessionLocation`, `ChatMessage`, `ProjectRequest` and
   `ChatPanelTarget` into `wire.ts`; add the §4.2 types and the `chat` surface; implement
   the MockBridge scenarios and keep the preview/detail demos; update the bridge tests.
@@ -2191,17 +2188,17 @@ except the doc job that owns it. Code jobs also run the repository's standard ga
 ### 8.5 `chat-server`
 
 - **owns:** `crates/spirit-core/src/engine/chat/server.rs` (new),
-  `crates/spirit-core/src/vowp/orchestrator_endpoint.rs` (new),
-  `crates/spirit-core/src/vowp/mod.rs`, `crates/spirit-core/src/vowp/client.rs`,
+  `crates/spirit-core/src/stackspirit/orchestrator_endpoint.rs` (new),
+  `crates/spirit-core/src/stackspirit/mod.rs`, `crates/spirit-core/src/stackspirit/client.rs`,
   `crates/spirit-core/src/ssh/forward.rs` (new), `crates/spirit-core/src/ssh/mod.rs`,
   `crates/spirit-core/tests/chat_server.rs` (new),
   `apps/spirit-desktop/src-tauri/src/commands/chat_server.rs` (new), and the serial
   integration edits to `lib.rs`/`state.rs`/`commands/chat.rs` after `chat-core` merges.
 - **needs:** `chat-core`. The endpoint read and forward can land behind the `chat_gated`
-  switch with fake tests, but the **live** server path stays disabled until VOWP `0.5`
-  ships `vowp orchestrator endpoint`; the owner did not approve the forward (decision A).
+  switch with fake tests, but the **live** server path stays disabled until StackSpirit `0.5`
+  ships `stackspirit orchestrator endpoint`; the owner did not approve the forward (decision A).
   The job must not implement the consent UI.
-- **work:** add the endpoint read to the VOWP client (tolerant JSON, redacted parse
+- **work:** add the endpoint read to the StackSpirit client (tolerant JSON, redacted parse
   errors, no values), the local agent endpoint read, the loopback URL validation, the
   version gate, the app-owned `ssh -N -L` forward with `SshOptions`, the ref-counted
   process lifecycle, and the server endpoint provider. Add the local non-secret consent
@@ -2230,7 +2227,7 @@ this consent surface is not built. The design is kept for reference.
   `.vowp/jobs/<id>/report.md`.
 - **needs:** `chat-view` for the local setup half; `chat-server` for the server half.
   Blocked on the owner running the app with a real free included model and, for the server
-  half, VOWP `0.5`'s `vowp orchestrator endpoint`.
+  half, StackSpirit `0.5`'s `stackspirit orchestrator endpoint`.
 - **work:** run §9; capture redacted evidence; verify one free model turn, streaming, stop,
   reload/reattach, engine restart, server log mirroring, no token/path in DOM/log/errors,
   and no local fallback on disconnect. Do not run a paid model; do not create a surface or
@@ -2241,7 +2238,7 @@ this consent surface is not built. The design is kept for reference.
 ### 8.8 `chat-v2-adapter` (conditional, future)
 
 - **owns:** `crates/spirit-core/src/engine/chat/v2/` and its tests only.
-- **needs:** `chat-core`; a decision that a v2 server is in scope; the VOWP spike's v2
+- **needs:** `chat-core`; a decision that a v2 server is in scope; the StackSpirit spike's v2
   evidence re-validated against the actual server version.
 - **work:** map `/api/session`, `/api/session/{id}/message`, `/api/event`, Basic auth and
   the v2 event names behind the same `ChatTransport`. Do not mix v1/v2 paths at runtime.
@@ -2253,13 +2250,13 @@ this consent surface is not built. The design is kept for reference.
   and `MockBridge.ts` are another (`chat-wire-mock`). They are serial: the wire job lands
   first, the view job re-exports/imports the moved types and changes the components.
 - Core engine files (`engine/process.rs` and the local chat module files in
-  `engine/chat/`, excluding `server.rs`) are one job (`chat-core`). The server SSH/VOWP
-  files (`engine/chat/server.rs`, `ssh/forward.rs`, the VOWP endpoint read) are a different
+  `engine/chat/`, excluding `server.rs`) are one job (`chat-core`). The server SSH/StackSpirit
+  files (`engine/chat/server.rs`, `ssh/forward.rs`, the StackSpirit endpoint read) are a different
   job (`chat-server`). They are serial; the server job owns the later `lib.rs`/`state.rs`
   integration edits.
 - Settings is never folded into `chat-view` or `chat-core`; it is `chat-settings`.
 - No implementation job edits `docs/HANDOFF-DESKTOP-UI.md`, `README.md`, `docs/PLAN.md` or
-  any VOWP file for this work. A later status/docs job may update HANDOFF §5 after the
+  any StackSpirit file for this work. A later status/docs job may update HANDOFF §5 after the
   features land; it is not part of these jobs.
 - If a job discovers that the probe contradicts §2.2, it must stop and file a doc change
   against `docs/ORCHESTRATOR-CHAT.md` before writing code against the new shape.
@@ -2302,31 +2299,31 @@ model. Use one free included model turn and the setup assistant.
 
 ### 9.2 Server chat
 
-1. With VOWP `0.5`'s `vowp orchestrator endpoint` (the app-owned forward is not
+1. With StackSpirit `0.5`'s `stackspirit orchestrator endpoint` (the app-owned forward is not
    approved), open the global orchestrator. Confirm the
    chip is `Server · <label>` and the composer is enabled only after `ready`.
 2. Send one short message. Confirm streaming/done, then run the server-side read
    (redacted):
-   `vowp --json session show <VOWP_SESSION_ID> --events 20` (or the equivalent 0.5 read).
-   Confirm the same user and assistant turn is in the VOWP log. Record whether the turn
+   `stackspirit --json session show <STACKSPIRIT_SESSION_ID> --events 20` (or the equivalent 0.5 read).
+   Confirm the same user and assistant turn is in the StackSpirit log. Record whether the turn
    omitted `model` and whether the server accepted it; that behavior remains an
    owner/server unknown.
 3. Disconnect the host. Confirm the chat goes to `host_disconnected`, the composer is
    disabled, and there is no local fallback or preview reply. Reconnect and confirm
    reattach/backfill without duplicates.
-4. Confirm the VOWP endpoint/forward is not shown in the DOM, console or a Tauri error;
+4. Confirm the StackSpirit endpoint/forward is not shown in the DOM, console or a Tauri error;
    confirm the server's remote port, key path and token are absent.
 5. If the server runs a v2 OpenCode, confirm `protocol_unsupported` and no partial chat.
 
-### 9.3 Local global/project (after VOWP 0.5)
+### 9.3 Local global/project (after StackSpirit 0.5)
 
-1. Start a VOWP local orchestrator for the account, with the local agent connected.
-2. Confirm the chip is `Local · this Mac` only when VOWP reports that endpoint and the
+1. Start a StackSpirit local orchestrator for the account, with the local agent connected.
+2. Confirm the chip is `Local · this Mac` only when StackSpirit reports that endpoint and the
    turn is mirrored to the home.
 3. Send one turn; confirm it is in the home log and that the app did not create a second
    local-only log.
-4. Use `vowp orchestrator move` (0.5) and confirm the session continues under the same
-   VOWP session and the chip flips to the actual new location. Confirm no duplicate
+4. Use `stackspirit orchestrator move` (0.5) and confirm the session continues under the same
+   StackSpirit session and the chip flips to the actual new location. Confirm no duplicate
    messages. This is the step-6 switch, not a chat toggle.
 
 ### 9.4 Fail criteria
@@ -2337,41 +2334,41 @@ model. Use one free included model turn and the setup assistant.
 - A second bundled `opencode` process starts for chat.
 - A local-only session is created under `global`/`project`.
 - A disconnect silently falls back to local.
-- A server turn is not visible in the VOWP log when the endpoint claims a mirrored
+- A server turn is not visible in the StackSpirit log when the endpoint claims a mirrored
   session.
 - The chip says Local when the transport is Server, or vice versa.
 
-## 10. Open questions for VOWP and the owner
+## 10. Open questions for StackSpirit and the owner
 
 The §2.5 live-probe questions are answered in §2.5 and are no longer open here. The
 remaining §2.5 owner-turn items (delta cadence, `session.idle` ordering, the real
 `message.part.updated` payload, `messageID` preservation, a real provider error and an
 omitted `model` on a server) are listed there. The questions below are still open for
-VOWP/the owner.
+StackSpirit/the owner.
 
 These are not blockers for this document; they are blockers for specific follow-up jobs.
-Record the answers in the VOWP contract or the job report, not by guessing in code.
+Record the answers in the StackSpirit contract or the job report, not by guessing in code.
 
-1. **Endpoint auth delivery:** does `vowp orchestrator endpoint` return a Basic
+1. **Endpoint auth delivery:** does `stackspirit orchestrator endpoint` return a Basic
    username/password, a ready header value, or only a username plus a private file? The
    app accepts only the first two until a safe file-read design exists.
-2. **Local endpoint:** does `vowp agent orchestrator endpoint` exist with the same fields,
-   and does it report a local Mac orchestrator started by VOWP?
-3. **Bundled engine as the local orchestrator app:** what is the supported way for VOWP
+2. **Local endpoint:** does `stackspirit agent orchestrator endpoint` exist with the same fields,
+   and does it report a local Mac orchestrator started by StackSpirit?
+3. **Bundled engine as the local orchestrator app:** what is the supported way for StackSpirit
    `orchestrator new --node <mac> --app opencode` to run the StackSpirit sidecar rather
    than the `opencode` on the agent's `PATH`? There is no `--app-path` in 0.4.0, and the
-   `vowp agent --help` has no `surface` command. Without this, the local orchestrator
-   server is a VOWP-managed OpenCode, not the StackSpirit Engine.
+   `stackspirit agent --help` has no `surface` command. Without this, the local orchestrator
+   server is a StackSpirit-managed OpenCode, not the StackSpirit Engine.
 4. **Server version:** does the home orchestrator run the pinned `1.19.5` sidecar, or a
    different `opencode` (the spike used `2.0.28`)? The client needs the v1 dialect or the
    v2 adapter.
-5. **Mirroring proof:** does a VOWP-attached surface mirror turns from an app-started
-   `opencode serve`, or only from a VOWP-started host? The endpoint's
+5. **Mirroring proof:** does a StackSpirit-attached surface mirror turns from an app-started
+   `opencode serve`, or only from a StackSpirit-started host? The endpoint's
    `native_session_id` is the minimum proof; the owner verification checks the log.
 6. **`orchestrator move`:** does the 0.5 move preserve the exact native OpenCode session
-   id, or only the VOWP session id? The chat mapping must know which one survives.
-7. **Server path approval (resolved 2026-11-19):** decision **A** — wait for VOWP `0.5`'s
-   `vowp orchestrator endpoint`; the app-owned SSH forward (§3.3) is not approved. Revisit
+   id, or only the StackSpirit session id? The chat mapping must know which one survives.
+7. **Server path approval (resolved 2026-11-19):** decision **A** — wait for StackSpirit `0.5`'s
+   `stackspirit orchestrator endpoint`; the app-owned SSH forward (§3.3) is not approved. Revisit
    only if the owner asks.
 8. **Setup transcript retention:** should the local setup transcript survive an app
    restart, or be cleared when onboarding completes? This contract keeps it in the
@@ -2381,19 +2378,19 @@ Record the answers in the VOWP contract or the job report, not by guessing in co
 ## 11. References
 
 - `docs/HANDOFF-DESKTOP-UI.md` §3 (sessions, chip, log-on-server decision), §4 (preview
-  vs real), §5 step 4 (live chat via `opencode serve` and VOWP 0.5).
+  vs real), §5 step 4 (live chat via `opencode serve` and StackSpirit 0.5).
 - `packages/spirit-ui/src/next/conversations.ts`, `ChatView.tsx`, `NextShell.tsx`.
 - `packages/spirit-ui/src/bridge/{wire,SpiritBridge,MockBridge}.ts`.
 - `crates/spirit-core/src/engine/{process,runtime,mod,supervisor}.rs`.
 - `apps/spirit-desktop/src-tauri/src/{commands/engine.rs,state.rs,events.rs}`.
 - `engine/manifest.json`, `scripts/fetch-engine.mjs`.
-- VOWP `docs/design/v0.4/local-orchestrator.md` §4.3/§5 (surface pairing, attached turns,
+- StackSpirit `docs/design/v0.4/local-orchestrator.md` §4.3/§5 (surface pairing, attached turns,
   event mapping, path normalization, secret redaction).
-- VOWP `docs/design/v0.5/scope.md` §3 (endpoint), §2 (move), §4 (project add).
-- VOWP `crates/vowp-protocol/src/{surface,agent,session}.rs` for `OrchestratorCard`,
+- StackSpirit `docs/design/v0.5/scope.md` §3 (endpoint), §2 (move), §4 (project add).
+- StackSpirit `crates/stackspirit-protocol/src/{surface,agent,session}.rs` for `OrchestratorCard`,
   `OrchestratorNodeState`, `OrchestratorApp`, `JoinInstructions` and the session/event
   shapes.
-- VOWP `docs/maintainers/v0.2-spikes/app-surfaces.md` — reference for the v2 API only;
+- StackSpirit `docs/maintainers/v0.2-spikes/app-surfaces.md` — reference for the v2 API only;
   the pinned StackSpirit engine is 1.19.5/v1.
 
 ## Setup sandbox and instructions contract (ss-80)
@@ -2411,7 +2408,7 @@ contract is now:
   directory, `OPENCODE_DISABLE_PROJECT_CONFIG=1`, the private `XDG_*` roots and the setup
   workspace as cwd. `OPENCODE_CONFIG_CONTENT` and `OPENCODE_PERMISSION` are removed from the
   inherited environment, so no external orchestrator `opencode.json` (for example one under
-  a VOWP agent home) is loaded.
+  a StackSpirit agent home) is loaded.
 - `config/opencode/AGENTS.md` (atomic, `0600`; the pinned engine loads only `$OPENCODE_CONFIG_DIR/AGENTS.md` once project config is disabled, so it is not in the workspace) tells the assistant it is chat-only and
   explains the real flows: `+ Connect a new server` in the composer, `Settings -> Add
   server` for key-auth hosts, `Form a cluster` once two or more servers are saved, and
@@ -2733,7 +2730,7 @@ No ss-88 open defects remain. The three items the Xvfb run found are fixed on lo
 
 Verified by ss-119 against the merged ss-116..ss-118 state (results in the job report).
 
-### 12.1 Real VOWP universal project orchestrator and OpenCode 2.x `/api` prefix (ss-116, ss-116b)
+### 12.1 Real StackSpirit universal project orchestrator and OpenCode 2.x `/api` prefix (ss-116, ss-116b)
 
 - **Project sessions are real orchestrators (ss-122b).** One-click Start
   (`chat_provision_orchestrator`) runs `ensure_project_orchestrator` in
@@ -2742,36 +2739,36 @@ Verified by ss-119 against the merged ss-116..ss-118 state (results in the job r
   `LocalChatProvider::provision_orchestrator_with(project, Some(KnownOrchestratorSession))`:
   1. **Home record.** `orchestrator_list`; if no card matches (`name == project` or
      `project == project`), `orchestrator_new { node, app: opencode, project, name: project,
-     force: false }`. VOWP persists the home record (with its fresh `session_id`) *before*
-     `vowp-agent` tries to start the app, and the agent may refuse with `surface_missing` or
+     force: false }`. StackSpirit persists the home record (with its fresh `session_id`) *before*
+     `stackspirit-agent` tries to start the app, and the agent may refuse with `surface_missing` or
      `surface_ambiguous`. A failed `orchestrator_new` therefore re-reads the list and recovers the
      card; only a failure with no persisted record is reported.
   2. **Dedicated `opencode` surface.** The Mac agent state (`surfaces/<id>/session` and `state`)
      identifies an active surface bound to `card.session_id`; it is reused only when home
      `surface ls --node` still lists it as a non-revoked `opencode` surface. Otherwise home
-     `surface pair` mints a one-time code and the Mac runs `vowp --json agent pair --code-file -
+     `surface pair` mints a one-time code and the Mac runs `stackspirit --json agent pair --code-file -
      --surface <id> --session <id> --app opencode` with the code on **stdin**. The code is never
      logged, stored, put in argv or returned.
-  3. **Binding.** `<agent state>/orchestrators/<project>/config.json` (`$VOWP_AGENT_HOME`, else
-     `~/.vowp-agent`; directory `0700`, atomic `0600` write, existing fields preserved) gets
-     `"surface"` and `"session"`, which is what `vowp-agent`'s `resolve_binding` reads. With
+  3. **Binding.** `<agent state>/orchestrators/<project>/config.json` (`$STACKSPIRIT_AGENT_HOME`, else
+     `~/.stackspirit-agent`; directory `0700`, atomic `0600` write, existing fields preserved) gets
+     `"surface"` and `"session"`, which is what `stackspirit-agent`'s `resolve_binding` reads. With
      `global` already paired on the same Mac the project is bound to its own surface and never hits
      `surface_ambiguous`.
   4. **Move / resume.** A card on another node is moved to the local node; one that is not
      `running`/`starting` (including a `failed` one left by a refused `new`) is resumed. An offline
-     node is reported, not hidden. `vowp-agent` then writes `orchestrators/<project>/opencode.json`
-     with `vowp mcp --agent-socket <socket> --surface <surface>` and serves
-     `vowp agent orchestrator endpoint <project> --json`, which core resolves and attaches to.
-- **Start never trusts a stale fallback.** `provision_orchestrator_with` always re-checks VOWP's
+     node is reported, not hidden. `stackspirit-agent` then writes `orchestrators/<project>/opencode.json`
+     with `stackspirit mcp --agent-socket <socket> --surface <surface>` and serves
+     `stackspirit agent orchestrator endpoint <project> --json`, which core resolves and attaches to.
+- **Start never trusts a stale fallback.** `provision_orchestrator_with` always re-checks StackSpirit's
   endpoint first. A project session that earlier fell back to the bundled engine is upgraded to
   the real endpoint as soon as one resolves (it stops being engine-backed). Without an endpoint
-  the fallback session is reused (no second native session) while its VOWP context, `AGENTS.md`
+  the fallback session is reused (no second native session) while its StackSpirit context, `AGENTS.md`
   and MCP registration are refreshed.
-- **`vowp` MCP command.** Only `["vowp","mcp","--agent-socket",<socket>,"--surface",<surface>]`
+- **`stackspirit` MCP command.** Only `["stackspirit","mcp","--agent-socket",<socket>,"--surface",<surface>]`
   is ever produced, and only when both values are known (`KnownOrchestratorSession::mcp_command`).
-  The installed CLI rejects `--agent` and requires `--surface`; `vowp mcp --help` is the contract.
+  The installed CLI rejects `--agent` and requires `--surface`; `stackspirit mcp --help` is the contract.
 - **Bundled-engine fallback context.** With a known universal session a `project:<name>` session on
-  the bundled engine (a) registers the `vowp` MCP server with `POST /mcp` scoped to the project
+  the bundled engine (a) registers the `stackspirit` MCP server with `POST /mcp` scoped to the project
   workspace directory, (b) carries the project name, the universal `session_id` and the
   `session_resume` / `fleet_status` / `fleet_queue` / `inbox_list` instructions (or an honest
   "tools not wired" line) in the per-message system prompt, and (c) refreshes
@@ -2784,11 +2781,11 @@ Verified by ss-119 against the merged ss-116..ss-118 state (results in the job r
   `"permission":[{"permission":"*","pattern":"*","action":"ask"}]` still got a pending `bash`
   permission request while a plain session got none, so the per-session `ask` rule overrides
   Setup's deny-all for project sessions. `POST /mcp {name, config:{type:"local",command,
-  enabled:true}}` with `x-opencode-directory` answered `{"vowp":{"status":"connected"}}`. A
+  enabled:true}}` with `x-opencode-directory` answered `{"stackspirit":{"status":"connected"}}`. A
   restarted engine forgets the registration, so core re-registers it on the next turn after a
   port change.
-- **Not claimed live.** The live `vowp` tool calls need a running `vowp-agent`; tests use mock
-  VOWP/agent clients and the fake engine, not a VPS. `LocalOrchestratorGate` and `AsifGate` stay.
+- **Not claimed live.** The live `stackspirit` tool calls need a running `stackspirit-agent`; tests use mock
+  StackSpirit/agent clients and the fake engine, not a VPS. `LocalOrchestratorGate` and `AsifGate` stay.
 - **Engine fallback is explicit.** Only an error starting with `chat_not_configured` (no VPS host
   or enrolled local node connected) falls back to the bundled engine. Any other provisioning error
   is shown to the owner.
@@ -2827,3 +2824,63 @@ Verified by ss-119 against the merged ss-116..ss-118 state (results in the job r
   is hidden for models with no declared variants.
 - Coverage: `composerAttachments.test.tsx` and `e2e/meadow-composer-reasoning.spec.ts` (light
   and dark).
+
+## 13. Orchestrator history lives in the home (ss-240)
+
+An orchestrator conversation is a home session, like a worker session. Wherever the
+orchestrator runs (today's Mac node or the always-on machine), its durable history, ASIF
+export and surface switching come from the home store.
+
+- **What is mirrored, and when (ss-240).** While an `opencode` orchestrator runs on a node,
+  the node's agent bridge follows the app's local event stream and sends each completed
+  turn to the home `session_events` as it happens: user messages, assistant messages, tool
+  calls and results, and cost/usage. Each frame carries a stable native id, so the home's
+  `native_events` index makes a restart, a reconnect or a repeated read add nothing. The
+  bridge keeps a cursor and a private spool on the node (bounded, restart-safe, polled from
+  the agent's frame loop; no busy loop). It is best effort: an unreachable home never stops
+  the app or blocks the user's turn. Frames stay in the spool and are sent when the home is
+  back; `stackspirit agent orchestrator doctor` reports `mirror_enabled` and
+  `mirror_lag_secs` (`0` caught up, otherwise seconds since the home last accepted a frame).
+- **One canonical session.** The home `sessions` row of the orchestrator is the session the
+  app talks to: same `session_id`, same node and harness. When the app's native session
+  changes (a project re-home, or a new native session), the bridge appends a note and a
+  `session.executor` attach (reason `rehome` or `native-change`) and the home records the
+  new id in `session_natives`, so the log stays continuous. `stackspirit session show <id>
+  --json` and `stackspirit session export` treat the session like any worker session.
+- **Still local only.** The app's own OpenCode store, partial streaming deltas (only completed
+  messages are mirrored), the service URL and password, local paths (sent as project-relative
+  path refs) and injected secret values (redacted before spooling). A session whose app is
+  not `opencode`, or that has no paired surface, is not mirrored continuously;
+  `stackspirit terminal release` (ss-230) still ingests a terminal-driven session.
+
+What the UI may say: "mirrored to the home" is true only while the bridge is wired and
+`mirror_enabled` is true; a growing `mirror_lag_secs` means the home is behind, not that
+turns were lost. The UI must not call a session "local-only".
+
+## 14. Universal Sessions, HomeTransport, and Brain Sync (ss-332..ss-344)
+
+- **Single-connection Home chat (`HomeTransport`):** Home-hosted OpenCode orchestrators are
+  reached through `HomeBridgeAttach` (`crates/spirit-core/src/engine/chat/home.rs`) and the
+  `stackspirit-agent` loopback bridge (`runtime/crates/stackspirit-agent/src/home_transport.rs`).
+  All HTTP and SSE requests carry `X-StackSpirit-Bridge-Token` plus the OpenCode Basic auth
+  header, supporting incremental SSE streaming, image attachments, mid-turn abort, and
+  automatic reconnect catch-up from the Home log without creating duplicate native sessions.
+  When Home is unreachable, chat fails closed with `SpiritErrorCode::Gate`
+  (`chat_home_unreachable`) and never falls back to the bundled local engine.
+- **1-call `session_resume` and 2-step `stop_active: true`:** `session_resume` supports bounded
+  context retrieval (`turns`, max 32 KiB) and 1-call takeover when idle; if a StackSpirit turn
+  is actively running, `takeover: true` refuses until retried with `stop_active: true`, which
+  aborts the active run and waits before transferring the lease.
+- **Turn-pair `session_append` and clean handoff capsules:** `session_append` accepts atomic
+  `user_text` + `assistant_text` turn pairs with `idempotency_key` deduplication, and handoff
+  capsules strip ownership-conflict noise.
+- **Parking on Home & MCP workspace tools:** `orchestrator_move` (with `hand_off: true` or
+  `stackspirit orchestrator move <name> --home --keep-running`), `session_release`,
+  `harness_capabilities`, and secret-redacted read-only `workspace_*` tools are exposed over
+  `stackspirit mcp`.
+- **Brain model picker sync & auto-extract:** `stackspirit brain model show|default|set|local-only`
+  syncs `provider/model` choices into `~/.hindsight/profiles/stackspirit.env` (default
+  `opencode/big-pickle`), and `PreCompact` / handoff capsules auto-extract redacted decisions
+  and facts into the Shared Brain.
+
+See [`UNIVERSAL-SESSIONS.md`](UNIVERSAL-SESSIONS.md) for the complete end-to-end overview.

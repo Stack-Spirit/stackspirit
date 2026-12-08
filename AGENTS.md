@@ -3,7 +3,7 @@
 1. **Desktop First:** Build the Rust core (`crates/spirit-core`) and the Tauri 2 + React/TypeScript
    desktop application (`apps/spirit-desktop`) before standalone Web or CLI surfaces. Keep all UI
    calls behind the `SpiritBridge` interface so Web can reuse the UI later, and keep all host/SSH/
-   VOWP logic in `crates/spirit-core` so the CLI can reuse it later.
+   StackSpirit logic in `crates/spirit-core` so the CLI can reuse it later.
 2. **Cross-Project VOWP Reliance:** `/home/user/vowp` is the companion VOWP framework repository.
    - The design source of truth is [`docs/HANDOFF-DESKTOP-UI.md`](docs/HANDOFF-DESKTOP-UI.md) for the
      desktop UI and brand, and [`design/brand/README.md`](design/brand/README.md) for the logo,
@@ -18,11 +18,11 @@
      claim a feature is live before then.
 3. **No Secret Leaks:** Never read, print, log, or commit any `.env` file, API key, or token.
    Provider API keys belong in the local OS keychain trait or on the user's own server through
-   VOWP's `vowp secret` vault (`vowp secret set <NAME>` over verified SSH stdin, `ls --json`,
+   StackSpirit's `stackspirit secret` vault (`stackspirit secret set <NAME>` over verified SSH stdin, `ls --json`,
    `rm --yes`; never invent a second custom server secret store — see
    `docs/HANDOFF-DESKTOP-UI.md` §3 and §5). The AI only ever sees secret names/metadata, never
    secret values.
-4. **Never Push:** Commit on your job branch (`job/<id>`) and write the VOWP report at
+4. **Never Push:** Commit on your job branch (`job/<id>`) and write the job report at
    `.vowp/jobs/<id>/report.md` with required front-matter (`job`, `status`, `branch`, `commits`,
    `tests`). The supervisor merge queue merges onto local `main`.
 5. **Desktop UI and brand:** Before changing the desktop UI, the web app's look, the logo, or

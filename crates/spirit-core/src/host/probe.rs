@@ -11,7 +11,7 @@ use crate::wire::parse_fleet_status;
 /// One stage in the probe checklist.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HostProbeStage {
-    /// Stable stage name: `host_key`, `ssh`, `vowp`, `snapshot` or `supervisor`.
+    /// Stable stage name: `host_key`, `ssh`, `stackspirit`, `snapshot` or `supervisor`.
     pub stage: String,
     /// Whether this stage passed.
     pub ok: bool,
@@ -28,8 +28,8 @@ pub struct HostProbe {
     pub auth_ok: bool,
     /// A pin exists and the connection used strict host-key checking.
     pub host_key_ok: bool,
-    /// VOWP version, when it could be read.
-    pub vowp_version: Option<String>,
+    /// StackSpirit version, when it could be read.
+    pub stackspirit_version: Option<String>,
     /// Round trip of the version probe.
     pub latency_ms: u64,
     /// Ordered checklist stages.
@@ -40,7 +40,7 @@ impl HostProbe {
     /// Returns true when checks 1-4 pass, so the profile may be saved.
     #[must_use]
     pub fn save_allowed(&self) -> bool {
-        ["host_key", "ssh", "vowp", "snapshot"]
+        ["host_key", "ssh", "stackspirit", "snapshot"]
             .iter()
             .all(|name| self.stage(name).is_some_and(|stage| stage.ok))
     }
@@ -60,14 +60,14 @@ pub struct HostProbeInput {
     /// SSH options with the app-private known_hosts path.
     pub options: SshOptions,
     /// Remote `--home`, when configured.
-    pub vowp_home: Option<String>,
+    pub stackspirit_home: Option<String>,
     /// The confirmed pin. Missing or changed pins block the probe.
     pub pin: Option<HostKeyPin>,
 }
 
 /// Probes a host with the injected runner.
 ///
-/// Stages: pinned host key, SSH reachability/authentication, VOWP presence, snapshot
+/// Stages: pinned host key, SSH reachability/authentication, StackSpirit presence, snapshot
 /// readability, and supervisor state (informational; not a save blocker).
 pub async fn probe_host(
     runner: std::sync::Arc<dyn crate::ssh::CommandRunner>,
@@ -78,7 +78,7 @@ pub async fn probe_host(
     let mut reachable = false;
     let mut auth_ok = false;
     let mut host_key_ok = false;
-    let mut vowp_version = None;
+    let mut stackspirit_version = None;
     let mut latency_ms = 0;
 
     match &input.pin {
@@ -98,10 +98,10 @@ pub async fn probe_host(
         }
     }
 
-    let version_argv = version_argv(input.vowp_home.as_deref());
+    let version_argv = version_argv(input.stackspirit_home.as_deref());
     let started = std::time::Instant::now();
     let destination = input.target.destination();
-    // `run` prefers `stackspirit` and falls back to `vowp` on a missing binary (exit 127).
+    // `run` prefers `stackspirit` and falls back to `stackspirit` on a missing binary (exit 127).
     let first = remote.run(&version_argv).await;
     match first {
         Ok(output) => {
@@ -127,24 +127,28 @@ pub async fn probe_host(
             stages.push(stage("ssh", reachable && auth_ok, detail));
             if stage_ok {
                 if let Some(version) = parse_version_line(&output.stdout_text()) {
-                    vowp_version = Some(version.clone());
-                    stages.push(stage("vowp", true, format!("vowp {version}")));
+                    stackspirit_version = Some(version.clone());
+                    stages.push(stage("stackspirit", true, format!("stackspirit {version}")));
                 } else {
-                    stages.push(stage("vowp", false, "vowp --version returned no version"));
+                    stages.push(stage(
+                        "stackspirit",
+                        false,
+                        "stackspirit --version returned no version",
+                    ));
                 }
             } else {
-                stages.push(stage("vowp", false, "vowp --version failed"));
+                stages.push(stage("stackspirit", false, "stackspirit --version failed"));
             }
         }
         Err(err) => {
             stages.push(stage("ssh", false, err.message.clone()));
-            stages.push(stage("vowp", false, "not checked: SSH failed first"));
+            stages.push(stage("stackspirit", false, "not checked: SSH failed first"));
         }
     }
 
     if auth_ok {
         let mut argv = vec![crate::ssh::command::engine_binary_for(&destination).to_owned()];
-        if let Some(home) = &input.vowp_home {
+        if let Some(home) = &input.stackspirit_home {
             argv.push("--home".to_owned());
             argv.push(home.clone());
         }
@@ -194,7 +198,7 @@ pub async fn probe_host(
         reachable,
         auth_ok,
         host_key_ok,
-        vowp_version,
+        stackspirit_version,
         latency_ms,
         stages,
     }
@@ -226,7 +230,10 @@ fn classify_version_output(output: &CommandOutput) -> (bool, String) {
     if output.success() {
         (true, "SSH reachable".to_owned())
     } else if output.status == 127 {
-        (false, "SSH reachable; vowp is not installed".to_owned())
+        (
+            false,
+            "SSH reachable; stackspirit is not installed".to_owned(),
+        )
     } else if output
         .stderr_text()
         .contains("Host key verification failed")
@@ -240,11 +247,14 @@ fn classify_version_output(output: &CommandOutput) -> (bool, String) {
             format!("SSH failed: {}", first_line(&output.stderr_text())),
         )
     } else {
-        (false, format!("vowp --version exited {}", output.status))
+        (
+            false,
+            format!("stackspirit --version exited {}", output.status),
+        )
     }
 }
 
-/// Parses the first non-empty line of `vowp --version` and keeps a safe token.
+/// Parses the first non-empty line of `stackspirit --version` and keeps a safe token.
 #[must_use]
 pub fn parse_version_line(output: &str) -> Option<String> {
     let line = output

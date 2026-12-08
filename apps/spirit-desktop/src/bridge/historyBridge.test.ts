@@ -86,14 +86,14 @@ describe("TauriBridge history", () => {
   it("propagates a typed backend error instead of swallowing the click", async () => {
     const bridge = new TauriBridge();
     invoke.mockRejectedValueOnce({
-      code: "vowp_command",
+      code: "stackspirit_command",
       message: "stackspirit exited 2: unexpected argument '--all'",
       hint: "Update the engine on the host, then retry.",
       retryable: true,
     });
 
     await expect(bridge.history.load("demo")).rejects.toMatchObject({
-      code: "vowp_command",
+      code: "stackspirit_command",
       message: "stackspirit exited 2: unexpected argument '--all'",
       hint: "Update the engine on the host, then retry.",
       retryable: true,

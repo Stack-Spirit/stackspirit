@@ -1,6 +1,6 @@
 //! Thin ASIF export/import command adapters for the D5 desktop host.
 //!
-//! Every VOWP operation, size cap, loss report, remote temp cleanup and idle check lives
+//! Every StackSpirit operation, size cap, loss report, remote temp cleanup and idle check lives
 //! in `spirit-core`. This module only:
 //!
 //! - refuses unless the ASIF gate and the build feature flag allow the direction,
@@ -14,10 +14,10 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use spirit_core::engine::{AsifGate, GateSnapshot};
 use spirit_core::error::{SpiritError, SpiritErrorCode};
-use spirit_core::time::Timestamp;
-use spirit_core::vowp::{
+use spirit_core::stackspirit::{
     AsifExport, AsifExportOptions, AsifImportOptions, AsifLossPolicy, ensure_package_size,
 };
+use spirit_core::time::Timestamp;
 use spirit_core::wire::{AsifImportResponse, AsifLoss, SessionId};
 use tauri::{AppHandle, State};
 use tauri_plugin_dialog::{DialogExt, FilePath};
@@ -67,23 +67,26 @@ fn asif_gate_error(gates: &GateSnapshot, action: AsifAction) -> SpiritError {
     let error = match &gates.asif {
         AsifGate::Unknown => {
             format!(
-                "{} is unavailable until the VOWP capability probe succeeds.",
+                "{} is unavailable until the StackSpirit capability probe succeeds.",
                 action.label()
             )
         }
         AsifGate::Probing => "The ASIF capability probe is still running.".to_owned(),
-        AsifGate::WaitingForVowpAsif { missing, .. } => {
+        AsifGate::WaitingForStackspiritAsif { missing, .. } => {
             if missing.is_empty() {
-                "Waiting for VOWP ASIF.".to_owned()
+                "Waiting for StackSpirit ASIF.".to_owned()
             } else {
-                format!("Waiting for VOWP ASIF. Missing: {}", missing.join(", "))
+                format!(
+                    "Waiting for StackSpirit ASIF. Missing: {}",
+                    missing.join(", ")
+                )
             }
         }
         AsifGate::Incompatible {
             detected, required, ..
         } => format!("Incompatible ASIF surface: {detected} (required {required})."),
         AsifGate::Unreachable { detail } => {
-            format!("The VOWP home could not be reached: {detail}")
+            format!("The StackSpirit home could not be reached: {detail}")
         }
         AsifGate::Ready { .. } => match action {
             AsifAction::Export => "ASIF export capability is not proven.".to_owned(),
@@ -91,7 +94,7 @@ fn asif_gate_error(gates: &GateSnapshot, action: AsifAction) -> SpiritError {
         },
     };
     SpiritError::new(SpiritErrorCode::Gate, error)
-        .with_hint("Probe the VOWP home gates, then retry.")
+        .with_hint("Probe the StackSpirit home gates, then retry.")
 }
 
 /// Returns the gate snapshot that belongs to the current host connection.
@@ -181,11 +184,11 @@ pub struct AsifExportResult {
     pub file_name: String,
     /// Package size written locally.
     pub bytes: u64,
-    /// Declared losses, as VOWP reported them.
+    /// Declared losses, as StackSpirit reported them.
     pub loss_count: u64,
     /// Path-free declared losses.
     pub losses: Vec<AsifLoss>,
-    /// VOWP operations the ASIF document cannot carry.
+    /// StackSpirit operations the ASIF document cannot carry.
     pub unsupported: Vec<String>,
 }
 
@@ -212,9 +215,9 @@ pub struct AsifImportResult {
     pub loss_count: u64,
     /// Path-free declared losses.
     pub losses: Vec<AsifLoss>,
-    /// VOWP reindex warnings, not losses.
+    /// StackSpirit reindex warnings, not losses.
     pub warnings: Vec<String>,
-    /// VOWP operations the ASIF document cannot carry.
+    /// StackSpirit operations the ASIF document cannot carry.
     pub unsupported: Vec<String>,
     /// The contract-required idle state.
     pub state: &'static str,
@@ -606,14 +609,16 @@ mod tests {
     use super::*;
     use serde_json::json;
     use spirit_core::engine::{GateFeatureFlags, LocalAgentStatus, LocalOrchestratorGate};
+    use spirit_core::stackspirit::AsifPackage;
     use spirit_core::time::Timestamp;
-    use spirit_core::vowp::AsifPackage;
     use spirit_core::wire::{SessionState, parse_asif_export_summary, parse_asif_import_response};
 
-    const EXPORT_FIXTURE: &str =
-        include_str!("../../../../../crates/spirit-core/fixtures/vowp/asif-export-summary.json");
-    const IMPORT_FIXTURE: &str =
-        include_str!("../../../../../crates/spirit-core/fixtures/vowp/asif-import-response.json");
+    const EXPORT_FIXTURE: &str = include_str!(
+        "../../../../../crates/spirit-core/fixtures/stackspirit/asif-export-summary.json"
+    );
+    const IMPORT_FIXTURE: &str = include_str!(
+        "../../../../../crates/spirit-core/fixtures/stackspirit/asif-import-response.json"
+    );
 
     fn gates(asif: AsifGate, asif_actions: bool) -> GateSnapshot {
         GateSnapshot {
@@ -653,7 +658,7 @@ mod tests {
     #[test]
     fn a_waiting_or_partial_gate_refuses_the_missing_action() {
         let waiting = gates(
-            AsifGate::WaitingForVowpAsif {
+            AsifGate::WaitingForStackspiritAsif {
                 missing: vec!["v4-asif-core".to_owned(), "v4-asif-cli".to_owned()],
                 detected_version: Some("0.4.0".to_owned()),
                 evidence: vec!["session export --format asif: exit 2 (unsupported)".to_owned()],
@@ -699,7 +704,7 @@ mod tests {
                 evidence: vec!["session export --format asif: exit 2".to_owned()],
             },
             AsifGate::Unreachable {
-                detail: "vowp --version timed out".to_owned(),
+                detail: "stackspirit --version timed out".to_owned(),
             },
         ] {
             let snapshot = gates(gate, true);
@@ -711,7 +716,7 @@ mod tests {
     #[test]
     fn gate_refusals_are_path_free() {
         let snapshot = gates(
-            AsifGate::WaitingForVowpAsif {
+            AsifGate::WaitingForStackspiritAsif {
                 missing: vec!["v4-asif-core".to_owned()],
                 detected_version: None,
                 evidence: vec![],
@@ -748,7 +753,8 @@ mod tests {
                 .is_err()
         );
         assert!(
-            serde_json::from_value::<AsifImportOptionsInput>(json!({"cwd": "/srv/vowp"})).is_err(),
+            serde_json::from_value::<AsifImportOptionsInput>(json!({"cwd": "/srv/stackspirit"}))
+                .is_err(),
             "the renderer must not send a remote cwd"
         );
     }
@@ -820,7 +826,7 @@ mod tests {
         assert_eq!(result.file_name, "local-session.asif.zip");
         assert_eq!(result.loss_count, 2);
         assert_eq!(result.losses.len(), 2);
-        assert!(result.unsupported.contains(&"vowp.jobs".to_owned()));
+        assert!(result.unsupported.contains(&"stackspirit.jobs".to_owned()));
 
         let serialized = serde_json::to_string(&result).unwrap();
         assert!(!serialized.contains("/tmp"), "{serialized}");
@@ -841,14 +847,14 @@ mod tests {
         assert!(result.unsupported.is_empty());
 
         let serialized = serde_json::to_string(&result).unwrap();
-        assert!(!serialized.contains("/srv/vowp"), "{serialized}");
+        assert!(!serialized.contains("/srv/stackspirit"), "{serialized}");
         assert!(!serialized.contains("\"cwd\":"), "{serialized}");
         assert!(!serialized.contains("package"), "{serialized}");
 
         let mut running = response;
         running.session.state = SessionState::Running;
         let error = AsifImportResult::from_response(&running).unwrap_err();
-        assert_eq!(error.code, SpiritErrorCode::VowpIncompatible);
+        assert_eq!(error.code, SpiritErrorCode::StackspiritIncompatible);
     }
 
     #[test]

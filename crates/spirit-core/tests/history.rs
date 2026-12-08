@@ -8,15 +8,15 @@ use spirit_core::host::{HostDraft, HostKeyPin, InMemoryHostStore, NewHostProfile
 use spirit_core::service::SpiritCore;
 use spirit_core::ssh::command::{CommandOutput, CommandSpec};
 use spirit_core::ssh::{FakeCommandRunner, SshOptions, SshTarget};
-use spirit_core::time::Timestamp;
-use spirit_core::vowp::{
-    GcClassView, GcReportView, HistoryJobView, MockVowpClient, SshVowpClient, VowpClient,
-    parse_gc_report, parse_history_jobs,
+use spirit_core::stackspirit::{
+    GcClassView, GcReportView, HistoryJobView, MockStackspiritClient, SshStackspiritClient,
+    StackspiritClient, parse_gc_report, parse_history_jobs,
 };
+use spirit_core::time::Timestamp;
 use spirit_core::wire::{parse_capacity_report, parse_fleet_status};
 
-fn ssh_client(runner: Arc<FakeCommandRunner>) -> SshVowpClient {
-    SshVowpClient::new(
+fn ssh_client(runner: Arc<FakeCommandRunner>) -> SshStackspiritClient {
+    SshStackspiritClient::new(
         runner,
         SshTarget::new("owner", "192.0.2.10", 22).unwrap(),
         SshOptions::new("/tmp/opencode/known_hosts"),
@@ -28,17 +28,18 @@ fn remote_argv(call: &CommandSpec) -> String {
     call.args.last().cloned().unwrap_or_default()
 }
 
-fn fresh_mock() -> MockVowpClient {
-    let status =
-        parse_fleet_status(include_str!("../fixtures/vowp/fleet-status-fresh.json").as_bytes())
-            .unwrap()
-            .value;
-    let capacity = parse_capacity_report(
-        include_str!("../fixtures/vowp/capacity-report-full.json").as_bytes(),
+fn fresh_mock() -> MockStackspiritClient {
+    let status = parse_fleet_status(
+        include_str!("../fixtures/stackspirit/fleet-status-fresh.json").as_bytes(),
     )
     .unwrap()
     .value;
-    MockVowpClient::new(status, capacity)
+    let capacity = parse_capacity_report(
+        include_str!("../fixtures/stackspirit/capacity-report-full.json").as_bytes(),
+    )
+    .unwrap()
+    .value;
+    MockStackspiritClient::new(status, capacity)
 }
 
 fn core() -> SpiritCore {
@@ -60,8 +61,8 @@ fn host_input() -> NewHostProfile {
             label: "primary-vps".to_owned(),
             ssh: SshTarget::new("owner", "192.0.2.10", 22).unwrap(),
             identity_file: None,
-            vowp_home: None,
-            default_project: Some("vowp".to_owned()),
+            stackspirit_home: None,
+            default_project: Some("stackspirit".to_owned()),
         },
         host_key: HostKeyPin {
             algorithm: "ssh-ed25519".to_owned(),
@@ -103,14 +104,14 @@ fn history_keeps_only_terminal_jobs_newest_first() {
 }
 
 /// Shape captured from a real `stackspirit --project stackspirit --json job ls --all`
-/// (paths shortened): every field VOWP prints is present, including active rows the
+/// (paths shortened): every field STACKSPIRIT prints is present, including active rows the
 /// History tab must not list. `id`, `worktree`, `brief` and `report` are the exact
 /// keys the live CLI emits.
 const REAL_JOB_LS: &str = r#"[
- {"id":"ss-1","project":"stackspirit","title":"docs: update SECURITY.md","kind":"docs","role":"worker","profile":"worker","state":"done","priority":111,"needs":[],"owns":["SECURITY.md"],"reads":[],"brief":".vowp/jobs/ss-1/brief.md","report":".vowp/jobs/ss-1/report.md","gates":[{"report":{"fields":["status"]}}],"loop":{"until":"gates","max_attempts":2,"on_exhausted":"escalate"},"branch":"job/ss-1","worktree":"/home/user/stackspirit-wt/ss-1","attempts":0,"continues":0,"hang_restarts":0,"parked_reason":null,"note":"","created_by":"cli","last_progress_at":null,"state_changed_at":"2026-11-22T17:48:51.396Z","created_at":"2026-11-22T17:42:18.718Z","updated_at":"2026-11-22T17:48:51.396Z"},
- {"id":"ss-2","project":"stackspirit","title":"history: fix the buttons","kind":"build","role":"worker","profile":"worker","state":"failed","priority":96,"needs":["ss-1"],"owns":[],"reads":[],"brief":".vowp/jobs/ss-2/brief.md","report":".vowp/jobs/ss-2/report.md","gates":[],"loop":{"until":"gates","max_attempts":2,"on_exhausted":"escalate"},"branch":null,"worktree":null,"attempts":1,"continues":1,"hang_restarts":0,"parked_reason":null,"note":"retry","created_by":"planner","last_progress_at":null,"state_changed_at":"2026-11-26T14:00:00.000Z","created_at":"2026-11-26T13:00:00.000Z","updated_at":"2026-11-26T14:00:00.000Z"},
- {"id":"ss-3","project":"stackspirit","title":"live worker","kind":"build","role":"worker","profile":"worker","state":"running","priority":50,"needs":[],"owns":[],"reads":[],"brief":".vowp/jobs/ss-3/brief.md","report":".vowp/jobs/ss-3/report.md","gates":[],"loop":{"until":"gates","max_attempts":2,"on_exhausted":"escalate"},"branch":"job/ss-3","worktree":"/home/user/stackspirit-wt/ss-3","attempts":0,"continues":0,"hang_restarts":0,"parked_reason":null,"note":"","created_by":"planner","last_progress_at":null,"state_changed_at":"2026-11-24T10:00:00.000Z","created_at":"2026-11-23T10:00:00.000Z","updated_at":"2026-11-24T10:00:00.000Z"},
- {"id":"ss-4","project":"stackspirit","title":"queued work","kind":"fix","role":"worker","profile":"worker","state":"ready","priority":50,"needs":[],"owns":[],"reads":[],"brief":".vowp/jobs/ss-4/brief.md","report":".vowp/jobs/ss-4/report.md","gates":[],"loop":{"until":"gates","max_attempts":2,"on_exhausted":"escalate"},"branch":null,"worktree":null,"attempts":0,"continues":0,"hang_restarts":0,"parked_reason":null,"note":"","created_by":"planner","last_progress_at":null,"state_changed_at":"2026-11-24T09:00:00.000Z","created_at":"2026-11-24T09:00:00.000Z","updated_at":"2026-11-24T09:00:00.000Z"},
+ {"id":"ss-1","project":"stackspirit","title":"docs: update SECURITY.md","kind":"docs","role":"worker","profile":"worker","state":"done","priority":111,"needs":[],"owns":["SECURITY.md"],"reads":[],"brief":".stackspirit/jobs/ss-1/brief.md","report":".stackspirit/jobs/ss-1/report.md","gates":[{"report":{"fields":["status"]}}],"loop":{"until":"gates","max_attempts":2,"on_exhausted":"escalate"},"branch":"job/ss-1","worktree":"/home/user/stackspirit-wt/ss-1","attempts":0,"continues":0,"hang_restarts":0,"parked_reason":null,"note":"","created_by":"cli","last_progress_at":null,"state_changed_at":"2026-11-22T17:48:51.396Z","created_at":"2026-11-22T17:42:18.718Z","updated_at":"2026-11-22T17:48:51.396Z"},
+ {"id":"ss-2","project":"stackspirit","title":"history: fix the buttons","kind":"build","role":"worker","profile":"worker","state":"failed","priority":96,"needs":["ss-1"],"owns":[],"reads":[],"brief":".stackspirit/jobs/ss-2/brief.md","report":".stackspirit/jobs/ss-2/report.md","gates":[],"loop":{"until":"gates","max_attempts":2,"on_exhausted":"escalate"},"branch":null,"worktree":null,"attempts":1,"continues":1,"hang_restarts":0,"parked_reason":null,"note":"retry","created_by":"planner","last_progress_at":null,"state_changed_at":"2026-11-26T14:00:00.000Z","created_at":"2026-11-26T13:00:00.000Z","updated_at":"2026-11-26T14:00:00.000Z"},
+ {"id":"ss-3","project":"stackspirit","title":"live worker","kind":"build","role":"worker","profile":"worker","state":"running","priority":50,"needs":[],"owns":[],"reads":[],"brief":".stackspirit/jobs/ss-3/brief.md","report":".stackspirit/jobs/ss-3/report.md","gates":[],"loop":{"until":"gates","max_attempts":2,"on_exhausted":"escalate"},"branch":"job/ss-3","worktree":"/home/user/stackspirit-wt/ss-3","attempts":0,"continues":0,"hang_restarts":0,"parked_reason":null,"note":"","created_by":"planner","last_progress_at":null,"state_changed_at":"2026-11-24T10:00:00.000Z","created_at":"2026-11-23T10:00:00.000Z","updated_at":"2026-11-24T10:00:00.000Z"},
+ {"id":"ss-4","project":"stackspirit","title":"queued work","kind":"fix","role":"worker","profile":"worker","state":"ready","priority":50,"needs":[],"owns":[],"reads":[],"brief":".stackspirit/jobs/ss-4/brief.md","report":".stackspirit/jobs/ss-4/report.md","gates":[],"loop":{"until":"gates","max_attempts":2,"on_exhausted":"escalate"},"branch":null,"worktree":null,"attempts":0,"continues":0,"hang_restarts":0,"parked_reason":null,"note":"","created_by":"planner","last_progress_at":null,"state_changed_at":"2026-11-24T09:00:00.000Z","created_at":"2026-11-24T09:00:00.000Z","updated_at":"2026-11-24T09:00:00.000Z"},
  {"job_id":"ss-5","project":"stackspirit","title":"old export row","kind":"build","role":"worker","state":"cancelled","state_changed_at":"2026-11-25T09:00:00.000Z"},
  {"id":"ss-6","project":"stackspirit","title":"replanned row","kind":"build","role":"worker","state":"replanned","updated_at":"2026-11-21T09:00:00.000Z"}
 ]"#;
@@ -130,7 +131,10 @@ fn real_job_ls_output_parses_and_drops_live_rows_and_paths() {
     );
     let json = serde_json::to_string(&jobs).unwrap();
     assert!(!json.contains("/home/user"), "no home-side paths: {json}");
-    assert!(!json.contains(".vowp/jobs"), "no brief paths: {json}");
+    assert!(
+        !json.contains(".stackspirit/jobs"),
+        "no brief paths: {json}"
+    );
     assert!(!json.contains("worktree"), "no worktree fields: {json}");
 }
 

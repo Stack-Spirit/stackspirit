@@ -18,15 +18,15 @@ use crate::engine::{
 };
 use crate::error::{SpiritError, SpiritErrorCode};
 use crate::host::{HostId, HostKeyPin, HostProfile, HostProfilePatch, HostStore, NewHostProfile};
+use crate::stackspirit::history::validate_history_project;
+use crate::stackspirit::{
+    AgentPairRequest, AgentPairing, AsifExport, AsifExportOptions, AsifImportOptions,
+    CommandLocalAgent, GcReportView, HistoryJobView, LocalAgentClient, OrchestratorMoveTarget,
+    ProjectAddOutcome, ProjectAddRequest, StackspiritClient, SurfacePairing,
+};
 use crate::time::{Clock, SystemClock, Timestamp};
 use crate::view::local::{AgentPathView, LocalAgentView, LocalOrchestratorView, LocalSurfaceView};
 use crate::view::{FleetView, OrchestratorView};
-use crate::vowp::history::validate_history_project;
-use crate::vowp::{
-    AgentPairRequest, AgentPairing, AsifExport, AsifExportOptions, AsifImportOptions,
-    CommandLocalAgent, GcReportView, HistoryJobView, LocalAgentClient, OrchestratorMoveTarget,
-    ProjectAddOutcome, ProjectAddRequest, SurfacePairing, VowpClient,
-};
 use crate::wire::{
     AgentPathAddRequest, AgentPathMap, AsifImportResponse, NodeCard, NodeName, OrchestratorApp,
     OrchestratorCard, OrchestratorNewRequest, ProjectName, SurfaceEntry, SurfacePairRequest,
@@ -186,7 +186,7 @@ impl SpiritCore {
     pub async fn connect(
         &self,
         host_id: HostId,
-        client: &dyn VowpClient,
+        client: &dyn StackspiritClient,
     ) -> Result<ConnectionSnapshot, SpiritError> {
         let snapshot = self.connection.connect(client, host_id.clone()).await?;
         let _ = self.hosts.mark_connected(&host_id, self.clock.now());
@@ -232,7 +232,7 @@ impl SpiritCore {
     /// Polls one fleet snapshot.
     pub async fn refresh_fleet(
         &self,
-        client: &dyn VowpClient,
+        client: &dyn StackspiritClient,
     ) -> Result<Option<FleetView>, SpiritError> {
         self.connection.poll_once(client).await
     }
@@ -240,7 +240,7 @@ impl SpiritCore {
     /// Refreshes capacity detail.
     pub async fn refresh_capacity(
         &self,
-        client: &dyn VowpClient,
+        client: &dyn StackspiritClient,
     ) -> Result<Option<FleetView>, SpiritError> {
         self.connection.refresh_capacity(client).await
     }
@@ -253,7 +253,7 @@ impl SpiritCore {
     /// action; this method does not run a command when the client itself refuses.
     pub async fn export_asif(
         &self,
-        client: &dyn VowpClient,
+        client: &dyn StackspiritClient,
         project: Option<&str>,
         session: &str,
         options: AsifExportOptions,
@@ -269,7 +269,7 @@ impl SpiritCore {
     /// capsule, creates a lease or dispatches a job after an import.
     pub async fn import_asif(
         &self,
-        client: &dyn VowpClient,
+        client: &dyn StackspiritClient,
         project: Option<&str>,
         package: &[u8],
         options: AsifImportOptions,
@@ -453,9 +453,9 @@ impl SpiritCore {
         self.connection.publish_gates(snapshot);
     }
 
-    /// Records the latest `vowp node show --json` card for the D6 guard.
+    /// Records the latest `stackspirit node show --json` card for the D6 guard.
     ///
-    /// The card is redacted by VOWP and carries no path or secret. A later node read
+    /// The card is redacted by StackSpirit and carries no path or secret. A later node read
     /// replaces it immediately; a stale card must never enable a revoked node.
     pub fn set_local_node_card(&self, card: &NodeCard) {
         self.local_orchestrator
@@ -478,7 +478,7 @@ impl SpiritCore {
     /// `--project`-qualified `node show` read.
     pub async fn refresh_local_node(
         &self,
-        client: &dyn VowpClient,
+        client: &dyn StackspiritClient,
         project: Option<&str>,
         node: &str,
     ) -> Result<NodeCard, SpiritError> {
@@ -532,7 +532,7 @@ impl SpiritCore {
     /// logged. The backend re-checks the D6 guard before the command runs.
     pub async fn surface_pair(
         &self,
-        client: &dyn VowpClient,
+        client: &dyn StackspiritClient,
         request: SurfacePairRequest,
     ) -> Result<SurfacePairing, SpiritError> {
         request.validate()?;
@@ -545,17 +545,17 @@ impl SpiritCore {
     /// Lists home surfaces. This read stays available while the gate is `Waiting`.
     pub async fn surface_list(
         &self,
-        client: &dyn VowpClient,
+        client: &dyn StackspiritClient,
         node: Option<&str>,
     ) -> Result<Vec<SurfaceEntry>, SpiritError> {
         self.require_connected_host()?;
         client.surface_list(node).await
     }
 
-    /// Rotates one surface token. The old token is only valid for VOWP's overlap.
+    /// Rotates one surface token. The old token is only valid for StackSpirit's overlap.
     pub async fn surface_rotate(
         &self,
-        client: &dyn VowpClient,
+        client: &dyn StackspiritClient,
         request: SurfaceRotateRequest,
     ) -> Result<SurfaceRotateResult, SpiritError> {
         request.validate()?;
@@ -573,7 +573,7 @@ impl SpiritCore {
     /// or the gate is `Waiting`. StackSpirit never retries with the old credential.
     pub async fn surface_revoke(
         &self,
-        client: &dyn VowpClient,
+        client: &dyn StackspiritClient,
         surface: &str,
     ) -> Result<SurfaceRevokeResult, SpiritError> {
         ensure_surface_id(surface)?;
@@ -644,13 +644,13 @@ impl SpiritCore {
         Ok(())
     }
 
-    /// Creates a local app host through `vowp orchestrator new --node ...`.
+    /// Creates a local app host through `stackspirit orchestrator new --node ...`.
     ///
     /// The guard re-checks the gate, connected agent, protocol, node status and the
-    /// project path map before VOWP materializes anything.
+    /// project path map before StackSpirit materializes anything.
     pub async fn orchestrator_new(
         &self,
-        client: &dyn VowpClient,
+        client: &dyn StackspiritClient,
         request: OrchestratorNewRequest,
     ) -> Result<OrchestratorView, SpiritError> {
         request.validate()?;
@@ -669,7 +669,7 @@ impl SpiritCore {
     /// Lists orchestrators. This read stays available while the gate is `Waiting`.
     pub async fn orchestrator_list(
         &self,
-        client: &dyn VowpClient,
+        client: &dyn StackspiritClient,
     ) -> Result<Vec<OrchestratorView>, SpiritError> {
         self.require_connected_host()?;
         let cards = client.orchestrator_list().await?;
@@ -680,7 +680,7 @@ impl SpiritCore {
     /// `Waiting` or the node is offline.
     pub async fn orchestrator_stop(
         &self,
-        client: &dyn VowpClient,
+        client: &dyn StackspiritClient,
         name: &str,
     ) -> Result<OrchestratorView, SpiritError> {
         validate_orchestrator_name(name)?;
@@ -694,7 +694,7 @@ impl SpiritCore {
     /// Resumes a local app host after re-checking every D6 prerequisite.
     pub async fn orchestrator_resume(
         &self,
-        client: &dyn VowpClient,
+        client: &dyn StackspiritClient,
         name: &str,
         project: Option<&str>,
         node: Option<&str>,
@@ -748,7 +748,7 @@ impl SpiritCore {
     /// Mac's active local-agent node. Never called implicitly by a resume.
     pub async fn orchestrator_takeover(
         &self,
-        client: &dyn VowpClient,
+        client: &dyn StackspiritClient,
         name: &str,
         project: Option<&str>,
     ) -> Result<OrchestratorView, SpiritError> {
@@ -772,7 +772,7 @@ impl SpiritCore {
     /// orchestrator there and resumes it.
     async fn rehome_and_resume(
         &self,
-        client: &dyn VowpClient,
+        client: &dyn StackspiritClient,
         name: &str,
         project: Option<&str>,
         active: &str,
@@ -798,10 +798,10 @@ impl SpiritCore {
     }
 
     /// Moves an orchestrator to a node or back home after re-checking the D6 gate and the
-    /// connected agent. The returned view is only what VOWP printed.
+    /// connected agent. The returned view is only what StackSpirit printed.
     pub async fn orchestrator_move(
         &self,
-        client: &dyn VowpClient,
+        client: &dyn StackspiritClient,
         name: &str,
         target: OrchestratorMoveTarget,
     ) -> Result<OrchestratorView, SpiritError> {
@@ -823,7 +823,7 @@ impl SpiritCore {
     /// apply: the app host runs on the connected home, so no Mac agent gate is needed.
     pub async fn orchestrator_resume_home(
         &self,
-        client: &dyn VowpClient,
+        client: &dyn StackspiritClient,
         name: &str,
     ) -> Result<OrchestratorView, SpiritError> {
         validate_orchestrator_name(name)?;
@@ -839,7 +839,7 @@ impl SpiritCore {
     /// node stays a separate explicit `orchestrator_move`.
     pub async fn project_add(
         &self,
-        client: &dyn VowpClient,
+        client: &dyn StackspiritClient,
         request: ProjectAddRequest,
     ) -> Result<ProjectAddOutcome, SpiritError> {
         request.validate()?;
@@ -850,7 +850,7 @@ impl SpiritCore {
     /// Loads every historic job of a project. Explicit user action only.
     pub async fn project_history(
         &self,
-        client: &dyn VowpClient,
+        client: &dyn StackspiritClient,
         project: &str,
     ) -> Result<Vec<HistoryJobView>, SpiritError> {
         validate_history_project(project)?;
@@ -863,7 +863,7 @@ impl SpiritCore {
     /// without the user having seen the preview.
     pub async fn project_gc(
         &self,
-        client: &dyn VowpClient,
+        client: &dyn StackspiritClient,
         project: &str,
         apply: bool,
         confirmed: bool,
@@ -883,7 +883,7 @@ impl SpiritCore {
     /// holder and session state, with revoked/expired surfaces marked non-writable.
     pub async fn local_surface_views(
         &self,
-        client: &dyn VowpClient,
+        client: &dyn StackspiritClient,
         local: &dyn LocalAgentClient,
     ) -> Result<Vec<LocalSurfaceView>, SpiritError> {
         let surfaces = self.surface_list(client, None).await?;
@@ -911,7 +911,7 @@ impl SpiritCore {
     /// lease holder and session state.
     pub async fn local_orchestrator_views(
         &self,
-        client: &dyn VowpClient,
+        client: &dyn StackspiritClient,
         local: &dyn LocalAgentClient,
     ) -> Result<Vec<LocalOrchestratorView>, SpiritError> {
         let cards = self.orchestrator_list(client).await?;
@@ -950,8 +950,8 @@ impl SpiritCore {
         runner: Arc<dyn crate::ssh::CommandRunner>,
         target: crate::ssh::SshTarget,
         options: crate::ssh::SshOptions,
-    ) -> crate::vowp::RemoteFiles {
-        crate::vowp::RemoteFiles::new(crate::ssh::SshRemote::new(runner, target, options))
+    ) -> crate::stackspirit::RemoteFiles {
+        crate::stackspirit::RemoteFiles::new(crate::ssh::SshRemote::new(runner, target, options))
     }
 
     /// Scans host keys with the injected runner.

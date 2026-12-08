@@ -14,7 +14,7 @@ export interface BaseUrlResolution {
 export interface BaseUrlOptions {
   /** `window.location.search`, including the leading `?`. */
   search?: string;
-  /** `VITE_VOWP_DAEMON_URL` at build time. */
+  /** `VITE_STACKSPIRIT_DAEMON_URL` at build time. */
   envUrl?: string | undefined;
   /** Session storage for the daemon address; omit in tests that do not have a DOM. */
   storage?: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null;
@@ -36,7 +36,7 @@ function invalidBase(message: string): SpiritErrorDto {
  * Validates and normalizes a user-supplied daemon base URL.
  *
  * The daemon has no fixed port. The bridge never guesses one and never falls back to an
- * origin. A path prefix is allowed for a reverse proxy mounted under `/vowp`.
+ * origin. A path prefix is allowed for a reverse proxy mounted under `/stackspirit`.
  */
 export function parseBaseUrl(raw: string | null | undefined): {
   baseUrl: string | null;
@@ -118,7 +118,7 @@ function removeDaemonQuery(
 
 /**
  * Resolves the base URL in contract order: `?daemon=`, the address saved from a previous
- * `?daemon=` visit, then `VITE_VOWP_DAEMON_URL`. A malformed value is an error; it never
+ * `?daemon=` visit, then `VITE_STACKSPIRIT_DAEMON_URL`. A malformed value is an error; it never
  * falls through to a different source.
  */
 export function resolveBaseUrl(options: BaseUrlOptions = {}): BaseUrlResolution {

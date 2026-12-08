@@ -1,8 +1,8 @@
 //! D6 local-orchestrator actions, guard refusals, command mapping and privacy.
 //!
-//! These tests are hermetic: the home side is a `MockVowpClient` or a
+//! These tests are hermetic: the home side is a `MockStackspiritClient` or a
 //! `FakeCommandRunner`; the Mac side is `MockLocalAgentClient` or the command client
-//! with scripted output. No real `~/.vowp`, VOWP database, SSH host or keychain is read.
+//! with scripted output. No real `~/.stackspirit`, STACKSPIRIT database, SSH host or keychain is read.
 
 use std::sync::Arc;
 
@@ -18,14 +18,14 @@ use spirit_core::host::{HostDraft, HostKeyPin, InMemoryHostStore, NewHostProfile
 use spirit_core::service::{SpiritCore, SpiritService};
 use spirit_core::ssh::command::{CommandOutput, CommandSpec};
 use spirit_core::ssh::{FakeCommandRunner, SshOptions, SshTarget};
+use spirit_core::stackspirit::{
+    AgentPairRequest, CommandLocalAgent, LocalAgentClient, MockLocalAgentClient,
+    MockStackspiritClient, OrchestratorMoveTarget, StackspiritClient,
+};
 use spirit_core::time::Timestamp;
 use spirit_core::view::{
     AgentPathView, LocalAgentView, LocalOrchestratorView, LocalSessionState, LocalSurfaceView,
     OrchestratorView, SessionCardView, SurfaceRefView,
-};
-use spirit_core::vowp::{
-    AgentPairRequest, CommandLocalAgent, LocalAgentClient, MockLocalAgentClient, MockVowpClient,
-    OrchestratorMoveTarget, VowpClient,
 };
 use spirit_core::wire::{
     AGENT_PROTOCOL, AgentPathAddRequest, AgentPathMap, AgentStatusDocument, AgentSurfaceState,
@@ -35,13 +35,14 @@ use spirit_core::wire::{
     parse_capacity_report, parse_fleet_status,
 };
 
-const GATE_PHASE3_READY: &str = include_str!("../fixtures/vowp/gate-phase3-ready.json");
-const AGENT_CONNECTED: &str = include_str!("../fixtures/vowp/agent-status-connected.json");
-const AGENT_REVOKED: &str = include_str!("../fixtures/vowp/agent-status-revoked.json");
-const SURFACE_LIST: &str = include_str!("../fixtures/vowp/surface-list-attached-revoked.json");
-const SURFACE_PAIR: &str = include_str!("../fixtures/vowp/surface-pair.json");
-const AGENT_PATHS: &str = include_str!("../fixtures/vowp/agent-paths.json");
-const ORCHESTRATORS: &str = include_str!("../fixtures/vowp/orchestrator-list-local.json");
+const GATE_PHASE3_READY: &str = include_str!("../fixtures/stackspirit/gate-phase3-ready.json");
+const AGENT_CONNECTED: &str = include_str!("../fixtures/stackspirit/agent-status-connected.json");
+const AGENT_REVOKED: &str = include_str!("../fixtures/stackspirit/agent-status-revoked.json");
+const SURFACE_LIST: &str =
+    include_str!("../fixtures/stackspirit/surface-list-attached-revoked.json");
+const SURFACE_PAIR: &str = include_str!("../fixtures/stackspirit/surface-pair.json");
+const AGENT_PATHS: &str = include_str!("../fixtures/stackspirit/agent-paths.json");
+const ORCHESTRATORS: &str = include_str!("../fixtures/stackspirit/orchestrator-list-local.json");
 
 const SESSION_ID: &str = "01JCF5WQ8ZK3M2V7N4P6R8T0AE";
 const SURFACE_ID: &str = "01J9Z00000000000000000000A";
@@ -64,8 +65,8 @@ fn host_input() -> NewHostProfile {
             label: "primary-vps".to_owned(),
             ssh: SshTarget::new("owner", "192.0.2.10", 22).unwrap(),
             identity_file: None,
-            vowp_home: None,
-            default_project: Some("vowp".to_owned()),
+            stackspirit_home: None,
+            default_project: Some("stackspirit".to_owned()),
         },
         host_key: HostKeyPin {
             algorithm: "ssh-ed25519".to_owned(),
@@ -83,7 +84,7 @@ fn ready_snapshot() -> GateSnapshot {
 
 fn node_card() -> NodeCard {
     serde_json::from_str(
-        r#"{"name":"mac-studio","kind":"agent","status":"active","presence":"online","protocol":"vowp-agent/1","agent_version":"0.4.0","labels":[],"runs":0,"mapped":["vowp"],"last_error":null}"#,
+        r#"{"name":"mac-studio","kind":"agent","status":"active","presence":"online","protocol":"stackspirit-agent/1","agent_version":"0.4.0","labels":[],"runs":0,"mapped":["stackspirit"],"last_error":null}"#,
     )
     .unwrap()
 }
@@ -104,24 +105,25 @@ fn orchestrator_card(name: &str) -> OrchestratorCard {
     card
 }
 
-async fn connected_core(client: &MockVowpClient) -> SpiritCore {
+async fn connected_core(client: &MockStackspiritClient) -> SpiritCore {
     let core = SpiritCore::new(Arc::new(InMemoryHostStore::new()), supervisor());
     let host = core.add_host(host_input()).unwrap();
     core.connect(host.id, client).await.unwrap();
     core
 }
 
-fn fresh_mock() -> MockVowpClient {
-    let status =
-        parse_fleet_status(include_str!("../fixtures/vowp/fleet-status-fresh.json").as_bytes())
-            .unwrap()
-            .value;
-    let capacity = parse_capacity_report(
-        include_str!("../fixtures/vowp/capacity-report-full.json").as_bytes(),
+fn fresh_mock() -> MockStackspiritClient {
+    let status = parse_fleet_status(
+        include_str!("../fixtures/stackspirit/fleet-status-fresh.json").as_bytes(),
     )
     .unwrap()
     .value;
-    MockVowpClient::new(status, capacity)
+    let capacity = parse_capacity_report(
+        include_str!("../fixtures/stackspirit/capacity-report-full.json").as_bytes(),
+    )
+    .unwrap()
+    .value;
+    MockStackspiritClient::new(status, capacity)
 }
 
 fn surface_pair_request() -> SurfacePairRequest {
@@ -141,7 +143,7 @@ fn remote_argv(spec: &CommandSpec) -> String {
 fn running_session_for(surface: &SurfaceEntry) -> SessionCardView {
     SessionCardView {
         id: SESSION_ID.to_owned(),
-        project: Some("vowp".to_owned()),
+        project: Some("stackspirit".to_owned()),
         job_id: None,
         role: None,
         title: "local session".to_owned(),
@@ -171,15 +173,17 @@ fn d6_feature_flag_is_derived_from_ready_and_connected_only() {
     assert!(!ready.features.local_orchestrator_actions);
     assert!(!ready.local_orchestrator_enabled());
 
-    let mut waiting: GateSnapshot =
-        serde_json::from_str(include_str!("../fixtures/vowp/gate-phase3-waiting.json")).unwrap();
+    let mut waiting: GateSnapshot = serde_json::from_str(include_str!(
+        "../fixtures/stackspirit/gate-phase3-waiting.json"
+    ))
+    .unwrap();
     waiting.enforce_local_orchestrator_flag();
     assert!(!waiting.features.local_orchestrator_actions);
     assert!(!waiting.local_orchestrator_enabled());
 
     let mut incompatible = ready_snapshot();
     incompatible.local_orchestrator = LocalOrchestratorGate::Incompatible {
-        detected: "vowp-agent/2".to_owned(),
+        detected: "stackspirit-agent/2".to_owned(),
         required: AGENT_PROTOCOL.to_owned(),
         evidence: Vec::new(),
     };
@@ -222,12 +226,12 @@ fn d6_guard_refuses_exact_prerequisites_and_never_uses_a_force_switch() {
     );
 
     let mut wrong_protocol = snapshot.clone();
-    wrong_protocol.local_agent.protocol = Some("vowp-agent/2".to_owned());
+    wrong_protocol.local_agent.protocol = Some("stackspirit-agent/2".to_owned());
     let error = LocalOrchestratorGuard::from_snapshot(&wrong_protocol, &state)
         .ensure(LocalOrchestratorAction::SurfacePair, None)
         .unwrap_err();
     assert!(error.message.contains("agent_protocol"), "{error}");
-    assert!(error.message.contains("vowp-agent/2"), "{error}");
+    assert!(error.message.contains("stackspirit-agent/2"), "{error}");
 
     let mut revoked = node_card();
     revoked.status = spirit_core::wire::NodeStatus::Revoked;
@@ -256,19 +260,26 @@ fn d6_guard_refuses_exact_prerequisites_and_never_uses_a_force_switch() {
 
 #[test]
 fn d6_path_refs_never_carry_absolute_or_traversing_paths() {
-    assert_eq!(PathRef::project("vowp").unwrap().as_str(), "project:vowp");
     assert_eq!(
-        PathRef::worktree("vowp", "ss-20-d6-core").unwrap().as_str(),
-        "worktree:vowp/ss-20-d6-core"
+        PathRef::project("stackspirit").unwrap().as_str(),
+        "project:stackspirit"
     );
     assert_eq!(
-        PathRef::subdir("vowp", "src/./lib").unwrap().as_str(),
-        "subdir:vowp/src/lib"
+        PathRef::worktree("stackspirit", "ss-20-d6-core")
+            .unwrap()
+            .as_str(),
+        "worktree:stackspirit/ss-20-d6-core"
     );
-    assert!(PathRef::parse("/Users/example/src/vowp").is_err());
-    assert!(PathRef::subdir("vowp", "../secret").is_err());
-    assert!(PathRef::subdir("vowp", "src/../secret").is_err());
-    assert!(PathRef::parse("project:vowp/../../x").is_err());
+    assert_eq!(
+        PathRef::subdir("stackspirit", "src/./lib")
+            .unwrap()
+            .as_str(),
+        "subdir:stackspirit/src/lib"
+    );
+    assert!(PathRef::parse("/Users/example/src/stackspirit").is_err());
+    assert!(PathRef::subdir("stackspirit", "../secret").is_err());
+    assert!(PathRef::subdir("stackspirit", "src/../secret").is_err());
+    assert!(PathRef::parse("project:stackspirit/../../x").is_err());
 }
 
 #[tokio::test]
@@ -301,7 +312,7 @@ async fn d6_surface_pair_service_guards_then_returns_a_redacted_code() {
     assert_eq!(client.surface_pair_calls().len(), 1);
 
     // A gate that is merely Ready is not enough when the Mac agent is stopped; the
-    // service must refuse before calling VOWP.
+    // service must refuse before calling STACKSPIRIT.
     let mut stopped = ready_snapshot();
     stopped.local_agent.state = LocalAgentState::Stopped;
     stopped.enforce_local_orchestrator_flag();
@@ -316,7 +327,7 @@ async fn d6_surface_pair_service_guards_then_returns_a_redacted_code() {
 
 #[tokio::test]
 async fn d6_orchestrator_new_refuses_bad_path_map_before_the_command() {
-    let client = fresh_mock().with_orchestrator_new_result(orchestrator_card("vowp-local"));
+    let client = fresh_mock().with_orchestrator_new_result(orchestrator_card("stackspirit-local"));
     let core = connected_core(&client).await;
     core.set_gates(ready_snapshot());
     core.set_local_node_card(&node_card());
@@ -325,15 +336,15 @@ async fn d6_orchestrator_new_refuses_bad_path_map_before_the_command() {
     let request = OrchestratorNewRequest {
         node: "mac-studio".to_owned(),
         app: spirit_core::wire::OrchestratorApp::Opencode,
-        project: Some("vowp".to_owned()),
-        name: Some("vowp-local".to_owned()),
+        project: Some("stackspirit".to_owned()),
+        name: Some("stackspirit-local".to_owned()),
         force: false,
     };
     let view = core
         .orchestrator_new(&client, request.clone())
         .await
         .unwrap();
-    assert_eq!(view.name, "vowp-local");
+    assert_eq!(view.name, "stackspirit-local");
     assert_eq!(view.node.as_deref(), Some("mac-studio"));
     assert_eq!(client.orchestrator_new_calls(), vec![request.clone()]);
 
@@ -356,7 +367,10 @@ async fn d6_surface_revoke_remains_available_when_the_gate_is_waiting() {
     let core = connected_core(&client).await;
     core.set_gates(GateSnapshot {
         features: GateFeatureFlags::default(),
-        ..serde_json::from_str(include_str!("../fixtures/vowp/gate-phase3-waiting.json")).unwrap()
+        ..serde_json::from_str(include_str!(
+            "../fixtures/stackspirit/gate-phase3-waiting.json"
+        ))
+        .unwrap()
     });
     let result = core.surface_revoke(&client, SURFACE_ID).await.unwrap();
     assert_eq!(result.status, "revoked");
@@ -368,18 +382,18 @@ async fn d6_home_commands_use_the_documented_argv_and_parse_their_output() {
     let runner = Arc::new(FakeCommandRunner::new(vec![
         CommandOutput::ok(SURFACE_PAIR.as_bytes().to_vec()),
         CommandOutput::ok(
-            include_str!("../fixtures/vowp/surface-list-attached-revoked.json")
+            include_str!("../fixtures/stackspirit/surface-list-attached-revoked.json")
                 .as_bytes()
                 .to_vec(),
         ),
         CommandOutput::ok(
-            include_str!("../fixtures/vowp/surface-rotate.json")
+            include_str!("../fixtures/stackspirit/surface-rotate.json")
                 .as_bytes()
                 .to_vec(),
         ),
         CommandOutput::ok(ORCHESTRATORS.as_bytes().to_vec()),
     ]));
-    let client = spirit_core::vowp::SshVowpClient::new(
+    let client = spirit_core::stackspirit::SshStackspiritClient::new(
         runner.clone(),
         SshTarget::new("owner", "192.0.2.10", 22).unwrap(),
         SshOptions::new("/tmp/opencode/known_hosts"),
@@ -399,7 +413,7 @@ async fn d6_home_commands_use_the_documented_argv_and_parse_their_output() {
         })
         .await
         .unwrap();
-    assert!(rotation.prefix.starts_with("vowp_surf_"));
+    assert!(rotation.prefix.starts_with("stackspirit_surf_"));
     let cards = client.orchestrator_list().await.unwrap();
     assert_eq!(cards.len(), 1);
     assert_eq!(cards[0].node.as_ref().unwrap().as_str(), "mac-studio");
@@ -430,11 +444,11 @@ async fn d6_home_commands_use_the_documented_argv_and_parse_their_output() {
 
 #[tokio::test]
 async fn d6_orchestrator_new_uses_the_local_node_flag_and_app() {
-    let card = orchestrator_card("vowp-local");
+    let card = orchestrator_card("stackspirit-local");
     let runner = Arc::new(FakeCommandRunner::new(vec![CommandOutput::ok(
         serde_json::to_vec(&card).unwrap(),
     )]));
-    let client = spirit_core::vowp::SshVowpClient::new(
+    let client = spirit_core::stackspirit::SshStackspiritClient::new(
         runner.clone(),
         SshTarget::new("owner", "192.0.2.10", 22).unwrap(),
         SshOptions::new("/tmp/opencode/known_hosts"),
@@ -443,8 +457,8 @@ async fn d6_orchestrator_new_uses_the_local_node_flag_and_app() {
     let request = OrchestratorNewRequest {
         node: "mac-studio".to_owned(),
         app: spirit_core::wire::OrchestratorApp::Opencode,
-        project: Some("vowp".to_owned()),
-        name: Some("vowp-local".to_owned()),
+        project: Some("stackspirit".to_owned()),
+        name: Some("stackspirit-local".to_owned()),
         force: true,
     };
     client.orchestrator_new(request).await.unwrap();
@@ -454,8 +468,8 @@ async fn d6_orchestrator_new_uses_the_local_node_flag_and_app() {
         "'new'",
         "'--node' 'mac-studio'",
         "'--app' 'opencode'",
-        "'--project' 'vowp'",
-        "'--name' 'vowp-local'",
+        "'--project' 'stackspirit'",
+        "'--name' 'stackspirit-local'",
         "'--force'",
     ] {
         assert!(call.contains(expected), "{expected}: {call}");
@@ -467,7 +481,7 @@ async fn d6_orchestrator_new_uses_the_local_node_flag_and_app() {
 async fn d6_local_agent_pair_sends_the_code_on_stdin_and_drops_the_token_path() {
     let runner = Arc::new(FakeCommandRunner::new(vec![CommandOutput::ok(
         format!(
-            r#"{{"surface_id":"{SURFACE_ID}","scopes":["session.read:{SESSION_ID}"],"expires_at":"2026-12-14T12:00:00.000Z","token_path":"/Users/example/.vowp-agent/surfaces/secret.token"}}"#
+            r#"{{"surface_id":"{SURFACE_ID}","scopes":["session.read:{SESSION_ID}"],"expires_at":"2026-12-14T12:00:00.000Z","token_path":"/Users/example/.stackspirit-agent/surfaces/secret.token"}}"#
         )
         .into_bytes(),
     )]));
@@ -492,7 +506,7 @@ async fn d6_local_agent_pair_sends_the_code_on_stdin_and_drops_the_token_path() 
         !call
             .args
             .iter()
-            .any(|arg| arg == spirit_core::ssh::command::local_engine_binary()),
+            .any(|arg| *arg == spirit_core::ssh::command::local_engine_binary()),
         "the program must not be repeated as an argument"
     );
     assert!(call.args.iter().any(|arg| arg == "--code-file"));
@@ -513,23 +527,23 @@ async fn d6_local_agent_pair_sends_the_code_on_stdin_and_drops_the_token_path() 
 }
 
 #[tokio::test]
-async fn d6_local_agent_path_add_and_remove_use_vowp_as_the_program() {
+async fn d6_local_agent_path_add_and_remove_use_stackspirit_as_the_program() {
     let runner = Arc::new(FakeCommandRunner::new(vec![
         CommandOutput::ok(
-            br#"{"project":"vowp","local_root":"/Users/example/src/vowp","worktree_root":null,"allow":["src"]}"#
+            br#"{"project":"stackspirit","local_root":"/Users/example/src/stackspirit","worktree_root":null,"allow":["src"]}"#
                 .to_vec(),
         ),
         CommandOutput::ok(Vec::new()),
     ]));
     let agent = CommandLocalAgent::new(runner.clone());
     let request = AgentPathAddRequest {
-        project_root: "/Users/example/src/vowp".to_owned(),
-        name: Some("vowp".to_owned()),
+        project_root: "/Users/example/src/stackspirit".to_owned(),
+        name: Some("stackspirit".to_owned()),
         worktree_root: None,
         allow: vec!["src".to_owned()],
     };
     let map = agent.add_path(&request).await.unwrap();
-    assert_eq!(map.project.as_str(), "vowp");
+    assert_eq!(map.project.as_str(), "stackspirit");
     agent.remove_path(&map.project).await.unwrap();
 
     let calls = runner.calls();
@@ -546,9 +560,9 @@ async fn d6_local_agent_path_add_and_remove_use_vowp_as_the_program() {
             "paths",
             "add",
             "--project",
-            "/Users/example/src/vowp",
+            "/Users/example/src/stackspirit",
             "--name",
-            "vowp",
+            "stackspirit",
             "--allow",
             "src",
         ]
@@ -561,7 +575,7 @@ async fn d6_local_agent_path_add_and_remove_use_vowp_as_the_program() {
     );
     assert_eq!(
         calls[1].args,
-        ["--json", "agent", "paths", "rm", "vowp"]
+        ["--json", "agent", "paths", "rm", "stackspirit"]
             .map(str::to_owned)
             .to_vec()
     );
@@ -579,7 +593,7 @@ async fn d6_local_agent_paths_and_status_are_safe_views() {
     let views: Vec<AgentPathView> = paths.iter().map(AgentPathView::from_map).collect();
     let json = serde_json::to_string(&views).unwrap();
     assert!(!json.contains("/Users/"), "{json}");
-    assert!(json.contains("project:vowp"));
+    assert!(json.contains("project:stackspirit"));
 
     let document = agent.status().await.unwrap();
     assert_eq!(document.connection.as_str(), "connected");
@@ -613,7 +627,7 @@ async fn d6_local_agent_paths_and_status_are_safe_views() {
         !calls.iter().any(|call| call
             .args
             .iter()
-            .any(|arg| arg == spirit_core::ssh::command::local_engine_binary())),
+            .any(|arg| *arg == spirit_core::ssh::command::local_engine_binary())),
         "the program must not be repeated as an argument"
     );
 }
@@ -819,7 +833,7 @@ fn d6_orchestrator_does_not_borrow_an_agent_without_a_matching_node_source() {
     let agent: AgentStatusDocument = serde_json::from_str(AGENT_CONNECTED).unwrap();
     let mut unnamed_agent = agent.clone();
     unnamed_agent.node = None;
-    let mut card = OrchestratorView::from_card(&orchestrator_card("vowp-local"));
+    let mut card = OrchestratorView::from_card(&orchestrator_card("stackspirit-local"));
     assert_eq!(card.node.as_deref(), Some("mac-studio"));
 
     let view = LocalOrchestratorView::from_parts(&card, &unnamed_agent, None, None);
@@ -901,7 +915,7 @@ fn d6_guard_refuses_a_stale_node_card_or_target_from_another_node() {
 // Same boundary as above for create: only resume of a stopped card may re-home.
 #[tokio::test]
 async fn d6_orchestrator_new_refuses_a_stale_other_node_card_before_the_command() {
-    let client = fresh_mock().with_orchestrator_new_result(orchestrator_card("vowp-local"));
+    let client = fresh_mock().with_orchestrator_new_result(orchestrator_card("stackspirit-local"));
     let core = connected_core(&client).await;
     core.set_gates(ready_snapshot());
     let mut other_node = node_card();
@@ -913,8 +927,8 @@ async fn d6_orchestrator_new_refuses_a_stale_other_node_card_before_the_command(
         let request = OrchestratorNewRequest {
             node: target.to_owned(),
             app: spirit_core::wire::OrchestratorApp::Opencode,
-            project: Some("vowp".to_owned()),
-            name: Some("vowp-local".to_owned()),
+            project: Some("stackspirit".to_owned()),
+            name: Some("stackspirit-local".to_owned()),
             force: false,
         };
         let error = core.orchestrator_new(&client, request).await.unwrap_err();
@@ -935,7 +949,7 @@ fn d6_offline_node_cannot_write_even_with_the_lease() {
     let now = Timestamp::parse("2026-11-16T12:00:00.000Z").unwrap();
     let session = SessionCardView {
         id: SESSION_ID.to_owned(),
-        project: Some("vowp".to_owned()),
+        project: Some("stackspirit".to_owned()),
         job_id: None,
         role: None,
         title: "local session".to_owned(),
@@ -997,7 +1011,7 @@ fn d6_agent_surface_views_do_not_require_a_live_agent() {
         protocol: Some(AGENT_PROTOCOL.to_owned()),
         surfaces: vec![AgentSurfaceStatus {
             surface: SURFACE_ID.to_owned(),
-            prefix: Some("vowp_surf_ab".to_owned()),
+            prefix: Some("stackspirit_surf_ab".to_owned()),
             expires_at: None,
             state: spirit_core::wire::AgentSurfaceState::NeedsPair,
         }],
@@ -1029,12 +1043,12 @@ fn d6_wire_fixtures_parse_into_typed_values() {
     let surface = &serde_json::from_str::<Vec<SurfaceEntry>>(SURFACE_LIST).unwrap()[0];
     assert_eq!(surface.state, SurfaceLifecycleState::Attached);
     let _: SurfaceRotateResult =
-        serde_json::from_str(include_str!("../fixtures/vowp/surface-rotate.json")).unwrap();
+        serde_json::from_str(include_str!("../fixtures/stackspirit/surface-rotate.json")).unwrap();
     let _: SurfaceRevokeResult =
-        serde_json::from_str(include_str!("../fixtures/vowp/surface-revoke.json")).unwrap();
+        serde_json::from_str(include_str!("../fixtures/stackspirit/surface-revoke.json")).unwrap();
     let _: Vec<AgentPathMap> = serde_json::from_str(AGENT_PATHS).unwrap();
-    let project = ProjectName::parse("vowp").unwrap();
-    assert_eq!(project.as_str(), "vowp");
+    let project = ProjectName::parse("stackspirit").unwrap();
+    assert_eq!(project.as_str(), "stackspirit");
     let _ = SessionId::parse(SESSION_ID).unwrap();
 }
 
@@ -1047,8 +1061,8 @@ fn d6_guard_state_never_contains_absolute_paths() {
     assert!(json.contains("\"valid\""));
 }
 
-fn ssh_client(runner: Arc<FakeCommandRunner>) -> spirit_core::vowp::SshVowpClient {
-    spirit_core::vowp::SshVowpClient::new(
+fn ssh_client(runner: Arc<FakeCommandRunner>) -> spirit_core::stackspirit::SshStackspiritClient {
+    spirit_core::stackspirit::SshStackspiritClient::new(
         runner,
         SshTarget::new("owner", "192.0.2.10", 22).unwrap(),
         SshOptions::new("/tmp/opencode/known_hosts"),
@@ -1064,69 +1078,72 @@ fn node_target(node: &str) -> OrchestratorMoveTarget {
 
 #[tokio::test]
 async fn orchestrator_move_uses_the_exact_node_and_home_argv() {
-    let card = orchestrator_card("vowp-local");
+    let card = orchestrator_card("stackspirit-local");
     let runner = Arc::new(FakeCommandRunner::new(vec![
         CommandOutput::ok(serde_json::to_vec(&card).unwrap()),
         CommandOutput::ok(serde_json::to_vec(&card).unwrap()),
     ]));
     let client = ssh_client(runner.clone());
     let moved = client
-        .orchestrator_move("vowp-local", node_target("mac-studio"))
+        .orchestrator_move("stackspirit-local", node_target("mac-studio"))
         .await
         .unwrap();
     assert_eq!(moved.node.as_ref().unwrap().as_str(), "mac-studio");
     client
-        .orchestrator_move("vowp-local", OrchestratorMoveTarget::Home)
+        .orchestrator_move("stackspirit-local", OrchestratorMoveTarget::Home)
         .await
         .unwrap();
     let calls = runner.calls();
     assert_eq!(
         remote_argv(&calls[0]),
-        "'stackspirit' '--json' 'orchestrator' 'move' 'vowp-local' '--node' 'mac-studio'"
+        "'stackspirit' '--json' 'orchestrator' 'move' 'stackspirit-local' '--node' 'mac-studio'"
     );
     assert_eq!(
         remote_argv(&calls[1]),
-        "'stackspirit' '--json' 'orchestrator' 'move' 'vowp-local' '--home'"
+        "'stackspirit' '--json' 'orchestrator' 'move' 'stackspirit-local' '--home'"
     );
     assert!(!remote_argv(&calls[0]).contains("--project"));
 }
 
 #[tokio::test]
 async fn orchestrator_move_ready_gate_allows_and_records_the_target() {
-    let client = fresh_mock().with_orchestrators(vec![orchestrator_card("vowp-local")]);
+    let client = fresh_mock().with_orchestrators(vec![orchestrator_card("stackspirit-local")]);
     let core = connected_core(&client).await;
     core.set_gates(ready_snapshot());
     core.set_local_node_card(&node_card());
     let view = core
-        .orchestrator_move(&client, "vowp-local", node_target("mac-studio"))
+        .orchestrator_move(&client, "stackspirit-local", node_target("mac-studio"))
         .await
         .unwrap();
     assert_eq!(view.node.as_deref(), Some("mac-studio"));
     let home = core
-        .orchestrator_move(&client, "vowp-local", OrchestratorMoveTarget::Home)
+        .orchestrator_move(&client, "stackspirit-local", OrchestratorMoveTarget::Home)
         .await
         .unwrap();
     assert_eq!(home.node, None);
     assert_eq!(
         client.orchestrator_move_calls(),
         vec![
-            ("vowp-local".to_owned(), node_target("mac-studio")),
-            ("vowp-local".to_owned(), OrchestratorMoveTarget::Home),
+            ("stackspirit-local".to_owned(), node_target("mac-studio")),
+            ("stackspirit-local".to_owned(), OrchestratorMoveTarget::Home),
         ]
     );
 }
 
 #[tokio::test]
 async fn orchestrator_move_refuses_waiting_gate_disconnected_agent_and_disabled_feature() {
-    let client = fresh_mock().with_orchestrators(vec![orchestrator_card("vowp-local")]);
+    let client = fresh_mock().with_orchestrators(vec![orchestrator_card("stackspirit-local")]);
     let core = connected_core(&client).await;
 
     core.set_gates(GateSnapshot {
         features: GateFeatureFlags::default(),
-        ..serde_json::from_str(include_str!("../fixtures/vowp/gate-phase3-waiting.json")).unwrap()
+        ..serde_json::from_str(include_str!(
+            "../fixtures/stackspirit/gate-phase3-waiting.json"
+        ))
+        .unwrap()
     });
     let error = core
-        .orchestrator_move(&client, "vowp-local", OrchestratorMoveTarget::Home)
+        .orchestrator_move(&client, "stackspirit-local", OrchestratorMoveTarget::Home)
         .await
         .unwrap_err();
     assert!(error.message.contains("local_orchestrator"), "{error}");
@@ -1140,7 +1157,7 @@ async fn orchestrator_move_refuses_waiting_gate_disconnected_agent_and_disabled_
         ..ready.clone()
     });
     let error = core
-        .orchestrator_move(&client, "vowp-local", OrchestratorMoveTarget::Home)
+        .orchestrator_move(&client, "stackspirit-local", OrchestratorMoveTarget::Home)
         .await
         .unwrap_err();
     assert!(error.message.contains("local_agent_connection"), "{error}");
@@ -1164,7 +1181,7 @@ async fn orchestrator_move_refuses_waiting_gate_disconnected_agent_and_disabled_
 
 #[tokio::test]
 async fn orchestrator_move_rejects_invalid_name_and_node_before_the_client_call() {
-    let client = fresh_mock().with_orchestrators(vec![orchestrator_card("vowp-local")]);
+    let client = fresh_mock().with_orchestrators(vec![orchestrator_card("stackspirit-local")]);
     let core = connected_core(&client).await;
     core.set_gates(ready_snapshot());
     core.set_local_node_card(&node_card());
@@ -1174,7 +1191,7 @@ async fn orchestrator_move_rejects_invalid_name_and_node_before_the_client_call(
             .is_err()
     );
     assert!(
-        core.orchestrator_move(&client, "vowp-local", node_target("Bad Node;rm"))
+        core.orchestrator_move(&client, "stackspirit-local", node_target("Bad Node;rm"))
             .await
             .is_err()
     );
@@ -1188,7 +1205,7 @@ async fn orchestrator_move_rejects_invalid_name_and_node_before_the_client_call(
             .is_err()
     );
     assert!(
-        ssh.orchestrator_move("vowp-local", node_target("--home"))
+        ssh.orchestrator_move("stackspirit-local", node_target("--home"))
             .await
             .is_err()
     );
@@ -1198,12 +1215,13 @@ async fn orchestrator_move_rejects_invalid_name_and_node_before_the_client_call(
 #[tokio::test]
 async fn orchestrator_move_missing_command_is_not_supported_and_never_fakes_a_card() {
     for output in [
-        CommandOutput::fail(127, b"vowp: command not found".to_vec()),
+        CommandOutput::fail(127, b"stackspirit: command not found".to_vec()),
         CommandOutput::fail(2, b"error: unrecognized subcommand 'move'".to_vec()),
     ] {
-        let runner = Arc::new(FakeCommandRunner::new(vec![output]));
+        // An engine exit 127 is retried once with the user-bin PATH, so script both attempts.
+        let runner = Arc::new(FakeCommandRunner::new(vec![output.clone(), output]));
         let error = ssh_client(runner)
-            .orchestrator_move("vowp-local", OrchestratorMoveTarget::Home)
+            .orchestrator_move("stackspirit-local", OrchestratorMoveTarget::Home)
             .await
             .unwrap_err();
         assert!(error.message.starts_with("not_supported:"), "{error}");
@@ -1260,7 +1278,7 @@ fn project_discovery_prefers_running_then_canonical_name_then_stopped_bound() {
 async fn project_create_is_canonically_named_and_bound() {
     let client = fresh_mock().with_orchestrator_new_result(orchestrator_card("stackspirit"));
     let request = OrchestratorNewRequest {
-        node: "vowp-local".to_owned(),
+        node: "stackspirit-local".to_owned(),
         app: spirit_core::wire::OrchestratorApp::Opencode,
         project: Some("stackspirit".to_owned()),
         name: Some("stackspirit".to_owned()),
@@ -1356,7 +1374,7 @@ fn opencode_and_canonical_cards_outrank_chat_stubs() {
     assert_eq!(select(&[chat], "stackspirit").unwrap().name, "local-chat");
 }
 
-async fn resume_core(client: &MockVowpClient) -> SpiritCore {
+async fn resume_core(client: &MockStackspiritClient) -> SpiritCore {
     let core = connected_core(client).await;
     core.set_gates(ready_snapshot());
     core.set_local_agent_paths(&[path_map()]);
@@ -1367,34 +1385,42 @@ fn card_on(name: &str, node: &str, state: &str) -> OrchestratorCard {
     let mut card = orchestrator_card(name);
     card.node = Some(NodeName::parse(node).unwrap());
     card.state = state.to_owned();
-    card.project = Some(ProjectName::parse("vowp").unwrap());
+    card.project = Some(ProjectName::parse("stackspirit").unwrap());
     card
 }
 
 #[tokio::test]
 async fn d6_resume_rehomes_a_stopped_card_naming_a_stale_node() {
     let client =
-        fresh_mock().with_orchestrators(vec![card_on("vowp-local", "local-mac", "stopped")]);
+        fresh_mock().with_orchestrators(vec![card_on("stackspirit-local", "local-mac", "stopped")]);
     let core = resume_core(&client).await;
     let mut stale = node_card();
     stale.name = NodeName::parse("local-mac").unwrap();
     core.set_local_node_card(&stale);
 
     let view = core
-        .orchestrator_resume(&client, "vowp-local", Some("vowp"), Some("local-mac"))
+        .orchestrator_resume(
+            &client,
+            "stackspirit-local",
+            Some("stackspirit"),
+            Some("local-mac"),
+        )
         .await
         .unwrap();
-    assert_eq!(view.name, "vowp-local");
+    assert_eq!(view.name, "stackspirit-local");
     assert_eq!(
         client.orchestrator_move_calls(),
         vec![(
-            "vowp-local".to_owned(),
+            "stackspirit-local".to_owned(),
             OrchestratorMoveTarget::Node {
                 node: "mac-studio".to_owned()
             }
         )]
     );
-    assert_eq!(client.orchestrator_resume_calls(), vec!["vowp-local"]);
+    assert_eq!(
+        client.orchestrator_resume_calls(),
+        vec!["stackspirit-local"]
+    );
     assert!(
         core.local_orchestrator_state().node.is_none(),
         "stale card dropped"
@@ -1403,12 +1429,20 @@ async fn d6_resume_rehomes_a_stopped_card_naming_a_stale_node() {
 
 #[tokio::test]
 async fn d6_resume_refuses_a_live_orchestrator_owned_by_another_node() {
-    let client =
-        fresh_mock().with_orchestrators(vec![card_on("vowp-local", "other-node", "running")]);
+    let client = fresh_mock().with_orchestrators(vec![card_on(
+        "stackspirit-local",
+        "other-node",
+        "running",
+    )]);
     let core = resume_core(&client).await;
 
     let error = core
-        .orchestrator_resume(&client, "vowp-local", Some("vowp"), Some("other-node"))
+        .orchestrator_resume(
+            &client,
+            "stackspirit-local",
+            Some("stackspirit"),
+            Some("other-node"),
+        )
         .await
         .unwrap_err();
     assert!(error.message.contains("node_name"), "{error}");
@@ -1417,33 +1451,50 @@ async fn d6_resume_refuses_a_live_orchestrator_owned_by_another_node() {
     assert!(client.orchestrator_resume_calls().is_empty());
 
     // The explicit takeover is the only way to move it.
-    core.orchestrator_takeover(&client, "vowp-local", Some("vowp"))
+    core.orchestrator_takeover(&client, "stackspirit-local", Some("stackspirit"))
         .await
         .unwrap();
     assert_eq!(client.orchestrator_move_calls().len(), 1);
-    assert_eq!(client.orchestrator_resume_calls(), vec!["vowp-local"]);
+    assert_eq!(
+        client.orchestrator_resume_calls(),
+        vec!["stackspirit-local"]
+    );
 }
 
 #[tokio::test]
 async fn d6_resume_on_the_active_node_does_not_move() {
-    let client =
-        fresh_mock().with_orchestrators(vec![card_on("vowp-local", "mac-studio", "stopped")]);
+    let client = fresh_mock().with_orchestrators(vec![card_on(
+        "stackspirit-local",
+        "mac-studio",
+        "stopped",
+    )]);
     let core = resume_core(&client).await;
     core.set_local_node_card(&node_card());
 
-    core.orchestrator_resume(&client, "vowp-local", Some("vowp"), Some("mac-studio"))
-        .await
-        .unwrap();
+    core.orchestrator_resume(
+        &client,
+        "stackspirit-local",
+        Some("stackspirit"),
+        Some("mac-studio"),
+    )
+    .await
+    .unwrap();
     assert!(client.orchestrator_move_calls().is_empty());
-    assert_eq!(client.orchestrator_resume_calls(), vec!["vowp-local"]);
+    assert_eq!(
+        client.orchestrator_resume_calls(),
+        vec!["stackspirit-local"]
+    );
 }
 
 // A fresh launch has an empty in-memory path map even though the local agent already has
 // the project; resume must refresh it instead of refusing with `missing local_path_map`.
 #[tokio::test]
 async fn d6_resume_refreshes_an_unpopulated_path_map_from_the_local_agent() {
-    let client =
-        fresh_mock().with_orchestrators(vec![card_on("vowp-local", "mac-studio", "stopped")]);
+    let client = fresh_mock().with_orchestrators(vec![card_on(
+        "stackspirit-local",
+        "mac-studio",
+        "stopped",
+    )]);
     let agent = Arc::new(MockLocalAgentClient::connected().with_paths(vec![path_map()]));
     let core = connected_core(&client)
         .await
@@ -1453,18 +1504,29 @@ async fn d6_resume_refreshes_an_unpopulated_path_map_from_the_local_agent() {
     // No explicit `set_local_agent_paths` and no UI path-map fetch.
 
     let view = core
-        .orchestrator_resume(&client, "vowp-local", Some("vowp"), Some("mac-studio"))
+        .orchestrator_resume(
+            &client,
+            "stackspirit-local",
+            Some("stackspirit"),
+            Some("mac-studio"),
+        )
         .await
         .unwrap();
-    assert_eq!(view.name, "vowp-local");
+    assert_eq!(view.name, "stackspirit-local");
     assert_eq!(agent.path_calls(), 1);
-    assert_eq!(client.orchestrator_resume_calls(), vec!["vowp-local"]);
+    assert_eq!(
+        client.orchestrator_resume_calls(),
+        vec!["stackspirit-local"]
+    );
 }
 
 #[tokio::test]
 async fn d6_resume_still_refuses_when_the_local_agent_has_no_path_for_the_project() {
-    let client =
-        fresh_mock().with_orchestrators(vec![card_on("vowp-local", "mac-studio", "stopped")]);
+    let client = fresh_mock().with_orchestrators(vec![card_on(
+        "stackspirit-local",
+        "mac-studio",
+        "stopped",
+    )]);
     let agent = Arc::new(MockLocalAgentClient::connected());
     let core = connected_core(&client)
         .await
@@ -1473,7 +1535,12 @@ async fn d6_resume_still_refuses_when_the_local_agent_has_no_path_for_the_projec
     core.set_local_node_card(&node_card());
 
     let error = core
-        .orchestrator_resume(&client, "vowp-local", Some("vowp"), Some("mac-studio"))
+        .orchestrator_resume(
+            &client,
+            "stackspirit-local",
+            Some("stackspirit"),
+            Some("mac-studio"),
+        )
         .await
         .unwrap_err();
     assert!(error.message.contains("local_path_map"), "{error}");
@@ -1483,7 +1550,7 @@ async fn d6_resume_still_refuses_when_the_local_agent_has_no_path_for_the_projec
 
 #[tokio::test]
 async fn d6_create_refreshes_an_unpopulated_path_map_from_the_local_agent() {
-    let client = fresh_mock().with_orchestrator_new_result(orchestrator_card("vowp-local"));
+    let client = fresh_mock().with_orchestrator_new_result(orchestrator_card("stackspirit-local"));
     let agent = Arc::new(MockLocalAgentClient::connected().with_paths(vec![path_map()]));
     let core = connected_core(&client).await.with_local_agent(agent);
     core.set_gates(ready_snapshot());
@@ -1492,8 +1559,8 @@ async fn d6_create_refreshes_an_unpopulated_path_map_from_the_local_agent() {
     let request = OrchestratorNewRequest {
         node: "mac-studio".to_owned(),
         app: spirit_core::wire::OrchestratorApp::Opencode,
-        project: Some("vowp".to_owned()),
-        name: Some("vowp-local".to_owned()),
+        project: Some("stackspirit".to_owned()),
+        name: Some("stackspirit-local".to_owned()),
         force: false,
     };
     core.orchestrator_new(&client, request.clone())

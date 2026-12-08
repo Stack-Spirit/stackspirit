@@ -1,13 +1,13 @@
 name: Feature request
-description: Suggest a new capability or an improvement to VOWP
+description: Suggest a new capability or an improvement to StackSpirit
 title: "[feature]: "
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for helping shape VOWP. Please describe the problem first, then the
+        Thanks for helping shape StackSpirit. Please describe the problem first, then the
         change you have in mind. Check the
-        [documentation](https://github.com/syver777/vowp/blob/main/docs/guides/README.md)
+        [documentation](https://github.com/Stack-Spirit/stackspirit/blob/main/docs/guides/README.md)
         and existing issues before opening a new one.
   - type: checkboxes
     id: checks
@@ -30,7 +30,7 @@ body:
     id: proposal
     attributes:
       label: Proposed solution
-      description: What should VOWP do? Be concrete about commands, config or behavior.
+      description: What should StackSpirit do? Be concrete about commands, config or behavior.
     validations:
       required: true
   - type: textarea
@@ -42,7 +42,7 @@ body:
     id: area
     attributes:
       label: Area
-      description: Which part of VOWP does this touch?
+      description: Which part of StackSpirit does this touch?
       options:
         - CLI and configuration
         - Supervisor and loops

@@ -25,13 +25,13 @@ Exported by `stackspirit schema OrchestratorCommand` and generated from the prot
         },
         {
           "const": "chat",
-          "description": "The `vowp chat` fallback.",
+          "description": "The `stackspirit chat` fallback.",
           "type": "string"
         }
       ]
     },
     "ProjectName": {
-      "description": "Project name slug, for example `vowp`.\n\n`_node` is the reserved project that owns project-less session runs.",
+      "description": "Project name slug, for example `stackspirit`.\n\n`_node` is the reserved project that owns project-less session runs.",
       "type": "string"
     }
   },

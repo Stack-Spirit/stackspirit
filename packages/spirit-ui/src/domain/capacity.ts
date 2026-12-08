@@ -247,7 +247,7 @@ export function targetAdvice(
     return {
       relation: "none",
       advised,
-      label: "VOWP has no advice yet",
+      label: "StackSpirit has no advice yet",
       tone: "unknown",
       applyLabel: "Apply advised",
       canApply: false,
@@ -285,7 +285,7 @@ export function targetAdvice(
 
 export type ResourceTone = "ok" | "warn" | "danger" | "unknown";
 
-/** Maps a resource state to the badge tone; colour only, VOWP remains authoritative. */
+/** Maps a resource state to the badge tone; colour only, StackSpirit remains authoritative. */
 export function resourceTone(state: string): ResourceTone {
   switch (state) {
     case "ok":
@@ -303,7 +303,7 @@ export function diskStateCopy(state: string): string {  switch (state) {
     case "ok":
       return "Above the reserve floor.";
     case "warn":
-      return "Close to the floor. VOWP may stop admitting runs soon.";
+      return "Close to the floor. StackSpirit may stop admitting runs soon.";
     case "critical":
       return "Below the floor. New runs will wait (disk).";
     default:
@@ -318,22 +318,9 @@ export function ramStateCopy(state: string): string {
     case "warn":
       return "Close to the RAM reserve.";
     case "critical":
-      return "Below the RAM reserve. VOWP will brake new runs.";
+      return "Below the RAM reserve. StackSpirit will brake new runs.";
     default:
       return "No memory sample yet.";
-  }
-}
-
-export function cpuStateCopy(state: string): string {
-  switch (state) {
-    case "ok":
-      return "CPU headroom is healthy.";
-    case "warn":
-      return "CPU is busy; new runs may wait.";
-    case "critical":
-      return "CPU is over capacity; VOWP may brake new runs.";
-    default:
-      return "No CPU sample yet.";
   }
 }
 

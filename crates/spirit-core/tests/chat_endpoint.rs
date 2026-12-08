@@ -1,8 +1,8 @@
-//! Hermetic tests for the VOWP local-orchestrator endpoint resolver and the Local
+//! Hermetic tests for the STACKSPIRIT local-orchestrator endpoint resolver and the Local
 //! `global`/`project` attach path.
 //!
-//! The tests run a fake `vowp` executable on an injected `PATH` and a fake OpenCode v1
-//! loopback server. No real VOWP, agent, orchestrator, provider key or owner state is
+//! The tests run a fake `stackspirit` executable on an injected `PATH` and a fake OpenCode v1
+//! loopback server. No real STACKSPIRIT, agent, orchestrator, provider key or owner state is
 //! touched. Every reported port, credential and session id in this file is generated at
 //! runtime or is an obvious placeholder, and the assertions never print them.
 #![cfg(unix)]
@@ -23,7 +23,8 @@ use serde_json::{Value, json};
 use spirit_core::engine::chat::{
     ChatAccess, ChatEndpointResolver, ChatEngine, ChatEvent, ChatLogQuery, ChatModelView,
     ChatOwnershipView, ChatRole, ChatSessionId, ChatSessionLocation, ChatSessionState,
-    ChatStartInput, LocalChatProvider, VowpEndpointResolver,
+    ChatStartInput, HomeBridgeAttach, HomeBridgeEndpoint, HomeBridgeError, LocalChatProvider,
+    StackspiritEndpointResolver, StreamSupport,
 };
 use spirit_core::error::{SpiritError, SpiritErrorCode};
 
@@ -73,7 +74,7 @@ fn project_input(name: &str) -> ChatStartInput {
     }
 }
 
-/// The setup engine must never be asked for a port on a VOWP orchestrator session.
+/// The setup engine must never be asked for a port on a STACKSPIRIT orchestrator session.
 struct PanicEngine;
 
 #[async_trait]
@@ -84,6 +85,33 @@ impl ChatEngine for PanicEngine {
 
     fn selected_model(&self) -> Option<ChatModelView> {
         panic!("a global/project session must not copy the setup model");
+    }
+
+    /// An orchestrator view reads the catalog (never the setup selection); empty here.
+    fn available_models(&self) -> Vec<ChatModelView> {
+        Vec::new()
+    }
+}
+
+/// An engine with a verified catalog: a BYOK model listed before the free one.
+struct CatalogEngine;
+
+#[async_trait]
+impl ChatEngine for CatalogEngine {
+    async fn ensure_ready(&self) -> Result<u16, SpiritError> {
+        panic!("an orchestrator session must never start the bundled engine");
+    }
+
+    fn selected_model(&self) -> Option<ChatModelView> {
+        panic!("an orchestrator session must not copy the setup model");
+    }
+
+    fn available_models(&self) -> Vec<ChatModelView> {
+        let mut byok = model();
+        byok.id = "anthropic/claude".to_owned();
+        byok.provider = "anthropic".to_owned();
+        byok.tier = spirit_core::engine::chat::ChatModelTier::Byok;
+        vec![byok, model()]
     }
 }
 
@@ -123,6 +151,12 @@ struct ServerState {
     assistant_text: String,
     /// Emulates OpenCode 2.x: HTML on unprefixed paths, JSON under `/api`.
     api_mode: bool,
+    /// Emulates an engine that 404s a message carrying a `model`/`variant` it no longer offers.
+    reject_selection: bool,
+    /// SSE frames served on `/event` (or `/api/event` in API mode) once a turn is posted.
+    sse_frames: Option<Vec<Value>>,
+    /// Holds the `/message` response so a turn stays in flight (abort tests).
+    message_delay_ms: u64,
 }
 
 struct FakeServer {
@@ -163,6 +197,9 @@ impl FakeServer {
             requests: Vec::new(),
             assistant_text: "Hello world".to_owned(),
             api_mode: false,
+            reject_selection: false,
+            sse_frames: None,
+            message_delay_ms: 0,
         }));
         let stop = Arc::new(AtomicBool::new(false));
         let thread_state = Arc::clone(&state);
@@ -203,11 +240,47 @@ impl FakeServer {
             .api_mode = true;
     }
 
+    fn set_message_delay(&self, millis: u64) {
+        self.state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .message_delay_ms = millis;
+    }
+
+    fn set_sse_frames(&self, frames: Vec<Value>) {
+        self.state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .sse_frames = Some(frames);
+    }
+
+    fn clear_api_mode(&self) {
+        self.state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .api_mode = false;
+    }
+
+    fn set_reject_selection(&self) {
+        self.state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .reject_selection = true;
+    }
+
     fn set_list(&self, list: Vec<Value>) {
         self.state
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .list = list;
+    }
+
+    fn remove_session(&self, id: &str) {
+        self.state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .sessions
+            .remove(id);
     }
 
     fn add_log(&self, id: &str, messages: Vec<Value>) {
@@ -377,9 +450,17 @@ fn handle_connection(mut stream: TcpStream, state: Arc<Mutex<ServerState>>) {
             };
             write_json(&mut stream, status, &body);
         }
-        ("GET", "/event") => {
-            write_json(&mut stream, 404, &json!({}));
+        // OpenCode 1.x lists sessions as a bare array on `/session`.
+        ("GET", "/session") => {
+            let list = state
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .list
+                .clone();
+            write_json(&mut stream, 200, &json!(list));
         }
+        ("GET", "/event") => serve_event_stream(&mut stream, &state),
+
         _ => handle_session_route(
             &mut stream,
             &state,
@@ -389,6 +470,46 @@ fn handle_connection(mut stream: TcpStream, state: Arc<Mutex<ServerState>>) {
             wrap,
         ),
     }
+}
+
+fn serve_event_stream(stream: &mut TcpStream, state: &Arc<Mutex<ServerState>>) {
+    let frames = state
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .sse_frames
+        .clone();
+    let Some(frames) = frames else {
+        write_json(stream, 404, &json!({}));
+        return;
+    };
+    let head = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n";
+    if stream.write_all(head.as_bytes()).is_err() {
+        return;
+    }
+    let connected = json!({"type": "server.connected", "properties": {}});
+    let _ = write!(stream, "data: {connected}\n\n");
+    let _ = stream.flush();
+    // Hold the frames until the turn is posted so they follow the user message.
+    let deadline = std::time::Instant::now() + Duration::from_secs(8);
+    while std::time::Instant::now() < deadline {
+        let posted = state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .requests
+            .iter()
+            .any(|request| request.method == "POST" && request.path.contains("/session/"));
+        if posted {
+            break;
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+    for frame in frames {
+        if write!(stream, "data: {frame}\n\n").is_err() || stream.flush().is_err() {
+            return;
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+    thread::sleep(Duration::from_secs(2));
 }
 
 fn handle_session_route(
@@ -403,7 +524,43 @@ fn handle_session_route(
         write_json(stream, 404, &json!({}));
         return;
     };
+    if rest.ends_with("/abort") {
+        write_json(stream, 200, &json!(true));
+        return;
+    }
+    if let Some(id) = rest.strip_suffix("/prompt") {
+        // OpenCode 2.x: `POST /api/session/:id/prompt` with `{ text }`.
+        if method != "POST" || !wrap {
+            write_json(stream, 404, &json!({}));
+            return;
+        }
+        let parsed: Value = serde_json::from_str(body).unwrap_or(Value::Null);
+        if parsed.get("text").and_then(Value::as_str).is_none() {
+            write_json(
+                stream,
+                400,
+                &json!({"_tag": "InvalidRequestError", "message": "Missing key text"}),
+            );
+            return;
+        }
+        let exists = state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .sessions
+            .contains_key(id);
+        if !exists {
+            write_json(stream, 404, &json!({}));
+            return;
+        }
+        write_json(stream, 200, &json!({}));
+        return;
+    }
     if let Some(id) = rest.strip_suffix("/message") {
+        if method == "POST" && wrap {
+            // The 1.x message route does not exist on a 2.x host.
+            write_json(stream, 404, &json!({}));
+            return;
+        }
         if method == "POST" {
             let parsed: Value = serde_json::from_str(body).unwrap_or(Value::Null);
             let Some(user_id) = parsed.get("messageID").and_then(Value::as_str) else {
@@ -429,6 +586,14 @@ fn handle_session_route(
                 return;
             }
             let user_id = user_id.to_owned();
+            let reject = state
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .reject_selection;
+            if reject && (parsed.get("model").is_some() || parsed.get("variant").is_some()) {
+                write_json(stream, 404, &json!({"name": "NotFoundError"}));
+                return;
+            }
             let text = parsed
                 .get("parts")
                 .and_then(Value::as_array)
@@ -461,6 +626,13 @@ fn handle_session_route(
             if !exists {
                 write_json(stream, 404, &json!({}));
                 return;
+            }
+            let delay = state
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .message_delay_ms;
+            if delay > 0 {
+                thread::sleep(Duration::from_millis(delay));
             }
             if let Some(log) = state
                 .lock()
@@ -531,29 +703,49 @@ fn now_ms() -> i64 {
         .map_or(0, |duration| duration.as_millis() as i64)
 }
 
-fn write_vowp(dir: &Path, body: &str) -> PathBuf {
-    let binary = dir.join("vowp");
-    std::fs::write(&binary, format!("#!/bin/sh\n{body}\n")).expect("write fake vowp");
+fn write_stackspirit(dir: &Path, body: &str) -> PathBuf {
+    let binary = dir.join("stackspirit");
+    std::fs::write(&binary, format!("#!/bin/sh\n{body}\n")).expect("write fake stackspirit");
     std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o755))
-        .expect("chmod fake vowp");
+        .expect("chmod fake stackspirit");
+    wait_until_executable(&binary);
     binary
 }
 
-fn write_endpoint_vowp(dir: &Path, document: &Value) {
+/// A concurrent test thread can fork while the script is open for writing, so an exec right
+/// after the write may fail with ETXTBSY. Probe until the kernel allows the exec, so the
+/// code under test never races that window.
+fn wait_until_executable(binary: &Path) {
+    for _ in 0..200 {
+        match std::process::Command::new(binary)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+        {
+            Err(error) if error.raw_os_error() == Some(26) => {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            _ => return,
+        }
+    }
+}
+
+fn write_endpoint_stackspirit(dir: &Path, document: &Value) {
     let serialized = serde_json::to_string(document).expect("serialize endpoint");
-    write_vowp(
+    write_stackspirit(
         dir,
-        &format!("cat <<'VOWP_ENDPOINT_EOF'\n{serialized}\nVOWP_ENDPOINT_EOF"),
+        &format!("cat <<'STACKSPIRIT_ENDPOINT_EOF'\n{serialized}\nSTACKSPIRIT_ENDPOINT_EOF"),
     );
 }
 
-/// Inherited `PATH` directories minus any that hold a host `stackspirit` or `vowp`, so a host
+/// Inherited `PATH` directories minus any that hold a host `stackspirit` or `stackspirit`, so a host
 /// install cannot shadow the fake binary under test (system tool directories are kept).
 fn host_path_without_engines() -> Vec<std::path::PathBuf> {
     std::env::var_os("PATH")
         .map(|existing| {
             std::env::split_paths(&existing)
-                .filter(|dir| !dir.join("stackspirit").exists() && !dir.join("vowp").exists())
+                .filter(|dir| !dir.join("stackspirit").exists())
                 .collect()
         })
         .unwrap_or_default()
@@ -565,13 +757,13 @@ fn path_with(dir: &Path) -> std::ffi::OsString {
     std::env::join_paths(paths).expect("join fake PATH")
 }
 
-fn provider_with_vowp(
+fn provider_with_stackspirit(
     engine: Arc<dyn ChatEngine>,
     workspace: &Path,
-    vowp_dir: &Path,
+    stackspirit_dir: &Path,
 ) -> LocalChatProvider {
     LocalChatProvider::new(engine, workspace.to_path_buf()).with_endpoint_resolver(Arc::new(
-        VowpEndpointResolver::with_path_env(path_with(vowp_dir)),
+        StackspiritEndpointResolver::with_path_env(path_with(stackspirit_dir)),
     ))
 }
 
@@ -698,7 +890,7 @@ async fn global_endpoint_attaches_and_sends_to_the_reported_native_session() {
     );
     let server = FakeServer::new(Some(expected_auth.clone()));
     let workspace = tempfile::tempdir().unwrap();
-    let vowp_dir = tempfile::tempdir().unwrap();
+    let stackspirit_dir = tempfile::tempdir().unwrap();
     let url = format!("http://127.0.0.1:{}", server.port());
     let document = with_auth(
         endpoint_document(
@@ -711,8 +903,12 @@ async fn global_endpoint_attaches_and_sends_to_the_reported_native_session() {
         ),
         &credential,
     );
-    write_endpoint_vowp(vowp_dir.path(), &document);
-    let provider = provider_with_vowp(Arc::new(PanicEngine), workspace.path(), vowp_dir.path());
+    write_endpoint_stackspirit(stackspirit_dir.path(), &document);
+    let provider = provider_with_stackspirit(
+        Arc::new(PanicEngine),
+        workspace.path(),
+        stackspirit_dir.path(),
+    );
     let mut receiver = provider.subscribe();
 
     let view = provider.start(&global_input()).await.unwrap();
@@ -748,7 +944,7 @@ async fn global_endpoint_attaches_and_sends_to_the_reported_native_session() {
     );
     assert!(
         !attach.headers.contains_key("x-opencode-directory"),
-        "a VOWP endpoint must not receive the app's setup workspace"
+        "a STACKSPIRIT endpoint must not receive the app's setup workspace"
     );
     assert!(
         !requests
@@ -827,7 +1023,7 @@ async fn global_endpoint_attaches_and_sends_to_the_reported_native_session() {
         ],
     );
 
-    // A reattach must not silently follow VOWP to another home session log.
+    // A reattach must not silently follow STACKSPIRIT to another home session log.
     let other_session = "01ARZ3NDEKTSV4RRFFQ69G5FAW";
     let mismatched = endpoint_document(
         "global",
@@ -837,7 +1033,7 @@ async fn global_endpoint_attaches_and_sends_to_the_reported_native_session() {
         Some(NATIVE),
         other_session,
     );
-    write_endpoint_vowp(vowp_dir.path(), &mismatched);
+    write_endpoint_stackspirit(stackspirit_dir.path(), &mismatched);
     let error = provider.attach(&ChatSessionId::Global).await.unwrap_err();
     assert_eq!(error.code, SpiritErrorCode::Gate);
     assert!(error.message.contains("chat_not_mirrored"));
@@ -854,10 +1050,46 @@ async fn global_endpoint_attaches_and_sends_to_the_reported_native_session() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_orchestrator_view_reports_its_harness_and_shows_no_catalog_default_model() {
+    let credential = secret();
+    let server = FakeServer::new(Some(format!(
+        "Basic {}",
+        base64(format!("opencode:{credential}").as_bytes())
+    )));
+    let workspace = tempfile::tempdir().unwrap();
+    let stackspirit_dir = tempfile::tempdir().unwrap();
+    let url = format!("http://127.0.0.1:{}", server.port());
+    let document = with_auth(
+        endpoint_document(
+            "global",
+            "opencode",
+            "running",
+            Some(&url),
+            Some(NATIVE),
+            HOME_SESSION,
+        ),
+        &credential,
+    );
+    write_endpoint_stackspirit(stackspirit_dir.path(), &document);
+    let provider = provider_with_stackspirit(
+        Arc::new(CatalogEngine),
+        workspace.path(),
+        stackspirit_dir.path(),
+    );
+
+    let view = provider.start(&global_input()).await.unwrap();
+    assert_eq!(view.harness.as_deref(), Some("opencode"));
+    assert_eq!(view.available_models.as_ref().map(Vec::len), Some(2));
+    // The orchestrator owns its model: with nothing readable the seat stays empty and the
+    // catalog default is never shown in its place.
+    assert_eq!(view.model, None);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn project_endpoint_uses_the_project_name_as_the_orchestrator() {
     let server = FakeServer::new(None);
     let workspace = tempfile::tempdir().unwrap();
-    let vowp_dir = tempfile::tempdir().unwrap();
+    let stackspirit_dir = tempfile::tempdir().unwrap();
     let url = format!("http://127.0.0.1:{}", server.port());
     let document = endpoint_document(
         "meadow",
@@ -867,8 +1099,12 @@ async fn project_endpoint_uses_the_project_name_as_the_orchestrator() {
         Some(NATIVE),
         HOME_SESSION,
     );
-    write_endpoint_vowp(vowp_dir.path(), &document);
-    let provider = provider_with_vowp(Arc::new(PanicEngine), workspace.path(), vowp_dir.path());
+    write_endpoint_stackspirit(stackspirit_dir.path(), &document);
+    let provider = provider_with_stackspirit(
+        Arc::new(PanicEngine),
+        workspace.path(),
+        stackspirit_dir.path(),
+    );
 
     let view = provider.start(&project_input("meadow")).await.unwrap();
     assert_eq!(view.session, ChatSessionId::Project("meadow".to_owned()));
@@ -968,9 +1204,13 @@ async fn null_url_stopped_state_and_non_opencode_app_are_chat_gated() {
             ),
         ),
     ] {
-        let vowp_dir = tempfile::tempdir().unwrap();
-        write_endpoint_vowp(vowp_dir.path(), &document);
-        let provider = provider_with_vowp(Arc::new(PanicEngine), workspace.path(), vowp_dir.path());
+        let stackspirit_dir = tempfile::tempdir().unwrap();
+        write_endpoint_stackspirit(stackspirit_dir.path(), &document);
+        let provider = provider_with_stackspirit(
+            Arc::new(PanicEngine),
+            workspace.path(),
+            stackspirit_dir.path(),
+        );
         let error = provider
             .start(&global_input())
             .await
@@ -1005,7 +1245,68 @@ fn no_session_creates(requests: &[RequestRecord]) -> bool {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_null_native_id_is_chat_not_configured_and_never_attaches_a_host_session() {
+async fn a_null_native_id_with_no_host_sessions_creates_the_first_native_session() {
+    let credential = secret();
+    let expected_auth = format!(
+        "Basic {}",
+        base64(format!("opencode:{credential}").as_bytes())
+    );
+    let server = FakeServer::new(Some(expected_auth));
+    server.set_list(vec![]);
+    let workspace = tempfile::tempdir().unwrap();
+    let stackspirit_dir = tempfile::tempdir().unwrap();
+    let url = format!("http://127.0.0.1:{}", server.port());
+    let document = with_auth(
+        endpoint_document(
+            "global",
+            "opencode",
+            "running",
+            Some(&url),
+            None,
+            HOME_SESSION,
+        ),
+        &credential,
+    );
+    write_endpoint_stackspirit(stackspirit_dir.path(), &document);
+    let provider = provider_with_stackspirit(
+        Arc::new(PanicEngine),
+        workspace.path(),
+        stackspirit_dir.path(),
+    );
+
+    let result = provider.start(&global_input()).await;
+    if let Err(error) = &result {
+        assert_safe_error(
+            error,
+            &[
+                &credential,
+                "ses_newest_fake",
+                HOME_SESSION,
+                WORKSPACE,
+                &server.port().to_string(),
+            ],
+        );
+    }
+    result.expect("a running orchestrator with no native id creates its first session");
+    assert_eq!(server.created_sessions(), 1);
+
+    let requests = server.requests();
+    assert!(
+        !requests
+            .iter()
+            .any(|request| request.path == "/api/session"),
+        "a null native id must not use the 2.x list path on a 1.x host"
+    );
+    assert!(
+        !requests
+            .iter()
+            .any(|request| request.path.contains("ses_newest_fake")),
+        "a null native id must not read any pre-existing host session"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_null_native_id_falls_back_to_the_latest_host_session() {
     let credential = secret();
     let expected_auth = format!(
         "Basic {}",
@@ -1025,7 +1326,7 @@ async fn a_null_native_id_is_chat_not_configured_and_never_attaches_a_host_sessi
         Some(WORKSPACE),
     )]);
     let workspace = tempfile::tempdir().unwrap();
-    let vowp_dir = tempfile::tempdir().unwrap();
+    let stackspirit_dir = tempfile::tempdir().unwrap();
     let url = format!("http://127.0.0.1:{}", server.port());
     let document = with_auth(
         endpoint_document(
@@ -1038,49 +1339,35 @@ async fn a_null_native_id_is_chat_not_configured_and_never_attaches_a_host_sessi
         ),
         &credential,
     );
-    write_endpoint_vowp(vowp_dir.path(), &document);
-    let provider = provider_with_vowp(Arc::new(PanicEngine), workspace.path(), vowp_dir.path());
-
-    let error = provider.start(&global_input()).await.unwrap_err();
-    assert_eq!(error.code, SpiritErrorCode::Gate);
-    assert!(error.message.contains("chat_not_configured"));
-    assert!(
-        error.message.contains("VOWP 0.5.1 or newer"),
-        "the typed failure must name the VOWP version requirement: {error}"
-    );
-    assert_safe_error(
-        &error,
-        &[
-            &credential,
-            "ses_newest_fake",
-            HOME_SESSION,
-            WORKSPACE,
-            &server.port().to_string(),
-        ],
+    write_endpoint_stackspirit(stackspirit_dir.path(), &document);
+    let provider = provider_with_stackspirit(
+        Arc::new(PanicEngine),
+        workspace.path(),
+        stackspirit_dir.path(),
     );
 
+    let view = provider
+        .start(&global_input())
+        .await
+        .expect("the live host's latest session is discovered");
+    assert_eq!(view.state, ChatSessionState::Ready);
+    assert!(view.attached);
     let requests = server.requests();
     assert!(
-        !requests
+        requests
             .iter()
-            .any(|request| request.path.starts_with("/session/")),
-        "a null native id must not attach or read any host session"
+            .any(|request| request.path == "/session/ses_newest_fake/message"),
+        "the discovered session's log is read"
     );
     assert!(
-        !requests
+        requests
             .iter()
-            .any(|request| request.path == "/api/session"),
-        "a null native id must not list host sessions"
-    );
-    assert!(
-        !requests
-            .iter()
-            .any(|request| request.path.ends_with("/message")),
-        "a null native id must not read any host session log"
+            .any(|request| request.method == "GET" && request.path == "/session"),
+        "the fallback lists host sessions"
     );
     assert!(
         no_session_creates(&requests),
-        "a null native id must never create a native session"
+        "discovery must never create a native session"
     );
 }
 
@@ -1099,7 +1386,7 @@ async fn a_reported_native_id_wins_and_never_lists() {
         session_entry(NATIVE, 1000, Some(WORKSPACE)),
     ]);
     let workspace = tempfile::tempdir().unwrap();
-    let vowp_dir = tempfile::tempdir().unwrap();
+    let stackspirit_dir = tempfile::tempdir().unwrap();
     let url = format!("http://127.0.0.1:{}", server.port());
     let document = endpoint_document(
         "global",
@@ -1109,8 +1396,12 @@ async fn a_reported_native_id_wins_and_never_lists() {
         Some(NATIVE),
         HOME_SESSION,
     );
-    write_endpoint_vowp(vowp_dir.path(), &document);
-    let provider = provider_with_vowp(Arc::new(PanicEngine), workspace.path(), vowp_dir.path());
+    write_endpoint_stackspirit(stackspirit_dir.path(), &document);
+    let provider = provider_with_stackspirit(
+        Arc::new(PanicEngine),
+        workspace.path(),
+        stackspirit_dir.path(),
+    );
 
     let view = provider.start(&global_input()).await.unwrap();
     assert_eq!(view.state, ChatSessionState::Ready);
@@ -1146,7 +1437,7 @@ async fn a_reported_native_id_wins_and_never_lists() {
 async fn a_reported_workspace_scopes_the_attach_and_log_paths() {
     let server = FakeServer::new(None);
     let workspace = tempfile::tempdir().unwrap();
-    let vowp_dir = tempfile::tempdir().unwrap();
+    let stackspirit_dir = tempfile::tempdir().unwrap();
     let url = format!("http://127.0.0.1:{}", server.port());
     let document = with_workspace(
         endpoint_document(
@@ -1159,8 +1450,12 @@ async fn a_reported_workspace_scopes_the_attach_and_log_paths() {
         ),
         WORKSPACE,
     );
-    write_endpoint_vowp(vowp_dir.path(), &document);
-    let provider = provider_with_vowp(Arc::new(PanicEngine), workspace.path(), vowp_dir.path());
+    write_endpoint_stackspirit(stackspirit_dir.path(), &document);
+    let provider = provider_with_stackspirit(
+        Arc::new(PanicEngine),
+        workspace.path(),
+        stackspirit_dir.path(),
+    );
 
     provider.start(&global_input()).await.unwrap();
     let requests = server.requests();
@@ -1204,7 +1499,7 @@ async fn a_reported_workspace_scopes_the_attach_and_log_paths() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_different_home_session_is_chat_not_mirrored() {
-    let vowp_dir = tempfile::tempdir().unwrap();
+    let stackspirit_dir = tempfile::tempdir().unwrap();
     let document = endpoint_document(
         "global",
         "opencode",
@@ -1213,8 +1508,8 @@ async fn a_different_home_session_is_chat_not_mirrored() {
         Some(NATIVE),
         HOME_SESSION,
     );
-    write_endpoint_vowp(vowp_dir.path(), &document);
-    let resolver = VowpEndpointResolver::with_path_env(path_with(vowp_dir.path()));
+    write_endpoint_stackspirit(stackspirit_dir.path(), &document);
+    let resolver = StackspiritEndpointResolver::with_path_env(path_with(stackspirit_dir.path()));
     let error = resolver
         .resolve("global", Some("01ARZ3NDEKTSV4RRFFQ69G5FAW"))
         .await
@@ -1245,9 +1540,13 @@ async fn command_failure_and_the_installed_040_shape_are_chat_not_configured() {
             "printf '%s\\n' 'error: the local agent failed' >&2\nexit 1",
         ),
     ] {
-        let vowp_dir = tempfile::tempdir().unwrap();
-        write_vowp(vowp_dir.path(), script);
-        let provider = provider_with_vowp(Arc::new(PanicEngine), workspace.path(), vowp_dir.path());
+        let stackspirit_dir = tempfile::tempdir().unwrap();
+        write_stackspirit(stackspirit_dir.path(), script);
+        let provider = provider_with_stackspirit(
+            Arc::new(PanicEngine),
+            workspace.path(),
+            stackspirit_dir.path(),
+        );
         let error = provider.start(&global_input()).await.unwrap_err();
         assert_eq!(error.code, SpiritErrorCode::Gate, "{label}");
         assert!(error.message.contains("chat_not_configured"), "{label}");
@@ -1258,7 +1557,7 @@ async fn command_failure_and_the_installed_040_shape_are_chat_not_configured() {
 
     // A missing executable takes the same typed path.
     let empty = tempfile::tempdir().unwrap();
-    let provider = provider_with_vowp(Arc::new(PanicEngine), workspace.path(), empty.path());
+    let provider = provider_with_stackspirit(Arc::new(PanicEngine), workspace.path(), empty.path());
     let error = provider.start(&global_input()).await.unwrap_err();
     assert_eq!(error.code, SpiritErrorCode::Gate);
     assert!(error.message.contains("chat_not_configured"));
@@ -1266,25 +1565,25 @@ async fn command_failure_and_the_installed_040_shape_are_chat_not_configured() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_resolver_child_environment_has_no_inherited_secrets() {
-    let vowp_dir = tempfile::tempdir().unwrap();
-    let env_out = vowp_dir.path().join("child-env.txt");
-    let args_out = vowp_dir.path().join("child-args.txt");
-    write_vowp(
-        vowp_dir.path(),
+    let stackspirit_dir = tempfile::tempdir().unwrap();
+    let env_out = stackspirit_dir.path().join("child-env.txt");
+    let args_out = stackspirit_dir.path().join("child-args.txt");
+    write_stackspirit(
+        stackspirit_dir.path(),
         &format!(
             "printf '%s\\n' \"$@\" > '{}'\nenv | sort > '{}'\nprintf '%s\\n' '{{\"name\":\"global\",\"app\":\"opencode\",\"session_id\":\"{HOME_SESSION}\",\"location\":\"node\",\"node\":null,\"state\":\"running\",\"url\":\"http://127.0.0.1:1\",\"native_session_id\":\"{NATIVE}\",\"auth\":null}}'",
             args_out.display(),
             env_out.display()
         ),
     );
-    let resolver = VowpEndpointResolver::with_path_env(path_with(vowp_dir.path()));
+    let resolver = StackspiritEndpointResolver::with_path_env(path_with(stackspirit_dir.path()));
     let resolved = resolver.resolve("global", None).await.unwrap();
     let debug = format!("{resolved:?}");
     assert!(!debug.contains("127.0.0.1"));
     assert!(!debug.contains(NATIVE));
     assert!(!debug.contains(HOME_SESSION));
 
-    let args = std::fs::read_to_string(&args_out).expect("the fake vowp argv");
+    let args = std::fs::read_to_string(&args_out).expect("the fake stackspirit argv");
     let argv: Vec<&str> = args.lines().collect();
     assert_eq!(
         argv,
@@ -1292,10 +1591,10 @@ async fn the_resolver_child_environment_has_no_inherited_secrets() {
         "the resolver must use argv only"
     );
 
-    let environment = std::fs::read_to_string(&env_out).expect("the fake vowp env dump");
+    let environment = std::fs::read_to_string(&env_out).expect("the fake stackspirit env dump");
     assert!(
         environment.contains("PATH="),
-        "the child needs PATH to find VOWP"
+        "the child needs PATH to find STACKSPIRIT"
     );
     assert!(
         environment.contains("HOME="),
@@ -1306,7 +1605,7 @@ async fn the_resolver_child_environment_has_no_inherited_secrets() {
         "OPENCODE_AUTH_CONTENT=",
         "OPENAI_API_KEY=",
         "ANTHROPIC_API_KEY=",
-        "VOWP_TOKEN=",
+        "STACKSPIRIT_TOKEN=",
     ] {
         assert!(
             !environment.contains(inherited),
@@ -1350,7 +1649,7 @@ async fn opencode_2x_api_prefix_is_detected_and_applied_to_every_call() {
     let server = FakeServer::new(None);
     server.set_api_mode();
     let workspace = tempfile::tempdir().unwrap();
-    let vowp_dir = tempfile::tempdir().unwrap();
+    let stackspirit_dir = tempfile::tempdir().unwrap();
     let url = format!("http://127.0.0.1:{}", server.port());
     let document = endpoint_document(
         "global",
@@ -1360,8 +1659,12 @@ async fn opencode_2x_api_prefix_is_detected_and_applied_to_every_call() {
         Some(NATIVE),
         HOME_SESSION,
     );
-    write_endpoint_vowp(vowp_dir.path(), &document);
-    let provider = provider_with_vowp(Arc::new(PanicEngine), workspace.path(), vowp_dir.path());
+    write_endpoint_stackspirit(stackspirit_dir.path(), &document);
+    let provider = provider_with_stackspirit(
+        Arc::new(PanicEngine),
+        workspace.path(),
+        stackspirit_dir.path(),
+    );
     let mut receiver = provider.subscribe();
 
     let view = provider.start(&global_input()).await.unwrap();
@@ -1395,7 +1698,7 @@ async fn opencode_2x_api_prefix_is_detected_and_applied_to_every_call() {
         "the API-prefix probe is the only allowed session-list read: {paths:?}"
     );
     assert!(
-        paths.contains(&format!("/api/session/{NATIVE}/message")),
+        paths.contains(&format!("/api/session/{NATIVE}/prompt")),
         "{paths:?}"
     );
     assert!(
@@ -1405,10 +1708,94 @@ async fn opencode_2x_api_prefix_is_detected_and_applied_to_every_call() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn v2_send_uses_the_prompt_route_with_text_and_never_patches_a_model() {
+    let server = FakeServer::new(None);
+    server.set_api_mode();
+    let workspace = tempfile::tempdir().unwrap();
+    let stackspirit_dir = tempfile::tempdir().unwrap();
+    let url = format!("http://127.0.0.1:{}", server.port());
+    let document = endpoint_document(
+        "global",
+        "opencode",
+        "running",
+        Some(&url),
+        Some(NATIVE),
+        HOME_SESSION,
+    );
+    write_endpoint_stackspirit(stackspirit_dir.path(), &document);
+    let provider = provider_with_stackspirit(
+        Arc::new(PanicEngine),
+        workspace.path(),
+        stackspirit_dir.path(),
+    );
+    let mut receiver = provider.subscribe();
+    provider.start(&global_input()).await.unwrap();
+
+    let receipt = provider
+        .send_turn(&ChatSessionId::Global, "hello", Some("high"), &[])
+        .await
+        .unwrap();
+    let _ = collect_until_done(&mut receiver, Duration::from_secs(5)).await;
+
+    let requests = server.requests();
+    let sent = requests
+        .iter()
+        .find(|request| request.method == "POST" && request.path.ends_with("/prompt"))
+        .expect("a 2.x turn must use the prompt route");
+    assert_eq!(sent.path, format!("/api/session/{NATIVE}/prompt"));
+    let body: Value = serde_json::from_str(&sent.body).unwrap();
+    assert_eq!(body["text"], "hello");
+    assert_eq!(body["id"], receipt.message.id);
+    assert!(body.get("parts").is_none());
+    assert!(body.get("model").is_none());
+    assert!(body.get("variant").is_none());
+    assert!(
+        !requests
+            .iter()
+            .any(|request| request.method == "PATCH" || request.method == "PUT"),
+        "a send must not apply a model"
+    );
+    assert!(
+        !requests
+            .iter()
+            .any(|request| request.path.ends_with("/message") && request.method == "POST"),
+        "the 1.x message route must not be used on a 2.x host"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn explicit_model_change_on_an_orchestrator_is_still_gated() {
+    let server = FakeServer::new(None);
+    let workspace = tempfile::tempdir().unwrap();
+    let stackspirit_dir = tempfile::tempdir().unwrap();
+    let url = format!("http://127.0.0.1:{}", server.port());
+    let document = endpoint_document(
+        "global",
+        "opencode",
+        "running",
+        Some(&url),
+        Some(NATIVE),
+        HOME_SESSION,
+    );
+    write_endpoint_stackspirit(stackspirit_dir.path(), &document);
+    let provider = provider_with_stackspirit(
+        Arc::new(PanicEngine),
+        workspace.path(),
+        stackspirit_dir.path(),
+    );
+    provider.start(&global_input()).await.unwrap();
+    let error = provider
+        .set_model(&ChatSessionId::Global, "opencode/some-model")
+        .await
+        .unwrap_err();
+    assert!(error.message.contains("chat_model_gated"), "{error}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn endpoint_ownership_is_display_only_and_maps_to_the_view() {
     let server = FakeServer::new(None);
     let workspace = tempfile::tempdir().unwrap();
-    let vowp_dir = tempfile::tempdir().unwrap();
+    let stackspirit_dir = tempfile::tempdir().unwrap();
     let url = format!("http://127.0.0.1:{}", server.port());
     let mut document = endpoint_document(
         "global",
@@ -1433,8 +1820,12 @@ async fn endpoint_ownership_is_display_only_and_maps_to_the_view() {
         "lease": {"token": "lease_private_token"},
     });
     document["access"] = json!("read_only");
-    write_endpoint_vowp(vowp_dir.path(), &document);
-    let provider = provider_with_vowp(Arc::new(PanicEngine), workspace.path(), vowp_dir.path());
+    write_endpoint_stackspirit(stackspirit_dir.path(), &document);
+    let provider = provider_with_stackspirit(
+        Arc::new(PanicEngine),
+        workspace.path(),
+        stackspirit_dir.path(),
+    );
 
     let view = provider.start(&global_input()).await.unwrap();
     assert_eq!(view.access, ChatAccess::ReadOnly);
@@ -1483,7 +1874,7 @@ async fn endpoint_ownership_is_display_only_and_maps_to_the_view() {
 async fn a_local_endpoint_without_ownership_metadata_is_read_only() {
     let server = FakeServer::new(None);
     let workspace = tempfile::tempdir().unwrap();
-    let vowp_dir = tempfile::tempdir().unwrap();
+    let stackspirit_dir = tempfile::tempdir().unwrap();
     let url = format!("http://127.0.0.1:{}", server.port());
     let document = endpoint_document(
         "global",
@@ -1493,8 +1884,12 @@ async fn a_local_endpoint_without_ownership_metadata_is_read_only() {
         Some(NATIVE),
         HOME_SESSION,
     );
-    write_endpoint_vowp(vowp_dir.path(), &document);
-    let provider = provider_with_vowp(Arc::new(PanicEngine), workspace.path(), vowp_dir.path());
+    write_endpoint_stackspirit(stackspirit_dir.path(), &document);
+    let provider = provider_with_stackspirit(
+        Arc::new(PanicEngine),
+        workspace.path(),
+        stackspirit_dir.path(),
+    );
 
     let view = provider.start(&global_input()).await.unwrap();
     assert!(view.ownership.is_none());
@@ -1508,7 +1903,7 @@ async fn a_local_endpoint_without_ownership_metadata_is_read_only() {
 async fn an_unknown_owner_kind_does_not_fail_the_endpoint_document() {
     let server = FakeServer::new(None);
     let workspace = tempfile::tempdir().unwrap();
-    let vowp_dir = tempfile::tempdir().unwrap();
+    let stackspirit_dir = tempfile::tempdir().unwrap();
     let url = format!("http://127.0.0.1:{}", server.port());
     let mut document = endpoint_document(
         "global",
@@ -1520,12 +1915,1085 @@ async fn an_unknown_owner_kind_does_not_fail_the_endpoint_document() {
     );
     document["owner"] = json!({"kind": "hologram", "label": "Future surface"});
     document["access"] = json!("owner");
-    write_endpoint_vowp(vowp_dir.path(), &document);
-    let provider = provider_with_vowp(Arc::new(PanicEngine), workspace.path(), vowp_dir.path());
+    write_endpoint_stackspirit(stackspirit_dir.path(), &document);
+    let provider = provider_with_stackspirit(
+        Arc::new(PanicEngine),
+        workspace.path(),
+        stackspirit_dir.path(),
+    );
 
     let view = provider.start(&global_input()).await.unwrap();
     let ownership = view.ownership.expect("an unknown kind is still displayed");
     assert_eq!(ownership.kind, "hologram");
     assert_eq!(ownership.label.as_deref(), Some("Future surface"));
     assert_eq!(view.access, ChatAccess::Owner);
+}
+
+// ---- ss-248: adopt a recreated native session and render history from the home mirror ----
+
+const RECREATED: &str = "ses_recreated_fake_2";
+
+/// A fake `stackspirit` that serves `endpoint.json` for endpoint reads and `tail.json` for
+/// `session tail`, so a test can change either between calls.
+fn write_dynamic_stackspirit(dir: &Path) {
+    write_stackspirit(
+        dir,
+        &format!(
+            "case \"$*\" in\n*\"session tail\"*) cat '{tail}' ;;\n*) cat '{endpoint}' ;;\nesac",
+            tail = dir.join("tail.json").display(),
+            endpoint = dir.join("endpoint.json").display(),
+        ),
+    );
+}
+
+fn set_endpoint(dir: &Path, document: &Value) {
+    std::fs::write(
+        dir.join("endpoint.json"),
+        serde_json::to_string(document).unwrap(),
+    )
+    .unwrap();
+}
+
+fn set_tail(dir: &Path, events: &[(&str, &str)]) {
+    set_tail_at(dir, events, "2026-11-30T10:00:00.000Z");
+}
+
+fn set_tail_at(dir: &Path, events: &[(&str, &str)], ts: &str) {
+    let rows: Vec<Value> = events
+        .iter()
+        .enumerate()
+        .map(|(index, (kind, text))| {
+            json!({"seq": index + 1, "type": kind, "ts": ts,
+                   "payload": {"text": text}})
+        })
+        .collect();
+    std::fs::write(
+        dir.join("tail.json"),
+        serde_json::to_string(&json!({ "events": rows })).unwrap(),
+    )
+    .unwrap();
+}
+
+fn live_message(id: &str, role: &str, text: &str, created: i64) -> Value {
+    json!({
+        "info": {"id": id, "role": role, "time": {"created": created}},
+        "parts": [{"type": "text", "text": text}],
+    })
+}
+
+async fn global_log_texts(provider: &LocalChatProvider) -> Vec<String> {
+    provider
+        .log(
+            &ChatSessionId::Global,
+            &ChatLogQuery {
+                cursor: None,
+                limit: Some(50),
+            },
+        )
+        .await
+        .unwrap()
+        .messages
+        .iter()
+        .map(|message| message.text.join("\n"))
+        .collect()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_recreated_native_session_is_adopted_and_prior_turns_still_render() {
+    let server = FakeServer::new(None);
+    let workspace = tempfile::tempdir().unwrap();
+    let stackspirit_dir = tempfile::tempdir().unwrap();
+    let url = format!("http://127.0.0.1:{}", server.port());
+    write_dynamic_stackspirit(stackspirit_dir.path());
+    let document = |native: &str| {
+        endpoint_document(
+            "global",
+            "opencode",
+            "running",
+            Some(&url),
+            Some(native),
+            HOME_SESSION,
+        )
+    };
+    set_endpoint(
+        stackspirit_dir.path(),
+        &with_auth(document(NATIVE), &secret()),
+    );
+    set_tail(
+        stackspirit_dir.path(),
+        &[
+            ("user.message", "first question"),
+            ("assistant.message", "first answer"),
+        ],
+    );
+    let provider = provider_with_stackspirit(
+        Arc::new(PanicEngine),
+        workspace.path(),
+        stackspirit_dir.path(),
+    );
+    let mut receiver = provider.subscribe();
+    provider.start(&global_input()).await.unwrap();
+
+    // The app server is recreated: the old native session is gone, a new empty one exists.
+    server.remove_session(NATIVE);
+    server.add_log(RECREATED, Vec::new());
+    set_endpoint(
+        stackspirit_dir.path(),
+        &with_auth(document(RECREATED), &secret()),
+    );
+
+    provider
+        .send(&ChatSessionId::Global, "hello")
+        .await
+        .expect("a live orchestrator is adopted, not declared lost");
+    collect_until_done(&mut receiver, Duration::from_secs(3)).await;
+    // The node's bridge mirrors the completed turn into the home meanwhile.
+    let now = spirit_core::time::Timestamp::now()
+        .minus_secs(120)
+        .to_string();
+    set_tail_at(
+        stackspirit_dir.path(),
+        &[
+            ("user.message", "first question"),
+            ("assistant.message", "first answer"),
+            ("user.message", "hello"),
+            ("assistant.message", "Hello world"),
+        ],
+        &now,
+    );
+
+    let requests = server.requests();
+    assert!(
+        requests
+            .iter()
+            .any(|r| r.method == "POST" && r.path == format!("/session/{RECREATED}/message")),
+        "the turn goes to the adopted native session"
+    );
+    let texts = global_log_texts(&provider).await;
+    assert_eq!(
+        texts,
+        ["first question", "first answer", "hello", "Hello world"]
+    );
+    assert_eq!(
+        server.created_sessions(),
+        0,
+        "adoption never creates a session"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_stopped_orchestrator_with_no_live_session_is_still_session_lost() {
+    let server = FakeServer::new(None);
+    let workspace = tempfile::tempdir().unwrap();
+    let stackspirit_dir = tempfile::tempdir().unwrap();
+    let url = format!("http://127.0.0.1:{}", server.port());
+    write_dynamic_stackspirit(stackspirit_dir.path());
+    set_endpoint(
+        stackspirit_dir.path(),
+        &with_auth(
+            endpoint_document(
+                "global",
+                "opencode",
+                "running",
+                Some(&url),
+                Some(NATIVE),
+                HOME_SESSION,
+            ),
+            &secret(),
+        ),
+    );
+    set_tail(stackspirit_dir.path(), &[]);
+    let provider = provider_with_stackspirit(
+        Arc::new(PanicEngine),
+        workspace.path(),
+        stackspirit_dir.path(),
+    );
+    provider.start(&global_input()).await.unwrap();
+
+    server.remove_session(NATIVE);
+    set_endpoint(
+        stackspirit_dir.path(),
+        &endpoint_document("global", "opencode", "stopped", None, None, HOME_SESSION),
+    );
+    let error = provider
+        .send(&ChatSessionId::Global, "hello")
+        .await
+        .unwrap_err();
+    assert!(error.message.contains("session_lost"), "{}", error.message);
+
+    // A running orchestrator with no native id and no host sessions creates its first session.
+    set_endpoint(
+        stackspirit_dir.path(),
+        &with_auth(
+            endpoint_document(
+                "global",
+                "opencode",
+                "running",
+                Some(&url),
+                None,
+                HOME_SESSION,
+            ),
+            &secret(),
+        ),
+    );
+    server.set_list(Vec::new());
+    let before = server.created_sessions();
+    provider
+        .attach(&ChatSessionId::Global)
+        .await
+        .expect("a running orchestrator with no native id creates its first session");
+    assert_eq!(server.created_sessions(), before + 1);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_mirrored_log_and_the_live_log_merge_without_duplicates() {
+    let server = FakeServer::new(None);
+    let workspace = tempfile::tempdir().unwrap();
+    let stackspirit_dir = tempfile::tempdir().unwrap();
+    let url = format!("http://127.0.0.1:{}", server.port());
+    write_dynamic_stackspirit(stackspirit_dir.path());
+    set_endpoint(
+        stackspirit_dir.path(),
+        &with_auth(
+            endpoint_document(
+                "global",
+                "opencode",
+                "running",
+                Some(&url),
+                Some(NATIVE),
+                HOME_SESSION,
+            ),
+            &secret(),
+        ),
+    );
+    // The mirror holds two full turns; the live log only the newest one.
+    set_tail(
+        stackspirit_dir.path(),
+        &[
+            ("user.message", "old question"),
+            ("assistant.message", "old answer"),
+            ("user.message", "new question"),
+            ("assistant.message", "new answer"),
+        ],
+    );
+    server.add_log(
+        NATIVE,
+        vec![
+            live_message("msg_u2", "user", "new question", 1_796_032_803_000),
+            live_message("msg_a2", "assistant", "new answer", 1_796_032_804_000),
+        ],
+    );
+    let provider = provider_with_stackspirit(
+        Arc::new(PanicEngine),
+        workspace.path(),
+        stackspirit_dir.path(),
+    );
+    provider.start(&global_input()).await.unwrap();
+    let expected = ["old question", "old answer", "new question", "new answer"];
+    assert_eq!(global_log_texts(&provider).await, expected);
+    // A reattach and a second read stay duplicate free.
+    provider.attach(&ChatSessionId::Global).await.unwrap();
+    assert_eq!(global_log_texts(&provider).await, expected);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_orchestrator_send_carries_no_variant_so_no_selection_retry_is_needed() {
+    let server = FakeServer::new(None);
+    server.set_reject_selection();
+    let workspace = tempfile::tempdir().unwrap();
+    let stackspirit_dir = tempfile::tempdir().unwrap();
+    let url = format!("http://127.0.0.1:{}", server.port());
+    write_dynamic_stackspirit(stackspirit_dir.path());
+    set_endpoint(
+        stackspirit_dir.path(),
+        &with_auth(
+            endpoint_document(
+                "global",
+                "opencode",
+                "running",
+                Some(&url),
+                Some(NATIVE),
+                HOME_SESSION,
+            ),
+            &secret(),
+        ),
+    );
+    set_tail(stackspirit_dir.path(), &[]);
+    let provider = provider_with_stackspirit(
+        Arc::new(PanicEngine),
+        workspace.path(),
+        stackspirit_dir.path(),
+    );
+    let mut receiver = provider.subscribe();
+    provider.start(&global_input()).await.unwrap();
+    provider
+        .send_turn(&ChatSessionId::Global, "hello", Some("medium"), &[])
+        .await
+        .expect("send is accepted");
+    collect_until_done(&mut receiver, Duration::from_secs(3)).await;
+    let posts: Vec<_> = server
+        .requests()
+        .into_iter()
+        .filter(|r| r.method == "POST" && r.path == format!("/session/{NATIVE}/message"))
+        .collect();
+    assert_eq!(
+        posts.len(),
+        1,
+        "the orchestrator owns its effort: one clean POST"
+    );
+    assert!(!posts[0].body.contains("variant"));
+    assert!(!posts[0].body.contains("model"));
+    let view = provider.attach(&ChatSessionId::Global).await.unwrap();
+    assert!(view.error.is_none(), "{:?}", view.error);
+}
+
+fn v2_user(id: &str, text: &str, created: i64) -> Value {
+    json!({"type": "user", "id": id, "text": text, "time": {"created": created}})
+}
+
+fn v2_assistant(id: &str, model: &str, provider: &str, created: i64) -> Value {
+    json!({
+        "type": "assistant", "id": id, "agent": "build",
+        "model": {"id": model, "providerID": provider, "variant": "medium"},
+        "content": [], "time": {"created": created},
+    })
+}
+
+async fn v2_global_provider(
+    server: &FakeServer,
+    workspace: &Path,
+    stackspirit_dir: &Path,
+) -> LocalChatProvider {
+    let url = format!("http://127.0.0.1:{}", server.port());
+    let document = endpoint_document(
+        "global",
+        "opencode",
+        "running",
+        Some(&url),
+        Some(NATIVE),
+        HOME_SESSION,
+    );
+    write_endpoint_stackspirit(stackspirit_dir, &document);
+    provider_with_stackspirit(Arc::new(CatalogEngine), workspace, stackspirit_dir)
+        .with_stream_support(StreamSupport::Pinned)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_v2_turn_that_finished_with_an_error_is_a_typed_error_item_not_a_silent_reply() {
+    let server = FakeServer::new(None);
+    server.set_api_mode();
+    let mut failed = v2_assistant("msg_fail", "google/gemini-4-neon", "openrouter", 3000);
+    failed["finish"] = json!("error");
+    failed["error"] = json!({
+        "type": "provider.quota",
+        "message": "This request's maximum cost exceeds your available credits",
+    });
+    server.add_log(NATIVE, vec![v2_user("msg_user", "hello", 2000), failed]);
+    let workspace = tempfile::tempdir().unwrap();
+    let stackspirit_dir = tempfile::tempdir().unwrap();
+    let provider = v2_global_provider(&server, workspace.path(), stackspirit_dir.path()).await;
+    provider.start(&global_input()).await.unwrap();
+
+    let page = provider
+        .log(
+            &ChatSessionId::Global,
+            &ChatLogQuery {
+                cursor: None,
+                limit: Some(50),
+            },
+        )
+        .await
+        .unwrap();
+    let error = page
+        .messages
+        .iter()
+        .find(|message| message.id == "msg_fail")
+        .and_then(|message| message.error.clone())
+        .expect("the failed turn must carry a typed error");
+    assert_eq!(error.kind, "provider.quota");
+    let model = error.model.expect("the error names the model");
+    assert_eq!(model.provider, "openrouter");
+    assert_eq!(model.id, "google/gemini-4-neon");
+    let wire = serde_json::to_string(&page.messages).unwrap();
+    assert!(
+        !wire.contains("maximum cost"),
+        "raw provider text must not reach the view"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_seat_shows_the_sessions_last_model_on_the_first_render_and_stays_stable() {
+    let server = FakeServer::new(None);
+    server.set_api_mode();
+    server.add_log(
+        NATIVE,
+        vec![
+            v2_user("msg_1", "hi", 1000),
+            v2_assistant("msg_2", "google/gemini-4-carbon", "openrouter", 2000),
+            json!({
+                "type": "model-switched", "id": "msg_3", "time": {"created": 3000},
+                "model": {"id": "deepseek-flash", "providerID": "deepseek"},
+            }),
+            v2_assistant("msg_4", "google/gemini-4-neon", "openrouter", 4000),
+        ],
+    );
+    let workspace = tempfile::tempdir().unwrap();
+    let stackspirit_dir = tempfile::tempdir().unwrap();
+    let provider = v2_global_provider(&server, workspace.path(), stackspirit_dir.path()).await;
+
+    let first = provider.start(&global_input()).await.unwrap();
+    let seat = first
+        .model
+        .expect("the first render carries the session model");
+    assert_eq!(seat.provider, "openrouter");
+    assert!(seat.id.ends_with("google/gemini-4-neon"), "{}", seat.id);
+
+    // Re-attaching (returning to the chat) keeps the same seat.
+    let again = provider.attach(&ChatSessionId::Global).await.unwrap();
+    assert_eq!(again.model.map(|model| model.id), Some(seat.id));
+}
+
+fn delta_frames() -> Vec<Value> {
+    vec![
+        json!({"type": "message.updated", "properties": {"info": {
+            "id": "msg_stream", "role": "assistant", "sessionID": NATIVE,
+            "time": {"created": now_ms()},
+        }}}),
+        json!({"type": "message.part.updated", "properties": {"part": {
+            "id": "prt_s1", "messageID": "msg_stream", "sessionID": NATIVE,
+            "type": "text", "text": "Streamed reply",
+        }}}),
+        json!({"type": "session.idle", "properties": {"sessionID": NATIVE}}),
+    ]
+}
+
+fn event_paths(server: &FakeServer) -> Vec<String> {
+    server
+        .requests()
+        .into_iter()
+        .filter(|request| request.path.ends_with("/event"))
+        .map(|request| request.path)
+        .collect()
+}
+
+/// Collects bus events until one serializes to something containing `needle`.
+async fn events_until_contains(
+    receiver: &mut tokio::sync::broadcast::Receiver<ChatEvent>,
+    needle: &str,
+) -> Vec<ChatEvent> {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(8);
+    let mut events = Vec::new();
+    while let Ok(Ok(event)) = tokio::time::timeout_at(deadline, receiver.recv()).await {
+        let hit = serde_json::to_string(&event)
+            .unwrap_or_default()
+            .contains(needle);
+        events.push(event);
+        if hit {
+            break;
+        }
+    }
+    events
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_pump_attaches_to_api_event_on_a_v2_host_and_streams_the_reply() {
+    let server = FakeServer::new(None);
+    server.set_api_mode();
+    server.set_sse_frames(delta_frames());
+    let workspace = tempfile::tempdir().unwrap();
+    let stackspirit_dir = tempfile::tempdir().unwrap();
+    let provider = v2_global_provider(&server, workspace.path(), stackspirit_dir.path()).await;
+    let mut receiver = provider.subscribe();
+    provider.start(&global_input()).await.unwrap();
+    provider
+        .send(&ChatSessionId::Global, "hello")
+        .await
+        .unwrap();
+    let events = events_until_contains(&mut receiver, "Streamed reply").await;
+    let wire = serde_json::to_string(&events).unwrap_or_default();
+    assert!(
+        wire.contains("Streamed reply"),
+        "the delta must stream live"
+    );
+    let paths = event_paths(&server);
+    assert!(paths.contains(&"/api/event".to_owned()), "{paths:?}");
+    assert!(!paths.contains(&"/event".to_owned()), "{paths:?}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_pump_attaches_to_event_on_a_v1_host() {
+    let server = FakeServer::new(None);
+    server.set_sse_frames(delta_frames());
+    let workspace = tempfile::tempdir().unwrap();
+    let stackspirit_dir = tempfile::tempdir().unwrap();
+    let provider = v2_global_provider(&server, workspace.path(), stackspirit_dir.path()).await;
+    let mut receiver = provider.subscribe();
+    provider.start(&global_input()).await.unwrap();
+    provider
+        .send(&ChatSessionId::Global, "hello")
+        .await
+        .unwrap();
+    let events = events_until_contains(&mut receiver, "Streamed reply").await;
+    let wire = serde_json::to_string(&events).unwrap_or_default();
+    assert!(wire.contains("Streamed reply"));
+    let paths = event_paths(&server);
+    assert!(paths.iter().all(|path| path == "/event"), "{paths:?}");
+    assert!(!paths.is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn html_on_the_first_event_path_is_retried_once_on_the_other_prefix() {
+    let server = FakeServer::new(None);
+    let workspace = tempfile::tempdir().unwrap();
+    let stackspirit_dir = tempfile::tempdir().unwrap();
+    // Detected as 1.x, then the host starts answering like 2.x: `/event` is now HTML.
+    let provider = v2_global_provider(&server, workspace.path(), stackspirit_dir.path()).await;
+    provider.start(&global_input()).await.unwrap();
+    server.set_api_mode();
+    server.set_sse_frames(delta_frames());
+    let deadline = std::time::Instant::now() + Duration::from_secs(6);
+    while std::time::Instant::now() < deadline
+        && !event_paths(&server).contains(&"/api/event".to_owned())
+    {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let paths = event_paths(&server);
+    let html = paths.iter().position(|path| path == "/event");
+    let api = paths.iter().position(|path| path == "/api/event");
+    assert!(
+        matches!((html, api), (Some(first), Some(second)) if first < second),
+        "{paths:?}"
+    );
+    server.clear_api_mode();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_error_turn_ends_the_working_state_and_never_leaks_raw_provider_text() {
+    let server = FakeServer::new(None);
+    server.set_api_mode();
+    server.set_sse_frames(vec![
+        json!({"type": "message.updated", "properties": {"info": {
+            "id": "msg_err", "role": "assistant", "sessionID": NATIVE,
+            "time": {"created": now_ms()},
+            "finish": "error",
+            "error": {"type": "provider.quota", "message": "raw provider text"},
+        }}}),
+        json!({"type": "session.idle", "properties": {"sessionID": NATIVE}}),
+    ]);
+    let workspace = tempfile::tempdir().unwrap();
+    let stackspirit_dir = tempfile::tempdir().unwrap();
+    let provider = v2_global_provider(&server, workspace.path(), stackspirit_dir.path()).await;
+    let mut receiver = provider.subscribe();
+    provider.start(&global_input()).await.unwrap();
+    provider
+        .send(&ChatSessionId::Global, "hello")
+        .await
+        .unwrap();
+    // The turn must end: the working state clears and an error is published, with the
+    // raw provider text never on the wire (the typed card itself is covered by the
+    // log-read test above).
+    let mut events = events_until_contains(&mut receiver, "\"kind\":\"error\"").await;
+    // The error event is published before the session view that clears the working
+    // state, so keep reading until that view arrives.
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(8);
+    while !matches!(
+        events.last(),
+        Some(ChatEvent::Session { session, .. }) if session.state != ChatSessionState::Streaming
+    ) {
+        match tokio::time::timeout_at(deadline, receiver.recv()).await {
+            Ok(Ok(event)) => events.push(event),
+            _ => break,
+        }
+    }
+    let wire = serde_json::to_string(&events).unwrap_or_default();
+    assert!(wire.contains("\"kind\":\"error\""), "{wire}");
+    assert!(!wire.contains("raw provider text"));
+    let last_state = events.iter().rev().find_map(|event| match event {
+        ChatEvent::Session { session, .. } => Some(session.state),
+        _ => None,
+    });
+    assert_ne!(last_state, Some(ChatSessionState::Streaming));
+}
+
+/// One OpenCode 2.x event envelope: `{id, created, type, location, data}`.
+fn v2_frame(kind: &str, data: Value) -> Value {
+    json!({"id": "evt_1", "created": now_ms(), "type": kind, "location": {}, "data": data})
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn v2_events_stream_a_reply_live_and_update_the_seat_without_a_reload() {
+    let server = FakeServer::new(None);
+    server.set_api_mode();
+    server.set_sse_frames(vec![
+        v2_frame("skill.updated", json!({})),
+        v2_frame(
+            "session.execution.started",
+            json!({"sessionID": NATIVE}),
+        ),
+        v2_frame(
+            "session.model.selected",
+            json!({"sessionID": NATIVE, "model": {"id": "live-seat-model", "providerID": "openrouter"}}),
+        ),
+        v2_frame(
+            "session.step.started",
+            json!({"sessionID": NATIVE, "assistantMessageID": "msg_v2"}),
+        ),
+        v2_frame(
+            "session.text.delta",
+            json!({"sessionID": NATIVE, "assistantMessageID": "msg_v2", "ordinal": 0, "delta": "Live "}),
+        ),
+        v2_frame(
+            "session.text.delta",
+            json!({"sessionID": NATIVE, "assistantMessageID": "msg_v2", "ordinal": 0, "delta": "answer"}),
+        ),
+        v2_frame(
+            "session.text.ended",
+            json!({"sessionID": NATIVE, "assistantMessageID": "msg_v2", "ordinal": 0, "text": "Live answer"}),
+        ),
+        v2_frame("session.idle", json!({"sessionID": NATIVE})),
+        v2_frame("session.execution.succeeded", json!({"sessionID": NATIVE})),
+    ]);
+    let workspace = tempfile::tempdir().unwrap();
+    let stackspirit_dir = tempfile::tempdir().unwrap();
+    let provider = v2_global_provider(&server, workspace.path(), stackspirit_dir.path()).await;
+    let mut receiver = provider.subscribe();
+    provider.start(&global_input()).await.unwrap();
+    provider
+        .send(&ChatSessionId::Global, "hello")
+        .await
+        .unwrap();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(8);
+    let mut events = Vec::new();
+    while let Ok(Ok(event)) = tokio::time::timeout_at(deadline, receiver.recv()).await {
+        let done = matches!(&event, ChatEvent::Done { message_id, .. } if message_id == "msg_v2");
+        events.push(event);
+        if done {
+            break;
+        }
+    }
+    assert!(
+        matches!(events.last(), Some(ChatEvent::Done { message_id, .. }) if message_id == "msg_v2"),
+        "session.idle must end the turn on the streamed message: {events:?}"
+    );
+    assert!(
+        events
+            .iter()
+            .any(|event| matches!(event, ChatEvent::Message { message, .. }
+            if message.id == "msg_v2" && message.streaming)),
+        "a streaming assistant message must appear: {events:?}"
+    );
+    let text: String = events
+        .iter()
+        .filter_map(|event| match event {
+            ChatEvent::Delta {
+                message_id, text, ..
+            } if message_id == "msg_v2" => Some(text.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        text, "Live answer",
+        "deltas append once; text.ended adds nothing"
+    );
+    let wire = serde_json::to_string(&events).unwrap_or_default();
+    assert!(
+        wire.contains("live-seat-model"),
+        "the seat must update from session.model.selected: {wire}"
+    );
+    let paths: Vec<String> = server.requests().into_iter().map(|r| r.path).collect();
+    assert!(
+        !paths.contains(&"/api/session/status".to_owned()),
+        "2.x answers 400 on /session/status: {paths:?}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_v2_provider_quota_failure_renders_the_typed_error_card() {
+    let server = FakeServer::new(None);
+    server.set_api_mode();
+    server.set_sse_frames(vec![
+        v2_frame(
+            "session.step.started",
+            json!({"sessionID": NATIVE, "assistantMessageID": "msg_quota"}),
+        ),
+        v2_frame(
+            "session.step.failed",
+            json!({"sessionID": NATIVE, "assistantMessageID": "msg_quota",
+                   "error": {"type": "provider.quota", "message": "raw provider text", "status": 429}}),
+        ),
+        v2_frame("session.idle", json!({"sessionID": NATIVE})),
+    ]);
+    let workspace = tempfile::tempdir().unwrap();
+    let stackspirit_dir = tempfile::tempdir().unwrap();
+    let provider = v2_global_provider(&server, workspace.path(), stackspirit_dir.path()).await;
+    let mut receiver = provider.subscribe();
+    provider.start(&global_input()).await.unwrap();
+    provider
+        .send(&ChatSessionId::Global, "hello")
+        .await
+        .unwrap();
+    let events = events_until_contains(&mut receiver, "provider.quota").await;
+    let card = events.iter().find_map(|event| match event {
+        ChatEvent::Message { message, .. } if message.id == "msg_quota" => message.error.clone(),
+        _ => None,
+    });
+    assert_eq!(
+        card.map(|error| error.kind),
+        Some("provider.quota".to_owned())
+    );
+    let wire = serde_json::to_string(&events).unwrap_or_default();
+    assert!(!wire.contains("raw provider text"), "{wire}");
+}
+
+// ---- ss-286: mirrored_history asks for --limit and falls back for an older Home CLI ----
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn mirrored_history_retries_without_limit_when_the_home_cli_rejects_it() {
+    let stackspirit_dir = tempfile::tempdir().unwrap();
+    let rows = json!([
+        {"seq": 1, "type": "user.message", "ts": "2026-11-30T10:00:00.000Z",
+         "payload": {"text": "antigravity question"}},
+        {"seq": 2, "type": "assistant.message", "ts": "2026-11-30T10:00:01.000Z",
+         "payload": {"text": "antigravity answer"}},
+    ]);
+    std::fs::write(stackspirit_dir.path().join("tail.json"), rows.to_string()).unwrap();
+    // An older CLI: `--limit` is an unexpected argument (exit 2); the plain tail works.
+    write_stackspirit(
+        stackspirit_dir.path(),
+        &format!(
+            "case \"$*\" in\n*\"--limit\"*) exit 2 ;;\n*\"session tail\"*) cat '{}' ;;\nesac",
+            stackspirit_dir.path().join("tail.json").display()
+        ),
+    );
+    let resolver = StackspiritEndpointResolver::with_path_env(path_with(stackspirit_dir.path()));
+    let history = resolver.mirrored_history(HOME_SESSION).await;
+    let texts: Vec<&str> = history.iter().map(|m| m.text.as_str()).collect();
+    assert_eq!(texts, ["antigravity question", "antigravity answer"]);
+
+    // A Home that accepts `--limit` is asked with it exactly once.
+    write_stackspirit(
+        stackspirit_dir.path(),
+        &format!(
+            "echo \"$*\" >> '{log}'\ncat '{tail}'",
+            log = stackspirit_dir.path().join("calls.log").display(),
+            tail = stackspirit_dir.path().join("tail.json").display()
+        ),
+    );
+    assert_eq!(resolver.mirrored_history(HOME_SESSION).await.len(), 2);
+    let calls = std::fs::read_to_string(stackspirit_dir.path().join("calls.log")).unwrap();
+    // `write_stackspirit` probes the script once with no arguments; only real calls name a session.
+    let real = calls
+        .lines()
+        .filter(|line| line.contains("session tail"))
+        .count();
+    assert_eq!(real, 1, "{calls}");
+    assert!(calls.contains("session tail"), "{calls}");
+    assert!(calls.contains("--limit 200"), "{calls}");
+
+    // A hard failure is not retried and yields no history.
+    write_stackspirit(stackspirit_dir.path(), "exit 1");
+    assert!(resolver.mirrored_history(HOME_SESSION).await.is_empty());
+}
+
+// ---- Home chat over the unified loopback bridge (ss-342) ----
+
+const BRIDGE_TOKEN: &str = "bridge-token-placeholder";
+/// A Home-side port nothing listens on: only the bridge may map it.
+const HOME_REMOTE_PORT: u16 = 1;
+
+/// A bridge fake: maps the Home port onto the fake server and counts attach calls.
+struct FakeBridge {
+    local_port: u16,
+    fail: Mutex<Option<HomeBridgeError>>,
+    attaches: Mutex<Vec<u16>>,
+}
+
+impl FakeBridge {
+    fn new(local_port: u16) -> Arc<Self> {
+        Arc::new(Self {
+            local_port,
+            fail: Mutex::new(None),
+            attaches: Mutex::new(Vec::new()),
+        })
+    }
+
+    fn set_fail(&self, reason: Option<HomeBridgeError>) {
+        *self.fail.lock().unwrap() = reason;
+    }
+
+    fn attach_count(&self) -> usize {
+        self.attaches.lock().unwrap().len()
+    }
+}
+
+impl HomeBridgeAttach for FakeBridge {
+    fn attach(&self, remote_port: u16) -> Result<HomeBridgeEndpoint, HomeBridgeError> {
+        self.attaches.lock().unwrap().push(remote_port);
+        if let Some(reason) = *self.fail.lock().unwrap() {
+            return Err(reason);
+        }
+        Ok(HomeBridgeEndpoint {
+            local_port: self.local_port,
+            token: BRIDGE_TOKEN.to_owned().into(),
+        })
+    }
+}
+
+fn home_document(credential: &str) -> Value {
+    let mut document = with_auth(
+        endpoint_document(
+            "global",
+            "opencode",
+            "running",
+            Some(&format!("http://127.0.0.1:{HOME_REMOTE_PORT}")),
+            Some(NATIVE),
+            HOME_SESSION,
+        ),
+        credential,
+    );
+    document["location"] = json!("home");
+    document["node"] = Value::Null;
+    document
+}
+
+fn home_provider(
+    stackspirit_dir: &Path,
+    workspace: &Path,
+    bridge: &Arc<FakeBridge>,
+) -> LocalChatProvider {
+    let bridge: Arc<dyn HomeBridgeAttach> = Arc::clone(bridge) as Arc<dyn HomeBridgeAttach>;
+    provider_with_stackspirit(Arc::new(PanicEngine), workspace, stackspirit_dir)
+        .with_stream_support(StreamSupport::Pinned)
+        .with_home_bridge(bridge)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn home_chat_attaches_streams_and_sends_only_through_the_bridge() {
+    let credential = secret();
+    let expected_auth = format!(
+        "Basic {}",
+        base64(format!("opencode:{credential}").as_bytes())
+    );
+    let server = FakeServer::new(Some(expected_auth.clone()));
+    server.set_sse_frames(delta_frames());
+    let bridge = FakeBridge::new(server.port());
+    let workspace = tempfile::tempdir().unwrap();
+    let stackspirit_dir = tempfile::tempdir().unwrap();
+    write_endpoint_stackspirit(stackspirit_dir.path(), &home_document(&credential));
+    let provider = home_provider(stackspirit_dir.path(), workspace.path(), &bridge);
+    let mut receiver = provider.subscribe();
+
+    let view = provider.start(&global_input()).await.unwrap();
+    assert_eq!(view.state, ChatSessionState::Ready);
+    provider
+        .send(&ChatSessionId::Global, "hello")
+        .await
+        .unwrap();
+    let events = events_until_contains(&mut receiver, "Streamed reply").await;
+    let wire = serde_json::to_string(&events).unwrap();
+    assert!(
+        wire.contains("Streamed reply"),
+        "SSE must stream through the bridge"
+    );
+    assert_safe_view(
+        &serde_json::to_value(&view).unwrap(),
+        &[
+            &credential,
+            BRIDGE_TOKEN,
+            NATIVE,
+            HOME_SESSION,
+            &server.port().to_string(),
+        ],
+    );
+    assert!(!wire.contains(BRIDGE_TOKEN) && !wire.contains(&server.port().to_string()));
+
+    let requests = server.requests();
+    assert!(!requests.is_empty());
+    for request in &requests {
+        assert_eq!(
+            request
+                .headers
+                .get("x-stackspirit-bridge-token")
+                .map(String::as_str),
+            Some(BRIDGE_TOKEN),
+            "every Home request, including SSE, carries the bridge token: {}",
+            request.path
+        );
+        assert_eq!(request.headers.get("authorization"), Some(&expected_auth));
+    }
+    assert!(requests.iter().any(|r| r.path.ends_with("/event")));
+    assert!(
+        bridge
+            .attaches
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|port| *port == HOME_REMOTE_PORT)
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn home_chat_without_a_bridge_stays_direct_and_node_endpoints_are_never_bridged() {
+    let server = FakeServer::new(None);
+    let bridge = FakeBridge::new(server.port());
+    let workspace = tempfile::tempdir().unwrap();
+    let stackspirit_dir = tempfile::tempdir().unwrap();
+    let url = format!("http://127.0.0.1:{}", server.port());
+    write_endpoint_stackspirit(
+        stackspirit_dir.path(),
+        &endpoint_document(
+            "global",
+            "opencode",
+            "running",
+            Some(&url),
+            Some(NATIVE),
+            HOME_SESSION,
+        ),
+    );
+    let provider = home_provider(stackspirit_dir.path(), workspace.path(), &bridge);
+    provider.start(&global_input()).await.unwrap();
+    assert_eq!(
+        bridge.attach_count(),
+        0,
+        "a node-hosted endpoint is reached directly"
+    );
+    assert!(
+        server
+            .requests()
+            .iter()
+            .all(|r| !r.headers.contains_key("x-stackspirit-bridge-token"))
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_unreachable_home_is_a_typed_gate_and_never_falls_back_to_the_local_engine() {
+    let credential = secret();
+    let server = FakeServer::new(None);
+    let bridge = FakeBridge::new(server.port());
+    bridge.set_fail(Some(HomeBridgeError::Unreachable));
+    let workspace = tempfile::tempdir().unwrap();
+    let stackspirit_dir = tempfile::tempdir().unwrap();
+    write_endpoint_stackspirit(stackspirit_dir.path(), &home_document(&credential));
+    // `PanicEngine` aborts the test if the bundled engine is ever touched.
+    let provider = home_provider(stackspirit_dir.path(), workspace.path(), &bridge);
+
+    let error = provider.start(&global_input()).await.unwrap_err();
+    assert_eq!(error.code, SpiritErrorCode::Gate);
+    assert!(
+        error.message.contains("chat_home_unreachable"),
+        "{}",
+        error.message
+    );
+    assert_safe_error(&error, &[&credential, BRIDGE_TOKEN, NATIVE, HOME_SESSION]);
+    assert!(
+        server.requests().is_empty(),
+        "nothing is dialed when the bridge is down"
+    );
+
+    for reason in [HomeBridgeError::NotConnected, HomeBridgeError::Refused] {
+        bridge.set_fail(Some(reason));
+        let error = provider.start(&global_input()).await.unwrap_err();
+        assert!(error.message.contains("chat_home_unreachable"));
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn home_chat_reattaches_after_the_bridge_recovers_without_duplicating_state() {
+    let credential = secret();
+    let server = FakeServer::new(None);
+    let bridge = FakeBridge::new(server.port());
+    let workspace = tempfile::tempdir().unwrap();
+    let stackspirit_dir = tempfile::tempdir().unwrap();
+    write_endpoint_stackspirit(stackspirit_dir.path(), &home_document(&credential));
+    let provider = home_provider(stackspirit_dir.path(), workspace.path(), &bridge);
+
+    bridge.set_fail(Some(HomeBridgeError::Unreachable));
+    assert!(provider.start(&global_input()).await.is_err());
+    // Laptop wake: the bridge redials and the next attach succeeds.
+    bridge.set_fail(None);
+    let view = provider.start(&global_input()).await.unwrap();
+    assert_eq!(view.state, ChatSessionState::Ready);
+    // Catch-up comes from the Home log, not a new session.
+    assert_eq!(server.created_sessions(), 0);
+    let reattached = provider.attach(&ChatSessionId::Global).await.unwrap();
+    assert_eq!(reattached.state, ChatSessionState::Ready);
+    assert!(
+        bridge.attach_count() >= 3,
+        "every re-attach asks the bridge again"
+    );
+    let log = provider
+        .log(&ChatSessionId::Global, &ChatLogQuery::default())
+        .await
+        .unwrap();
+    assert!(
+        log.messages
+            .iter()
+            .any(|m| m.text.iter().any(|t| t.contains("Welcome back")))
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn home_chat_sends_images_and_aborts_a_running_turn_through_the_bridge() {
+    let credential = secret();
+    let server = FakeServer::new(None);
+    let bridge = FakeBridge::new(server.port());
+    let workspace = tempfile::tempdir().unwrap();
+    let stackspirit_dir = tempfile::tempdir().unwrap();
+    write_endpoint_stackspirit(stackspirit_dir.path(), &home_document(&credential));
+    server.set_message_delay(1500);
+    let provider = home_provider(stackspirit_dir.path(), workspace.path(), &bridge);
+    provider.start(&global_input()).await.unwrap();
+
+    let attachment = spirit_core::engine::chat::ChatAttachment {
+        filename: "shot.png".to_owned(),
+        mime: "image/png".to_owned(),
+        url: "data:image/png;base64,iVBORw0KGgo=".to_owned(),
+    };
+    provider
+        .send_turn(&ChatSessionId::Global, "look", None, &[attachment])
+        .await
+        .unwrap();
+    let deadline = std::time::Instant::now() + Duration::from_secs(6);
+    while std::time::Instant::now() < deadline
+        && !server
+            .requests()
+            .iter()
+            .any(|r| r.method == "POST" && r.path.ends_with("/message"))
+    {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let requests = server.requests();
+    let sent = requests
+        .iter()
+        .find(|r| r.method == "POST" && r.path.ends_with("/message"))
+        .unwrap_or_else(|| {
+            panic!(
+                "the turn is posted: {:?}",
+                requests
+                    .iter()
+                    .map(|r| (r.method.clone(), r.path.clone()))
+                    .collect::<Vec<_>>()
+            )
+        });
+    assert!(sent.body.contains("image/png") && sent.body.contains("shot.png"));
+    assert_eq!(
+        sent.headers
+            .get("x-stackspirit-bridge-token")
+            .map(String::as_str),
+        Some(BRIDGE_TOKEN)
+    );
+
+    provider.stop(&ChatSessionId::Global).await.unwrap();
+    let aborted = server
+        .requests()
+        .into_iter()
+        .find(|r| r.method == "POST" && r.path == format!("/session/{NATIVE}/abort"))
+        .expect("Stop aborts the Home turn");
+    assert_eq!(
+        aborted
+            .headers
+            .get("x-stackspirit-bridge-token")
+            .map(String::as_str),
+        Some(BRIDGE_TOKEN)
+    );
 }

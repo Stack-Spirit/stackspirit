@@ -7,7 +7,7 @@ export function BrakeBanner({ brake }: { brake: BrakeView }) {
   if (!brake.active) {
     return (
       <p className="brake-idle" data-testid="brake-banner" data-active="false">
-        <Badge tone="ok">No brake active</Badge> VOWP is admitting runs subject to target
+        <Badge tone="ok">No brake active</Badge> StackSpirit is admitting runs subject to target
         and provider limits.
       </p>
     );
@@ -15,7 +15,7 @@ export function BrakeBanner({ brake }: { brake: BrakeView }) {
   const tone = brakeTone(brake);
   return (
     <Panel
-      title="VOWP brake"
+      title="StackSpirit brake"
       tone={tone === "danger" ? "danger" : "warn"}
       className="brake-banner"
       data-testid="brake-banner"

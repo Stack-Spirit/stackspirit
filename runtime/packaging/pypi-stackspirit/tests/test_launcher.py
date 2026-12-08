@@ -13,7 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
-NAMES = ("stackspirit", "vowp", "stackspirit-daemon", "vowp-daemon")
+NAMES = ("stackspirit", "stackspirit-daemon")
 
 
 def run_entry(function: str, bin_dir: Path, *args: str) -> subprocess.CompletedProcess:
@@ -46,9 +46,9 @@ class LauncherTest(unittest.TestCase):
 
     def test_missing_binary_is_reported(self):
         with tempfile.TemporaryDirectory() as tmp:
-            result = run_entry("main_vowp", Path(tmp))
+            result = run_entry("main_stackspirit", Path(tmp))
             self.assertEqual(result.returncode, 1)
-            self.assertIn("vowp binary is not installed", result.stderr)
+            self.assertIn("stackspirit binary is not installed", result.stderr)
 
 
 if __name__ == "__main__":

@@ -92,7 +92,7 @@ pub async fn probe_host(
     let input = HostProbeInput {
         target: draft.ssh,
         options: state.ssh_options(draft.identity_file),
-        vowp_home: draft.vowp_home.filter(|value| !value.is_empty()),
+        stackspirit_home: draft.stackspirit_home.filter(|value| !value.is_empty()),
         pin,
     };
     Ok(probe_host_with_runner(state.runner(), &input).await)

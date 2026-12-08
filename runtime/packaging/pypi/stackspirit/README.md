@@ -1,8 +1,8 @@
 # stackspirit
 
 StackSpirit: a local-first supervisor for AI coding agents. This distribution is a set of
-self-contained platform wheels; each carries the `stackspirit`, `vowp`, `stackspirit-daemon` and
-`vowp-daemon` binaries and four console scripts that exec them. There is no source distribution.
+self-contained platform wheels; each carries the `stackspirit` and `stackspirit-daemon`
+binaries and two console scripts that exec them. There is no source distribution.
 
 ```sh
 uvx stackspirit --version

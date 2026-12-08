@@ -21,15 +21,15 @@ uvx stackspirit==0.6.1 --version
 ```
 
 For a permanent install, use `npm install -g stackspirit@0.6.1` or
-`pip install stackspirit==0.6.1`. Both put the `stackspirit` CLI, the preserved `vowp` alias,
-`stackspirit-daemon` and `vowp-daemon` on `PATH`. If you previously installed the frozen `vowp`
-npm package, run `npm uninstall -g vowp` first; both packages provide a global `vowp` command.
+`pip install stackspirit==0.6.1`. Both put the `stackspirit` CLI, the preserved `stackspirit` alias,
+`stackspirit-daemon` and `stackspirit-daemon` on `PATH`. If you previously installed the frozen `stackspirit`
+npm package, run `npm uninstall -g stackspirit` first; both packages provide a global `stackspirit` command.
 
 ### Prebuilt archives
 
 [The v0.6.1 release](https://github.com/Stack-Spirit/stackspirit/releases/tag/v0.6.1) publishes
 `stackspirit-0.6.1-<target>.tar.gz` for four native targets, matching `.sha256` files and one
-combined `SHA256SUMS`. The legacy `vowp-0.6.1-<target>.tar.gz` archives are published beside them.
+combined `SHA256SUMS`. The legacy `stackspirit-0.6.1-<target>.tar.gz` archives are published beside them.
 
 | Platform | Architecture | Archive |
 |---|---|---|
@@ -38,8 +38,8 @@ combined `SHA256SUMS`. The legacy `vowp-0.6.1-<target>.tar.gz` archives are publ
 | macOS | Intel | `stackspirit-0.6.1-x86_64-apple-darwin.tar.gz` |
 | macOS | Apple silicon | `stackspirit-0.6.1-aarch64-apple-darwin.tar.gz` |
 
-Each `stackspirit` archive contains `stackspirit`, `vowp`, `stackspirit-daemon`,
-`vowp-daemon`, `LICENSE`, `README.md` and `THIRD-PARTY-LICENSES.md`. Download, verify and check
+Each `stackspirit` archive contains `stackspirit`, `stackspirit`, `stackspirit-daemon`,
+`stackspirit-daemon`, `LICENSE`, `README.md` and `THIRD-PARTY-LICENSES.md`. Download, verify and check
 both CLI names:
 
 ```sh
@@ -54,10 +54,10 @@ curl -fLO "$BASE/SHA256SUMS"
 sha256sum -c "stackspirit-$VERSION-$TARGET.tar.gz.sha256"   # macOS: shasum -a 256 -c ...
 tar -xzf "stackspirit-$VERSION-$TARGET.tar.gz"
 "./stackspirit-$VERSION-$TARGET/stackspirit" --version       # stackspirit 0.6.1
-"./stackspirit-$VERSION-$TARGET/vowp" --version              # vowp 0.6.1
+"./stackspirit-$VERSION-$TARGET/stackspirit" --version              # stackspirit 0.6.1
 ```
 
-Both commands must print `stackspirit 0.6.1` and `vowp 0.6.1`. The macOS archives are not
+Both commands must print `stackspirit 0.6.1` and `stackspirit 0.6.1`. The macOS archives are not
 code-signed or notarized, so Gatekeeper may ask you to confirm the first run.
 
 > **Homebrew is not published yet.** The release workflow renders a formula artifact, but this
@@ -94,13 +94,13 @@ Read the [0.6.1 release note](runtime/docs/release/0.6.1.md) for the patch chang
 | Desktop | `apps/spirit-desktop` | Tauri 2 + React/TypeScript cockpit: add a server once, connect over pinned SSH, and see workers, job graphs, capacity, sessions and orchestrator chat. An optional StackSpirit Account sign-in and Always-On Home selector live in Settings → StackSpirit Cloud; local/SSH mode needs no account ([`docs/STRATEGY.md`](docs/STRATEGY.md) §4). |
 | Web/PWA | `apps/spirit-web` | Mobile-first PWA: a read-only daemon cockpit at `/` over the daemon HTTP/SSE API, plus an optional StackSpirit Account/Always-On Homes app at `/cloud`. Account sign-in is optional, and its token lives in memory only. It reuses the shared UI and ships `manifest.webmanifest` and `sw.js`, so it installs as a PWA. |
 | Shared UI | `packages/spirit-ui` | `@stackspirit/ui`: design system, Meadow views, store, `SpiritBridge` contract and `MockBridge`. |
-| Released CLI, daemons and MCP | `runtime/` | The `stackspirit` CLI built from the separate `runtime/` Cargo workspace, with the `vowp` alias preserved, plus `stackspirit-daemon`, `vowp-daemon` and `stackspirit mcp`. This is the released product CLI. |
-| Desktop core | `crates/spirit-core` | Rust host, SSH, VOWP JSON and engine-supervision logic used by the desktop. |
+| Released CLI, daemons and MCP | `runtime/` | The `stackspirit` CLI built from the separate `runtime/` Cargo workspace, with the `stackspirit` alias preserved, plus `stackspirit-daemon`, `stackspirit-daemon` and `stackspirit mcp`. This is the released product CLI. |
+| Desktop core | `crates/spirit-core` | Rust host, SSH, StackSpirit JSON and engine-supervision logic used by the desktop. |
 | Developer helper | `crates/spirit-cli` | The thin `spirit` CLI over `crates/spirit-core`: host profiles, fleet, capacity, gates, engine status and fixtures. A developer/testing helper, not the released `stackspirit` CLI. |
 
 The desktop bundles and supervises `opencode` as the StackSpirit Engine, so it can run with
 included models or your own provider keys while existing `opencode` and `claude-code` installs stay
-supported. Provider keys stay local (a mode-`0600` file) or in the connected server's `vowp secret`
+supported. Provider keys stay local (a mode-`0600` file) or in the connected server's `stackspirit secret`
 vault; they never reach argv, logs or the assistant's context. See [`SECURITY.md`](SECURITY.md).
 
 The Universal Harness Registry in Settings → Advanced → Harnesses adds one-click connect for the
@@ -162,19 +162,19 @@ bash scripts/verify-engine-checksum.sh --self-test
 
 CI (`.github/workflows/ci.yml`) runs the Node UI gates, the root Rust workspace, the `runtime/`
 Rust workspace on Linux and macOS, and the runtime npm/PyPI launcher tests. Project gates for the
-supervisor live in `stackspirit.toml` (`rust-check`, `rust-core-check`); `vowp.toml` stays for
+supervisor live in `stackspirit.toml` (`rust-check`, `rust-core-check`); `stackspirit.toml` stays for
 backwards compatibility until cutover.
 
 ## Repository layout
 
 | Path | Role |
 |---|---|
-| `crates/spirit-core` | Rust core: host profiles, outbound SSH, VOWP JSON parsing, view models and engine supervision. |
+| `crates/spirit-core` | Rust core: host profiles, outbound SSH, StackSpirit JSON parsing, view models and engine supervision. |
 | `apps/spirit-desktop` | Tauri 2 shell. `src/main.tsx` creates a `SpiritBridge` and mounts the shared shell; `src/bridge/TauriBridge.ts` is the only renderer file allowed to import `@tauri-apps/api`. |
 | `packages/spirit-ui` | `@stackspirit/ui`: the reusable React cockpit (design system, views, store), the `SpiritBridge` contract and `MockBridge`. Exported from TypeScript source, so Vite and Vitest consume it without a separate build step. |
 | `apps/spirit-web` | `@stackspirit/web`: Web/PWA with the read-only daemon cockpit at `/` and the optional account/Always-On Homes app at `/cloud`. It reuses `@stackspirit/ui`, keeps the account token in memory only, and shows unavailable daemon data explicitly. |
 | `crates/spirit-cli` | Developer helper `spirit` CLI over `spirit-core`: host profiles, fleet, capacity, gates, engine status, JSON output and fixture mode. Not the released `stackspirit` CLI. |
-| `runtime/` | Separate Cargo workspace: `stackspirit`/`vowp` CLI, daemons, MCP server and the npm/PyPI packaging. Build and test it with `cd runtime && cargo test --workspace`. |
+| `runtime/` | Separate Cargo workspace: `stackspirit`/`stackspirit` CLI, daemons, MCP server and the npm/PyPI packaging. Build and test it with `cd runtime && cargo test --workspace`. |
 | `engine/` | Pinned sidecar manifest (`manifest.json`) and included model list (`models.json`). |
 | `design/brand` | Logo, palette and icon builders. |
 | `scripts/` | Engine fetch and checksum, desktop build container, public-readiness scan and verification scripts. |
@@ -185,7 +185,7 @@ and then the desktop and Web suites; `npm run test:e2e` runs the desktop and Web
 ## Status and limits
 
 The 0.6.1 release ships the desktop cockpit source, the read-only Web PWA source, the
-`stackspirit`/`vowp` CLI and daemons, and `stackspirit mcp`. The honest limits that matter:
+`stackspirit`/`stackspirit` CLI and daemons, and `stackspirit mcp`. The honest limits that matter:
 
 - **Desktop builds are unsigned.** There is no signed or notarized installer; macOS Gatekeeper may
   ask you to allow the first launch.
@@ -213,6 +213,8 @@ The 0.6.1 release ships the desktop cockpit source, the read-only Web PWA source
   auth modes and one-click connect.
 - [`docs/MCP.md`](docs/MCP.md) — MCP server: stdio client setup, fleet tools, the dashboard and
   MCP Apps widget, the local proxy and safety.
+- [`docs/MCP-APP-UI.md`](docs/MCP-APP-UI.md) and [`plugins/antigravity/`](plugins/antigravity/) —
+  the Antigravity plugin and `stackspirit plugin install antigravity` (never edits the client config).
 - [`docs/ORCHESTRATOR-CHAT.md`](docs/ORCHESTRATOR-CHAT.md) — orchestrator chat contract, the
   non-streaming caveat and the Server/Local gates.
 - [`docs/HANDOFF-DESKTOP-UI.md`](docs/HANDOFF-DESKTOP-UI.md) — desktop UI source of truth: owner

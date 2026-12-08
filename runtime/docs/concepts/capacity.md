@@ -1,6 +1,6 @@
 # Capacity
 
-Capacity is how VOWP decides **how many runs the home may start right now**, and when to stop starting
+Capacity is how StackSpirit decides **how many runs the home may start right now**, and when to stop starting
 more. It is measured from the machine, admitted deterministically, protected by brakes, and advised by
 a model that never changes the target itself. The owner sets the number when the advice and the machine
 disagree.
@@ -48,7 +48,7 @@ On macOS or a minimal container without `/proc`, the sampler marks the sample `f
 load stay zero, CPU count comes from `available_parallelism()`, disk free from the portable `df -Pk`
 read, and cgroup values are absent unless those files exist. Admission then skips the RAM and CPU
 checks and uses the owner's fixed target when one is set, otherwise 1. The disk check still runs, and
-vowp `capacity show` prints `capacity: fallback (no /proc), target <n>` so the degradation is visible.
+stackspirit `capacity show` prints `capacity: fallback (no /proc), target <n>` so the degradation is visible.
 Auto capacity never silently claims a measured number on such a host.
 
 Samples are written once per machine tick (60 seconds by default) and kept for 24 hours. The pruner can
@@ -59,7 +59,7 @@ build; a minute rollup is still a follow-up. The GC pass prunes expired rows (se
 ### Per-run usage
 
 Every adapter run and every command gate gets a scope, because a worker's memory is usually dominated
-by what it runs — `cargo build`, `npm test`, a gate — not by the agent process itself. VOWP prefers a
+by what it runs — `cargo build`, `npm test`, a gate — not by the agent process itself. StackSpirit prefers a
 systemd user scope (`systemd-run --user --scope`) and reads cgroup v2 `memory.peak`, `memory.stat`,
 `cpu.stat` and `memory.events`. If user cgroups are not delegated, it walks the process tree and sums
 RSS and CPU deltas. If neither works, it records a labelled default.
@@ -76,7 +76,7 @@ while warm runs peaked at about 0.37 GiB and 56–60 s CPU.
 ### Estimates
 
 A `usage_estimates` row is computed per exact `(project, job kind, harness, model, build mode)` from the
-last 50 runs. With fewer than five samples, VOWP pools in this order until a group has five:
+last 50 runs. With fewer than five samples, StackSpirit pools in this order until a group has five:
 
 1. the exact key;
 2. the same project, job kind, harness and build mode;
@@ -138,9 +138,9 @@ weight**, highest first. Inside one weight the project admitted last moves to th
 the next project in the rotation goes first; when no project in a group was admitted last, a per-tick
 rotating offset starts that group. A registry read failure falls back to plain name order with the same
 offset. Every active project still gets its turn. Within a project, ready jobs dispatch by priority and
-then age. `project weight` is shown in project and snapshot output and now changes the order; `vowp
+then age. `project weight` is shown in project and snapshot output and now changes the order; `stackspirit
 project weight <name> <1-100>` sets it. `max_workers` in
-`vowp.toml` is a preference, not a cap: it is the bootstrap before the first host sample and sizes the
+`stackspirit.toml` is a preference, not a cap: it is the bootstrap before the first host sample and sizes the
 worker-slot bookkeeping, but admission uses the capacity target and the measured checks. When the target rises
 above the configured preference, the supervisor grows the worker rows so the board still shows a slot
 per run.
@@ -157,7 +157,7 @@ trips on measured conditions and clears after two clean samples:
 | `disk_low` | Free disk on the home or worktree filesystem is below 5 GiB in the latest sample. One low sample trips it; the brake clears after two clean samples. |
 | `provider` | Every configured provider has an active limit. |
 
-vowp `capacity show` prints the active reason and its start time, for example
+stackspirit `capacity show` prints the active reason and its start time, for example
 `brake: memory pressure (avg10 14.2)`. A kernel OOM kill is recorded on the run, the job is parked with
 a machine-inbox notice, and its estimate's p90 is raised for the next admission. The run itself is not
 retried by the brake; the normal job retry path decides.
@@ -194,14 +194,14 @@ snapshot.
 
 ### `fixed`
 
-vowp `capacity set --target N` writes the owner's number. `N` above the advice requires `--override`; without
+stackspirit `capacity set --target N` writes the owner's number. `N` above the advice requires `--override`; without
 it the command exits 5 and prints the advised number. A fixed target is shown as
 `owner override: 8 (advised 5)` and the RAM, CPU, disk and brake checks still apply.
 
 ### Advice
 
 Every 30 minutes, and on events (a new project, a brake trip, an OOM kill, sustained idle), the capacity
-advisor reads the same report as vowp `capacity report --json` and writes:
+advisor reads the same report as stackspirit `capacity report --json` and writes:
 
 - one `capacity_advice` row with the current and proposed target, mode, reasons and expected effect;
 - one machine-inbox `decision` item titled `Capacity: <n> workers (advised <a>)` with the options
@@ -213,33 +213,33 @@ and ordinary brake turns do not open another `Capacity:` item. A fresh item is s
 OOM kill, a `disk_low` brake, a changed target, or any other proposal than the kept one (a lower one in particular).
 
 The advisor **never changes the target itself**. Applying a proposal is the owner's
-vowp `capacity set --target N`, through the CLI or the `capacity_set` MCP tool. The tool records the actor.
+stackspirit `capacity set --target N`, through the CLI or the `capacity_set` MCP tool. The tool records the actor.
 This is a tested property, not a convention.
 
 ## Commands
 
 | Command | What it does |
 |---|---|
-| vowp `capacity show [--json]` | The current report: host, running, target/advice, brake, reserves and top estimates. |
-| vowp `capacity report [--json] [--since <duration\|date>] [--limit <n>]` | The same report, filtered for the advisor or a human review. |
-| vowp `capacity set --target <n> [--mode auto\|fixed] [--override] [--reason <text>] [--by <actor>]` | Writes one target history row. `--mode fixed` is the default and requires `--target`; `--mode auto` ignores the number and recomputes. |
-| vowp `fleet capacity [--json]` | The snapshot's smaller capacity card: target, advised target, run count, brake and `measured` (currently none). Use vowp `capacity show` for host, estimates, waiting jobs and limits. |
+| stackspirit `capacity show [--json]` | The current report: host, running, target/advice, brake, reserves and top estimates. |
+| stackspirit `capacity report [--json] [--since <duration\|date>] [--limit <n>]` | The same report, filtered for the advisor or a human review. |
+| stackspirit `capacity set --target <n> [--mode auto\|fixed] [--override] [--reason <text>] [--by <actor>]` | Writes one target history row. `--mode fixed` is the default and requires `--target`; `--mode auto` ignores the number and recomputes. |
+| stackspirit `fleet capacity [--json]` | The snapshot's smaller capacity card: target, advised target, run count, brake and `measured` (currently none). Use stackspirit `capacity show` for host, estimates, waiting jobs and limits. |
 
-vowp `capacity show` prints `host`, `target`, `running`, `brake`, `reserve`, `estimates` and `waiting`. The
+stackspirit `capacity show` prints `host`, `target`, `running`, `brake`, `reserve`, `estimates` and `waiting`. The
 JSON document is the same `CapacityReport` the advisor reads, so a script does not have to scrape the
 human output.
 
-The `capacity` tmux window on `vowp-home` renders the same body and redraws on a TTY.
+The `capacity` tmux window on `stackspirit-home` renders the same body and redraws on a TTY.
 
 ## Reading a wait
 
-A job that is not starting is not necessarily broken. Read vowp `fleet queue` or vowp `fleet status`:
+A job that is not starting is not necessarily broken. Read stackspirit `fleet queue` or stackspirit `fleet status`:
 
 | Reason | What it means | What to do |
 |---|---|---|
 | `RAM 1.2 GB short` | The next p90 would eat the reserve. | Wait, reduce the target, or add memory. |
 | `CPU 1.20 core(s) short` | The CPU quota would exceed 85 %. | Wait or add CPU. |
-| `disk 3.4 GB free; minimum is 5.0 GB` | The home or worktrees are nearly full. | Run vowp `gc`, clear space, or move worktrees. |
+| `disk 3.4 GB free; minimum is 5.0 GB` | The home or worktrees are nearly full. | Run stackspirit `gc`, clear space, or move worktrees. |
 | `provider <name> limited: …` | The provider has a quota, rate or auth limit. | Wait for the reset, or fix auth/credits. |
 | `N worker(s) running; target is M` | The target is reached. | Wait, or raise the target if the machine can take it. |
 | `memory pressure (avg10 14.2)` | The machine is under pressure. The job note has no `brake:` prefix; `capacity show` adds it. | Let it clear; do not force more runs. |
@@ -259,7 +259,7 @@ Capacity and provider failover answer different questions:
   budget, and there is no hard spending cap in v0.3.
 
 The provider's `max_concurrent` is part of the advised target, and a limited provider produces a
-`provider` wait or brake. Credits exhausted and expired auth remain human actions: VOWP parks the
+`provider` wait or brake. Credits exhausted and expired auth remain human actions: StackSpirit parks the
 affected jobs and opens one inbox item; it does not switch to an unlisted paid provider.
 
 ## Degraded and unusual hosts

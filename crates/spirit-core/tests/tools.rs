@@ -139,7 +139,7 @@ fn stdio_custom_entry_round_trips_args() {
 fn secrets_are_rejected_and_never_written() {
     let (_d, reg) = registry();
     let mut entry = custom_mcp("leaky");
-    entry.mcp.as_mut().unwrap().url = "https://user:pw@mcp.example.com/mcp".into();
+    entry.mcp.as_mut().unwrap().url = "https://user:pw@127.0.0.1/mcp".into();
     assert!(reg.save_custom(entry).is_err());
 
     let mut entry = custom_mcp("leaky");

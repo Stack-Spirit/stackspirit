@@ -1,6 +1,6 @@
 import type { ExecutorView } from "../bridge/wire";
 
-const KNOWN_HARNESSES = new Set(["claude-code", "opencode", "cli", "acp", "vowp"]);
+const KNOWN_HARNESSES = new Set(["claude-code", "opencode", "cli", "acp", "stackspirit"]);
 
 const FRIENDLY_MODELS: Record<string, string> = {
   "deepseek/deepseek-flash": "DeepSeek V4.1 Flash",

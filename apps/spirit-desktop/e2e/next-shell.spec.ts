@@ -233,7 +233,7 @@ test("text fields keep a calm focus while buttons keep the keyboard ring", async
     await page.goto(url("busy", theme));
     await page.getByTestId("sidebar-connect").click();
     const sidebar = page.getByRole("navigation", { name: "Sessions" });
-    await sidebar.getByRole("button", { name: /^vowp/ }).click();
+    await sidebar.getByRole("button", { name: /^stackspirit/ }).click();
     await sidebar.getByRole("button", { name: /^Workers/ }).click();
     const search = page.locator(".nx-search");
     await search.click();
@@ -339,7 +339,7 @@ test("empty hero, inline model picker and context meter meet WCAG 2.2 AA", async
   }
 });
 
-test("server chat shows the honest VOWP gate, not a fake reply", async ({ page }) => {
+test("server chat shows the honest STACKSPIRIT gate, not a fake reply", async ({ page }) => {
   await page.goto(url("chat-server-gated"));
   await connect(page);
 
@@ -358,7 +358,7 @@ test("a project without a local orchestrator offers one-click Start, not Connect
   for (const theme of ["light", "dark"] as const) {
     await page.goto(url("chat-project-not-configured", theme));
     await connect(page);
-    await page.getByRole("navigation", { name: "Sessions" }).getByRole("button", { name: /^vowp/ }).click();
+    await page.getByRole("navigation", { name: "Sessions" }).getByRole("button", { name: /^stackspirit/ }).click();
     await page.getByRole("navigation", { name: "Sessions" }).getByRole("button", { name: /^Orchestrator/ }).first().click();
 
     const card = page.getByTestId("start-orchestrator");
@@ -367,7 +367,7 @@ test("a project without a local orchestrator offers one-click Start, not Connect
     await expect(page.getByRole("button", { name: "Connect a provider" })).toHaveCount(0);
     await expectNoWcagViolations(page);
 
-    await card.getByRole("button", { name: "Start vowp orchestrator" }).click();
+    await card.getByRole("button", { name: "Start stackspirit orchestrator" }).click();
     await expect(card).toHaveCount(0);
     await expect(page.getByRole("textbox", { name: "Message" })).toBeEnabled();
     await expectNoWcagViolations(page);
@@ -403,9 +403,9 @@ test("server and workers pages meet WCAG 2.2 AA and open job details", async ({ 
   await expectNoWcagViolations(page);
 
   const sidebar = page.getByRole("navigation", { name: "Sessions" });
-  await sidebar.getByRole("button", { name: /^vowp/ }).click();
+  await sidebar.getByRole("button", { name: /^stackspirit/ }).click();
   await sidebar.getByRole("button", { name: /^Workers/ }).click();
-  await expect(page.getByRole("heading", { name: "vowp · Workers", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "stackspirit · Workers", level: 1 })).toBeVisible();
   await page.getByRole("region", { name: "Jobs" }).getByRole("button", { name: /^ss-2-desktop-shell/ }).click();
   await expect(page.getByTestId("details-panel").getByRole("heading", { name: "ss-2-desktop-shell" })).toBeVisible();
   await expectNoWcagViolations(page);
@@ -445,7 +445,7 @@ for (const theme of ["light", "dark"] as const) {
 test("chat takeover stays absent in the preview mock and never fakes a lease", async ({
   page,
 }) => {
-  // The preview bridge has no VOWP home and no attach child, so it must not offer a
+  // The preview bridge has no STACKSPIRIT home and no attach child, so it must not offer a
   // writer action or a held chip. A deterministic eligible scenario lives in the
   // component tests; the browser flow proves the honest default only.
   for (const theme of ["light", "dark"] as const) {

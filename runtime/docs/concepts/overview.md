@@ -1,16 +1,16 @@
 # Concepts overview
 
-VOWP is a VPS framework for AI agents to work on projects. It turns one Linux VPS into the home that
+StackSpirit is a VPS framework for AI agents to work on projects. It turns one Linux VPS into the home that
 owns the work, then turns a goal into a graph of small jobs, gives each job one git worktree and one
 agent session, checks the result with instrumented gates and an independent verifier, merges through a
 single queue, and can promote the merged result through guarded environments.
 
 It is **not** a harness: it does not embed a model, replace Claude Code or opencode, or hold anyone's
-login. It is closer to a build system and foreman for agents. The harnesses stay stock; VOWP supplies the
+login. It is closer to a build system and foreman for agents. The harnesses stay stock; StackSpirit supplies the
 home, the graph, the state machine, the evidence and the handoff format. For the one-page view, see
-[What is VOWP](what-is-vowp.md).
+[What is StackSpirit](what-is-stackspirit.md).
 
-> **Status: current.** VOWP v0.3.0 is implemented on `main`. The pages in this directory describe
+> **Status: current.** StackSpirit v0.3.0 is implemented on `main`. The pages in this directory describe
 > that code. The binding home and surface specification is
 > [`docs/design/v0.2/home-and-surfaces.md`](../design/v0.2/home-and-surfaces.md); v0.3 adds the
 > loopback API, the window and session pull.
@@ -19,8 +19,8 @@ home, the graph, the state machine, the evidence and the handoff format. For the
 
 v0.3 has three kinds of place:
 
-- **The home** is the authority. VOWP is VPS-first: the home is normally a Linux VPS that stays on.
-  One `vowp` supervisor runs there for every active project; it owns the global database, one database
+- **The home** is the authority. StackSpirit is VPS-first: the home is normally a Linux VPS that stays on.
+  One `stackspirit` supervisor runs there for every active project; it owns the global database, one database
   per project, the session logs, the snapshot, the capacity sampler and the tmux windows.
 - **Control machines** are where people talk to the home: a laptop, a desktop app, or a phone with an
   SSH client. They hold no truth. They cache a snapshot, open SSH tunnels and run a surface.
@@ -34,12 +34,12 @@ at most one surface with the **lease** to write to it. Every other surface can f
 ```
  laptop / phone (control)                         home (the authority)
  ┌─────────────────────────────┐                  ┌──────────────────────────────────────────────┐
- │ opencode desktop / Claude   │                  │ one vowp supervisor                          │
- │ stackspirit chat / stackspirit mcp        │   ssh (key)      │  global DB  ~/.vowp/vowp.db                  │
- │ snapshot cache, tunnels     │ ───────────────► │  project DBs ~/.vowp/projects/<p>/project.db │
+ │ opencode desktop / Claude   │                  │ one stackspirit supervisor                          │
+ │ stackspirit chat / stackspirit mcp        │   ssh (key)      │  global DB  ~/.stackspirit/stackspirit.db                  │
+ │ snapshot cache, tunnels     │ ───────────────► │  project DBs ~/.stackspirit/projects/<p>/project.db │
  └─────────────────────────────┘                  │  sessions/<id>/log.jsonl                    │
                                                   │  snapshot.json every tick                    │
-                                                  │  tmux: vowp-home, vowp-<project>             │
+                                                  │  tmux: stackspirit-home, stackspirit-<project>             │
                                                   │  workers / verifiers → stock harnesses       │
                                                   └──────────────────────────────────────────────┘
 ```
@@ -50,9 +50,9 @@ nothing else.
 
 ## Principles
 
-1. **Stock harnesses, no forks.** VOWP drives the documented headless/JSON interfaces. It never scrapes
+1. **Stock harnesses, no forks.** StackSpirit drives the documented headless/JSON interfaces. It never scrapes
    a TUI, never sends keystrokes to answer a dialog, and never reads, stores or forwards login tokens.
-2. **The home is the only writer.** A control machine, app or MCP server sends `vowp` commands to the
+2. **The home is the only writer.** A control machine, app or MCP server sends `stackspirit` commands to the
    home; it never opens a database file or appends a session log. The snapshot cache and a remote
    executor's spool are the only local state they keep.
 3. **The database is the truth for decisions; files are the truth for content.** SQLite holds the
@@ -86,7 +86,7 @@ nothing else.
 | **Machine** | A registered execution host: the VPS home, a laptop, a desktop. The home is the only machine that writes; a laptop can be an executor machine. The CLI command `stackspirit node` and the `nodes` table keep the old name for compatibility. |
 | **Project** | One git repository registered on the home. v0.3 runs every active project under one supervisor. |
 | **Harness** | An agent program: Claude Code, opencode, Codex, Gemini CLI, … |
-| **Adapter** | VOWP code that drives one harness headlessly and turns its output into canonical events. |
+| **Adapter** | StackSpirit code that drives one harness headlessly and turns its output into canonical events. |
 | **Session** | A universal, harness-neutral conversation with a stable id and an append-only event log on the home. |
 | **Surface** | Where a person talks to a session now: an app, `stackspirit chat` or an MCP server. |
 | **Lease** | The right of one surface to send input to one session. A lease without a heartbeat for 60 s is free. |
@@ -106,7 +106,7 @@ nothing else.
 | **Slot** | A concurrent worker place, also a tmux window. |
 | **Inbox** | Questions, notices and approvals waiting for a human. Project items live in the project DB; machine items in the global DB. |
 | **Ledger** | Append-only record of dispatches, gate results, merges, costs and switches. |
-| **Snapshot** | `~/.vowp/snapshot.json`, the derived read model written every tick. |
+| **Snapshot** | `~/.stackspirit/snapshot.json`, the derived read model written every tick. |
 | **Capacity target** | The number of concurrent runs the machine admits, set by measurement (`auto`) or the owner (`fixed`). |
 | **Lifecycle class** | What a file is and whether it may ever be deleted: production, truth, open work, secrets, or a disposable class. |
 | **Environment** | Where code runs: `work` (staging) and `prod`, each with its own checkout and guards. |
@@ -141,13 +141,13 @@ retries create a decision job or an inbox item. The full table is in
 
 ## Where state lives
 
-The CLI resolves a home from `--home <dir>`, else `$VOWP_HOME`, else `~/.vowp`; on a control machine it
-finds `~/.vowp-control/` and routes commands to the home. Tests always pass an explicit temporary
+The CLI resolves a home from `--home <dir>`, else `$STACKSPIRIT_HOME`, else `~/.stackspirit`; on a control machine it
+finds `~/.stackspirit-control/` and routes commands to the home. Tests always pass an explicit temporary
 directory.
 
 ```
-~/.vowp/
-├─ vowp.db                     global DB: registry, sessions index, surfaces/leases,
+~/.stackspirit/
+├─ stackspirit.db                     global DB: registry, sessions index, surfaces/leases,
 │                              limits, capacity, catalog, machine inbox and ledger
 ├─ projects/<name>/project.db  one DB per project: jobs, edges, runs, gates, loops,
 │                              schedules, project inbox and ledger, releases
@@ -162,7 +162,7 @@ directory.
 ├─ snapshot.json               machine read model, rewritten atomically every tick
 ├─ board.json                  v0.1 copy for one active project (or the only paused one)
 ├─ migration.json              present only while a v0.1 → v0.2 migration is in flight
-├─ archive/projects/<name>-<ts>/  vowp `project rm` archive
+├─ archive/projects/<name>-<ts>/  stackspirit `project rm` archive
 ├─ runs/<runId>.jsonl          raw harness stdout (debug only)
 ├─ logs/supervisor.log         structured loop log
 ├─ releases.log                append-only promotion and rollback history
@@ -173,7 +173,7 @@ directory.
 A control machine keeps only derived state:
 
 ```
-~/.vowp-control/
+~/.stackspirit-control/
 ├─ control.json                role, home name, SSH target, remote home (0600)
 ├─ nodes.json                  machine registry mirror
 ├─ snapshot.json               last snapshot from the home
@@ -183,8 +183,8 @@ A control machine keeps only derived state:
 └─ tunnels.json                managed forwards and pids (0600)
 ```
 
-Inside a project, `vowp init` writes `vowp.toml`, the embedded framework files sourced from
-[`framework/`](../../framework/README.md), and a `.vowp/` directory for job briefs, reports, optional
+Inside a project, `stackspirit init` writes `stackspirit.toml`, the embedded framework files sourced from
+[`framework/`](../../framework/README.md), and a `.stackspirit/` directory for job briefs, reports, optional
 graph snapshots and planner checkpoints. That directory holds project runtime content, not a database;
 the databases live in the home. Job worktrees live outside the repository, by default in
 `<repo>/../<repo-name>-wt/<job-id>`.
@@ -200,25 +200,25 @@ see [data lifecycle](data-lifecycle.md).
   parked alone.
 - The global + per-project database split, the v0.1 → v0.2 migration, and a per-project archive
   directory.
-- `snapshot.json`, vowp `schema snapshot`, and vowp `fleet status`, `fleet queue`, `fleet inbox` and
+- `snapshot.json`, stackspirit `schema snapshot`, and stackspirit `fleet status`, `fleet queue`, `fleet inbox` and
   `fleet capacity`.
 - Measured capacity: host sampling, per-run usage, estimates, admission, brakes, owner targets and an
   advisor that only proposes.
 - Sessions on every surface: leases, takeover, follow mode, remote execution with a durable spool,
   opencode and Claude app hosts, the MCP server, `stackspirit chat` and orchestrator sessions.
-- Control machines: vowp `control init`, snapshot cache, SSH tunnels, and phone access with an SSH app.
+- Control machines: stackspirit `control init`, snapshot cache, SSH tunnels, and phone access with an SSH app.
 - The v0.3 loopback HTTP/SSE daemon, web/PWA window and phone-friendly board, plus the ACP adapter
   and explicit session pull between machines.
 - Secrets in basic or vault-user mode, injected by name, with exact-value redaction in session logs, capsules, report artifacts and the snapshot.
-- Lifecycle classes, vowp `gc`, closed-session compaction, backup/restore and the nightly GC schedule.
-- AI-first setup: vowp `setup plan`, vowp `setup home` and vowp `setup control`.
+- Lifecycle classes, stackspirit `gc`, closed-session compaction, backup/restore and the nightly GC schedule.
+- AI-first setup: stackspirit `setup plan`, stackspirit `setup home` and stackspirit `setup control`.
 
 ## What is deliberately deferred
 
 - The browser cost dashboard.
 - More than one home, replication, leader election and multi-VPS scheduling.
 - Multi-user accounts, quotas, roles or audit.
-- Windows support and a native VOWP desktop app.
+- Windows support and a native StackSpirit desktop app.
 
 Next: [home and surfaces](home-and-surfaces.md), or the [quickstart](../guides/quickstart.md) if you
 would rather run it.

@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::wire::enums::{JobKind, JobState, Role, TargetMode};
 use crate::wire::ids::{JobId, ProjectName};
 
-/// One `vowp --json fleet queue` row.
+/// One `stackspirit --json fleet queue` row.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FleetQueueRow {
     /// Owning project.
@@ -26,6 +26,9 @@ pub struct FleetQueueRow {
     pub age_secs: u64,
     /// Last admission or brake reason.
     pub waiting_reason: Option<String>,
+    /// Typed reason the dispatcher holds this job. Absent in older StackSpirit builds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wait_reason: Option<crate::wire::snapshot::WaitReasonView>,
 }
 
 /// A job action exposed to the UI.
@@ -59,7 +62,7 @@ pub struct SetTargetInput {
     pub target: u32,
     /// Target mode.
     pub mode: TargetMode,
-    /// Whether the caller confirmed raising above VOWP's advice.
+    /// Whether the caller confirmed raising above StackSpirit's advice.
     #[serde(rename = "override")]
     pub override_: bool,
     /// Trimmed reason, at most 200 characters.
@@ -67,7 +70,7 @@ pub struct SetTargetInput {
 }
 
 impl SetTargetInput {
-    /// Validates the local rules from `VOWP-CONTRACT.md` §9.1.
+    /// Validates the local rules from `STACKSPIRIT-CONTRACT.md` §9.1.
     pub fn validate(&self) -> Result<(), crate::error::SpiritError> {
         if self.reason.chars().count() > 200 {
             return Err(crate::error::SpiritError::invalid_input(

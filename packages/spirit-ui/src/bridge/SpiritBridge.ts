@@ -36,10 +36,17 @@ import type {
   ExternalHarnessKind,
   FleetView,
   GateSnapshot,
+  HarnessConnectOutcome,
   HarnessConnectStarted,
   HarnessListView,
   HarnessManifest,
+  CliScanReport,
+  ConnectionScope,
+  HarnessConnectionEntry,
+  UnifiedCliReport,
   HarnessProbeReport,
+  McpInventory,
+  ToggleHarnessMcpInput,
   HarnessTarget,
   HostDraft,
   HostKeyPin,
@@ -62,6 +69,14 @@ import type {
   OrchestratorView,
   ProjectAddInput,
   GcReportView,
+  BrainGraphView,
+  BrainModelView,
+  BrainRecallView,
+  BrainReflectView,
+  BrainSidecarView,
+  BrainSnapshotView,
+  BrainStatusView,
+  HeadroomStatusView,
   HistoryJobView,
   ProjectAddOutcome,
   RawDocument,
@@ -99,8 +114,8 @@ import type {
  * `HttpSseBridge`/`WebMockBridge` omit it and keep the Web shell read-only.
  *
  * Gate semantics: `setup` runs on the bundled StackSpirit Engine. `global` and
- * `project:<name>` attach only to the orchestrator server VOWP reports. They stay gated
- * until VOWP 0.5's `vowp orchestrator endpoint` ships or the owner approves the
+ * `project:<name>` attach only to the orchestrator server StackSpirit reports. They stay gated
+ * until StackSpirit 0.5's `stackspirit orchestrator endpoint` ships or the owner approves the
  * app-owned SSH forward; a gated call rejects with a typed `chat_gated`/
  * `chat_not_mirrored`/`chat_not_configured` error and never invents an assistant reply.
  *
@@ -116,6 +131,74 @@ export interface TerminalSnapshotView {
   truncated: boolean;
 }
 
+/** `read_only` rejects every write; `interactive` forwards typed input to the session. */
+export type TerminalMode = "read_only" | "interactive";
+
+/** What `terminal.open` returns. */
+export interface TerminalOpenResult {
+  terminal_id: string;
+  /** Fixed worker slot, or `null` for an overflow window. */
+  slot_index: number | null;
+  window_index: number;
+  mode: TerminalMode;
+}
+
+/** The server's description of a session's managed terminal. Ids, indexes and booleans only. */
+export interface TerminalInfoView {
+  session_id: string;
+  node: string;
+  slot_index: number | null;
+  window_index: number;
+  mode: string;
+  /** The tmux window still exists and its process is running. */
+  alive: boolean;
+  can_takeover: boolean;
+  /** The process is gone, so the session may be resumed in a terminal (ss-230). */
+  can_resume: boolean;
+  attach_hint: string;
+}
+
+/** What `takeOver`, `resume` and `release` report. Ids, indexes and counters only. */
+export interface TerminalHandoffView {
+  session_id: string;
+  /** Fixed worker slot `1..N`; `null` for an overflow window or after a release. */
+  slot_index: number | null;
+  /** tmux window index; `null` after a release. */
+  window_index: number | null;
+  /** The window is an auto-closing `N+1…` overflow window. */
+  overflow: boolean;
+  /** Native transcript turns synced into the session log (release). */
+  ingested: number;
+  note: string | null;
+}
+
+/**
+ * The embedded terminal surface. Bytes stream as raw PTY output so a real terminal
+ * emulator (xterm.js) can render them; the Web bridge can later back this with a WebSocket.
+ */
+export interface TerminalBridge {
+  open(sessionId: string, mode: TerminalMode, cols: number, rows: number): Promise<TerminalOpenResult>;
+  /** Sends input. Rejects with a typed error when the terminal is read-only. */
+  write(terminalId: string, data: Uint8Array): Promise<void>;
+  resize(terminalId: string, cols: number, rows: number): Promise<void>;
+  /** Idempotent. */
+  close(terminalId: string): Promise<void>;
+  info(sessionId: string): Promise<TerminalInfoView>;
+  /**
+   * Cancels the automated turn, respawns the worker's slot with the stock interactive CLI
+   * and takes the session lease. Reopen the PTY with `mode: "interactive"` afterwards.
+   */
+  takeOver(sessionId: string): Promise<TerminalHandoffView>;
+  /** Opens a finished session in an idle slot, or an `N+1…` overflow window when all are busy. */
+  resume(sessionId: string): Promise<TerminalHandoffView>;
+  /** Syncs the native transcript into the session log, releases the lease and frees the window. */
+  release(sessionId: string): Promise<TerminalHandoffView>;
+  /** Raw output for every open terminal; filter on `terminalId`. Returns an unsubscribe. */
+  onData(listener: (terminalId: string, bytes: Uint8Array) => void): () => void;
+  /** Fires once when the attach process ends. Returns an unsubscribe. */
+  onExit(listener: (terminalId: string, code: number | null) => void): () => void;
+}
+
 export interface SessionTakeoverCapability {
   can_take_over: boolean;
   local_node: string | null;
@@ -128,7 +211,7 @@ export interface ChatBridgeSurface {
   start(input: ChatStartInput): Promise<ChatSessionView>;
   /**
    * One-click Start for a project orchestrator that has no local record yet. The host
-   * attaches VOWP's local endpoint when it exists, otherwise starts a project-scoped
+   * attaches StackSpirit's local endpoint when it exists, otherwise starts a project-scoped
    * session on the bundled engine with the owner's connected models. Idempotent.
    * Optional: an older bridge may omit it.
    */
@@ -168,16 +251,22 @@ export interface ChatBridgeSurface {
   send(input: ChatSendInput): Promise<ChatSendReceipt>;
   /**
    * Abort the current turn (when supported) and return the stopped view. It never stops
-   * the engine, the VOWP orchestrator or the server, and never deletes a session.
+   * the engine, the StackSpirit orchestrator or the server, and never deletes a session.
    */
   stop(session: SessionId): Promise<ChatSessionView>;
   /**
    * Switch the setup assistant's model to one in `available_models` and return the
-   * updated view. An explicit choice is persisted locally and never written to VOWP. An
+   * updated view. An explicit choice is persisted locally and never written to StackSpirit. An
    * orchestrator owns its own model config, so that session rejects rather than
    * pretending the app can change it. Optional: an older bridge may omit it.
    */
   setModel?(session: SessionId, modelId: string): Promise<ChatSessionView>;
+  /**
+   * Compact the session's LLM context (`/compact` and the Compact button) and return the
+   * refreshed view, so the context ring and token counters reflect the compacted state.
+   * An orchestrator session needs the writer lease. Optional: an older bridge may omit it.
+   */
+  compact?(session: SessionId): Promise<ChatSessionView>;
   /**
    * Answer one pending permission request (`ChatSessionView.pending_permissions`) from an
    * owner click and return the refreshed view. Nothing is ever approved implicitly. A
@@ -190,7 +279,7 @@ export interface ChatBridgeSurface {
     decision: ChatPermissionDecision,
   ): Promise<ChatSessionView>;
   /**
-   * Takes the cooperative writer lease for an attached local VOWP orchestrator.
+   * Takes the cooperative writer lease for an attached local StackSpirit orchestrator.
    *
    * Phase 2 plumbing from `docs/SESSION-TAKEOVER.md` §2.8 only: the read-only notice
    * keeps no action and no UI calls this yet. `takeover` must be true only after the
@@ -243,11 +332,26 @@ export interface HarnessesSurface {
   /** Probe one target; never reads a credential value or returns raw output. */
   probe(input: { id: string; target: HarnessTarget }): Promise<HarnessProbeReport>;
   /**
-   * Start the desktop one-click sign-in plan. A Home VPS harness with a loopback OAuth
-   * callback gets a temporary SSH forward owned by the host and torn down when the
-   * sign-in finishes. Preview and Web bridges never fake this call.
+   * Open the harness's own login command in the embedded terminal (`terminal_id` in the
+   * result; stream it through `SpiritBridge.terminal`). A Home VPS harness with a loopback
+   * OAuth callback also gets a temporary SSH forward owned by the host. Preview and Web
+   * bridges never fake this call.
    */
-  connectStart(input: { id: string; target: HarnessTarget }): Promise<HarnessConnectStarted>;
+  connectStart(input: {
+    id: string;
+    target: HarnessTarget;
+    cols?: number;
+    rows?: number;
+  }): Promise<HarnessConnectStarted>;
+  /**
+   * Report how the login terminal ended. The host stops the forward, types the exit
+   * status and re-probes auth; a provider is `connected` only when the probe proves it.
+   */
+  connectFinish?(input: {
+    id: string;
+    target: HarnessTarget;
+    exit_code: number | null;
+  }): Promise<HarnessConnectOutcome>;
 }
 
 /** Catalog category wire id; mirrors `spirit_core::tools::ToolCategory`. */
@@ -373,6 +477,9 @@ export interface SpiritBridge {
    */
   readonly capabilities?: BridgeCapabilities;
 
+  /** Embedded terminal (portable-pty + xterm.js). Absent on bridges without a PTY host. */
+  terminal?: TerminalBridge;
+
   hosts: {
     list(): Promise<HostProfile[]>;
     add(input: NewHostProfile): Promise<HostProfile>;
@@ -418,7 +525,7 @@ export interface SpiritBridge {
   };
 
   /**
-   * Optional server secret vault over VOWP's `vowp secret` commands. Present on the
+   * Optional server secret vault over StackSpirit's `stackspirit secret` commands. Present on the
    * desktop host; the preview bridge reports a typed `preview_unavailable` error because
    * preview mode has no host and never pretends to store a key.
    *
@@ -428,11 +535,11 @@ export interface SpiritBridge {
    * always sent on stdin, never argv or a log, and the AI only ever sees metadata.
    */
   secrets?: {
-    /** Reads `vowp --json secret ls`; metadata only, never a value. */
+    /** Reads `stackspirit --json secret ls`; metadata only, never a value. */
     list(): Promise<SecretListView>;
     /** Stores one secret and returns only `{name,last4}`. */
     set(input: SecretSetInput): Promise<SecretSetOutcome>;
-    /** Removes one secret through `vowp secret rm NAME --yes`. */
+    /** Removes one secret through `stackspirit secret rm NAME --yes`. */
     remove(name: string): Promise<SecretRemoveOutcome>;
   };
 
@@ -443,7 +550,7 @@ export interface SpiritBridge {
    * Paths are absolute or start with `~/`; `~` is expanded on the server. Every change is
    * an explicit user action. Secret-like files preview as `masked: true` without being
    * read unless `reveal` is passed by the local user, and contents are never logged or
-   * sent to the AI. A protected live VOWP path (`vowp.db*`, `vowp.toml`, `.ssh`, a
+   * sent to the AI. A protected live StackSpirit path (`stackspirit.db*`, `stackspirit.toml`, `.ssh`, a
    * worktree) rejects with `conflict` / `protected_path` until `confirm_protected` is set.
    * `upload` and `download` open the native picker on the host (`null` = cancelled); the
    * renderer never supplies a local path.
@@ -459,7 +566,7 @@ export interface SpiritBridge {
   };
 
   /**
-   * One-step project bootstrap through `vowp project add`. Absent on the read-only Web
+   * One-step project bootstrap through `stackspirit project add`. Absent on the read-only Web
    * bridge. The outcome never carries the home-side path, and the call only happens on
    * an explicit user action, never on connect or render.
    */
@@ -479,6 +586,35 @@ export interface SpiritBridge {
     gcApply(project: string): Promise<GcReportView>;
   };
 
+  /**
+   * The Shared Brain (`stackspirit --json brain ...` on the Home gateway). `scope` is `global`
+   * or a project name. Calls run on an explicit user action or when the Brain tab opens;
+   * `install` and `reflect` write. Absent on read-only bridges.
+   */
+  brain?: {
+    status(scope: string): Promise<BrainStatusView>;
+    snapshot(scope: string): Promise<BrainSnapshotView>;
+    recall(scope: string, query: string): Promise<BrainRecallView>;
+    reflect(scope: string): Promise<BrainReflectView>;
+    install(scope: string): Promise<BrainSidecarView>;
+    /** The saved Brain / Hindsight model (global; not per scope). */
+    model(): Promise<BrainModelView>;
+    /** Sets `provider/model` or `local-only` and syncs Hindsight. */
+    setModel(model: string): Promise<BrainModelView>;
+    /** The same OpenCode model list as local chat (`engine.models()`). */
+    models(): Promise<ModelChoice[]>;
+    /** Knowledge graph; with `query`, the matching subgraph is flagged `highlighted`. */
+    graph(scope: string, query?: string): Promise<BrainGraphView>;
+  };
+
+  /**
+   * The managed Headroom context-compression sidecar (`stackspirit --json headroom ...`).
+   * Routing is fail-open: a missing, down or slow proxy is bypassed with no error.
+   */
+  headroomStatus?(): Promise<HeadroomStatusView>;
+  headroomToggle?(enabled: boolean): Promise<HeadroomStatusView>;
+  headroomInstall?(): Promise<HeadroomStatusView>;
+
   connection: {
     connect(hostId: string): Promise<ConnectionSnapshot>;
     disconnect(hostId: string): Promise<void>;
@@ -494,12 +630,12 @@ export interface SpiritBridge {
     jobAction(jobId: string, action: JobAction, reason?: string | null): Promise<ActionResult>;
     /**
      * Changes the executor of a queued job, or hands a running one to another executor
-     * (`vowp job set-executor`). `executor` is the canonical `harness:model[@effort][#variant]`.
+     * (`stackspirit job set-executor`). `executor` is the canonical `harness:model[@effort][#variant]`.
      */
     setJobExecutor(project: string, jobId: string, executor: string): Promise<void>;
     inbox(all: boolean): Promise<InboxItemView[]>;
     answerInbox(id: string, answer: string): Promise<InboxItemView>;
-    /** Dismisses an item without an answer (`vowp inbox dismiss`); the only way to clear a notice. */
+    /** Dismisses an item without an answer (`stackspirit inbox dismiss`); the only way to clear a notice. */
     dismissInbox(id: string): Promise<InboxItemView>;
     setTarget(input: SetTargetInput): Promise<CapacityTargetView>;
     /**
@@ -511,14 +647,14 @@ export interface SpiritBridge {
     job?(id: string): Promise<JobDetailView>;
     /**
      * Optional read-only tail of one worker session's event log. Incremental through
-     * `afterSeq`; never writes to the session. Absent on bridges that cannot reach VOWP.
+     * `afterSeq`; never writes to the session. Absent on bridges that cannot reach StackSpirit.
      */
     sessionTail?(
       project: string,
       sessionId: string,
       afterSeq?: number | null,
     ): Promise<SessionTailView>;
-    /** Parsed VOWP documents plus every `WireWarning` from the last parse. */
+    /** Parsed StackSpirit documents plus every `WireWarning` from the last parse. */
     rawDocument(): Promise<RawDocument | null>;
     /**
      * Optional honest Web read model. Desktop bridges omit it; the Web bridge returns
@@ -535,6 +671,30 @@ export interface SpiritBridge {
   daemon?: {
     health(): Promise<DaemonHealth>;
   };
+
+  /**
+   * Optional Settings backend methods. Absence means an older bridge: the UI must
+   * disable the action rather than fake a result.
+   */
+  /** Scans the target for installed agent CLIs and their sign-in state. */
+  scanClis?(target: HarnessTarget): Promise<CliScanReport>;
+  /** Last persisted CLI scan for This Mac + Home / VPS; instant, never probes. */
+  loadCachedClis?(): Promise<UnifiedCliReport | null>;
+  /** Last persisted harness connection states; instant, never probes. */
+  loadCachedHarnesses?(): Promise<HarnessConnectionEntry[]>;
+  /** Rescans both machines' CLIs, persists and returns the result. */
+  rescanClis?(): Promise<UnifiedCliReport>;
+  /** Re-probes every harness on both machines, persists and returns the states. */
+  probeHarnesses?(): Promise<HarnessConnectionEntry[]>;
+  /** Detaches a harness on both, local or remote. Bundled OpenCode is refused. */
+  disconnectHarness?(input: {
+    id: string;
+    target: ConnectionScope;
+  }): Promise<HarnessConnectionEntry[]>;
+  /** Lists MCP servers and which harnesses enable them. Never carries secret values. */
+  listHarnessMcps?(target: HarnessTarget): Promise<McpInventory>;
+  /** Enables or disables one MCP server for one harness; returns the new inventory. */
+  toggleHarnessMcp?(input: ToggleHarnessMcpInput): Promise<McpInventory>;
 
   /** Releases streams, timers, and in-flight requests. Safe to call more than once. */
   dispose?(): void;
@@ -599,13 +759,13 @@ export interface SpiritBridge {
     backupPolicy(): Promise<BackupPolicyView | null>;
     /**
      * Removes one worker from the local cluster record. This never revokes that
-     * worker's VOWP agent credentials and never touches Home's backup schedule.
+     * worker's StackSpirit agent credentials and never touches Home's backup schedule.
      */
     removeWorker(hostId: string): Promise<ClusterConfigView>;
   };
 
   /**
-   * Optional read/action surface for VOWP sessions. Present on the desktop and preview
+   * Optional read/action surface for StackSpirit sessions. Present on the desktop and preview
    * bridges; the read-only Web bridge omits it.
    *
    * Every action requires the ASIF gate snapshot to be `ready` for that direction and
@@ -630,10 +790,10 @@ export interface SpiritBridge {
      */
     importAsif(options: AsifImportOptions): Promise<AsifImportResult | null>;
     /**
-     * Takes a session over for StackSpirit (`vowp session takeover`). The host resolves
+     * Takes a session over for StackSpirit (`stackspirit session takeover`). The host resolves
      * the local node, the session's project and the surface label; the renderer sends
      * only the session id. The idle-versus-running confirmation is the caller's job. An
-     * older VOWP rejects with a `not_supported` or `chat_gated` error and ownership is
+     * older StackSpirit rejects with a `not_supported` or `chat_gated` error and ownership is
      * never faked.
      */
     takeoverSession(sessionId: string): Promise<SessionTakeoverResult>;
@@ -681,7 +841,7 @@ export interface SpiritBridge {
   localOrchestrators?: {
     /** Safe agent status, node card, surfaces, orchestrators and path maps. */
     overview(): Promise<LocalOrchestratorOverview>;
-    /** Reads `vowp agent status --json` on this Mac. */
+    /** Reads `stackspirit agent status --json` on this Mac. */
     agentStatus(): Promise<LocalAgentView>;
     /** Redeems a one-time pairing code on this Mac. */
     agentPair(input: AgentPairInput): Promise<AgentPairing>;
@@ -699,7 +859,7 @@ export interface SpiritBridge {
     surfaceRotate(input: SurfaceRotateInput): Promise<SurfaceRotateResult>;
     /** Revokes one surface and every token it holds. */
     surfaceRevoke(surface: string): Promise<SurfaceRevokeResult>;
-    /** Creates a local app host through `vowp orchestrator new --node ...`. */
+    /** Creates a local app host through `stackspirit orchestrator new --node ...`. */
     orchestratorNew(input: OrchestratorNewInput): Promise<OrchestratorView>;
     /** Lists orchestrators; available while the gate is waiting. */
     orchestratorList(): Promise<OrchestratorView[]>;
@@ -713,7 +873,7 @@ export interface SpiritBridge {
     ): Promise<OrchestratorView>;
     /**
      * Moves an orchestrator to a node or back home. The backend re-checks the D6 gate
-     * and the connected agent; the result is only the card VOWP printed.
+     * and the connected agent; the result is only the card StackSpirit printed.
      */
     orchestratorMove(
       name: string,

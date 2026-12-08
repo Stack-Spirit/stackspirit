@@ -65,8 +65,8 @@ those paths as gaps again:
 ```
 
 The public code at `b49f90e` **does** redact gate evidence and ledger details:
-`crates/vowp-core/src/gates/cmd.rs` calls `vault::redact_text`/`redact_bytes`, and
-`crates/vowp-core/src/ledger/record.rs` redacts the summary and string details before insert. The
+`crates/stackspirit-core/src/gates/cmd.rs` calls `vault::redact_text`/`redact_bytes`, and
+`crates/stackspirit-core/src/ledger/record.rs` redacts the summary and string details before insert. The
 public `docs/security.md` still lists gate evidence and ledger rows as unredacted, so the commit is
 following a stale security page instead of the code. The public base README was closer to the code
 for gate/ledger. The supervisor-log claim is a separate question at the public tag; the private
@@ -147,7 +147,7 @@ Public roadmap, "What is deliberately not in v0.3": "No cost dashboard. The ACP 
 v0.3; the cost dashboard remains deferred." `docs/concepts/overview.md` also lists "The browser cost
 dashboard" as deferred.
 
-The tree ships `crates/vowp-daemon/web/cost.html`, `/api/v1/cost` and the cost-page tests. A basic
+The tree ships `crates/stackspirit-daemon/web/cost.html`, `/api/v1/cost` and the cost-page tests. A basic
 cost page and report are implemented; if the intended claim is the broader v0.3 design note
 (charts, receipts, all groupings), say "full cost dashboard", not "no cost dashboard".
 

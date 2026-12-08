@@ -1,15 +1,13 @@
 # stackspirit (npm, private variant)
 
 The private npm package for **StackSpirit**, the local-first supervisor for AI
-coding agents (formerly VOWP). It installs the prebuilt binaries for your
-platform: `stackspirit` and `stackspirit-daemon`, plus the legacy `vowp` and
-`vowp-daemon` commands, which behave the same way under the old names.
+coding agents. It installs the prebuilt binaries for your
+platform: `stackspirit` and `stackspirit-daemon`.
 
 The package name is `stackspirit`. It is marked `"private": true`, so
 `npm publish` refuses to run: **nothing here is published**. Publishing is an
-owner action outside the repository's jobs. The public `vowp` package in
-`../npm` is separate and unchanged; do not install both globally, because both
-provide a `vowp` command.
+owner action outside the repository's jobs. The public package in
+`../npm` is separate and unchanged.
 
 ## How it installs
 
@@ -23,8 +21,8 @@ $STACKSPIRIT_RELEASE_BASE_URL/vX.Y.Z/stackspirit-X.Y.Z-<target>.tar.gz.sha256
 There is no default URL: the archive is private, so
 `STACKSPIRIT_RELEASE_BASE_URL` must be set (HTTPS, or plain HTTP only for
 loopback). The step verifies the SHA-256, then extracts exactly
-`stackspirit`, `vowp`, `stackspirit-daemon` and `vowp-daemon` into `vendor/`.
-An archive that lacks any of the four is rejected and nothing is installed.
+`stackspirit` and `stackspirit-daemon` into `vendor/`.
+An archive that lacks either is rejected and nothing is installed.
 
 `STACKSPIRIT_SKIP_DOWNLOAD=1` skips the download.
 

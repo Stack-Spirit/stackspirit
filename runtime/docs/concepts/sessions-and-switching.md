@@ -1,6 +1,6 @@
 # Sessions and switching
 
-A VOWP session is one conversation with a stable id that outlives the harness process running it. Claude
+A StackSpirit session is one conversation with a stable id that outlives the harness process running it. Claude
 Code, opencode, a generic CLI tool or a future adapter can each take a turn; the canonical log records
 what the user, the model and the tools did, and a capsule carries the context across the handoff.
 
@@ -10,26 +10,26 @@ what the user, the model and the tools did, and a capsule carries the context ac
 ## Why a universal session
 
 Harnesses keep their own session ids and formats. If a Claude limit hits, or you want to move a job from
-a laptop to a VPS, the native session is not portable. VOWP therefore keeps its own log and treats native
+a laptop to a VPS, the native session is not portable. StackSpirit therefore keeps its own log and treats native
 sessions as attachments:
 
 | Layer | Authority |
 |---|---|
-| `~/.vowp/sessions/<id>/log.jsonl` | Canonical conversation content. Append-only, one event per line. |
-| `~/.vowp/vowp.db` (`sessions`, `session_events`, `session_natives`, `capsules`) | Rebuildable index for session history and the board. |
-| `~/.vowp/vowp.db` (`surfaces`, `leases`) | Live surface and lease state; not rebuilt from the logs. |
+| `~/.stackspirit/sessions/<id>/log.jsonl` | Canonical conversation content. Append-only, one event per line. |
+| `~/.stackspirit/stackspirit.db` (`sessions`, `session_events`, `session_natives`, `capsules`) | Rebuildable index for session history and the board. |
+| `~/.stackspirit/stackspirit.db` (`surfaces`, `leases`) | Live surface and lease state; not rebuilt from the logs. |
 | `sessions/<id>/adapters.json` | Harness-side session ids per machine, append-only. |
 | `sessions/<id>/blobs/<sha256>` | Content-addressed tool output, diffs and attachments. |
 | `sessions/<id>/capsules/*.json` | Handoff documents. |
-| `~/.vowp/orchestrators/<name>/` | Project-local app config, lease token and host state for an orchestrator. |
+| `~/.stackspirit/orchestrators/<name>/` | Project-local app config, lease token and host state for an orchestrator. |
 
-Deleting `vowp.db` loses no conversation content; `stackspirit reindex` rebuilds the session index from the
+Deleting `stackspirit.db` loses no conversation content; `stackspirit reindex` rebuilds the session index from the
 logs. Live surface and lease rows are recreated as surfaces reconnect. Copying a session directory to
 another machine makes it readable there after a reindex. The origin session is never modified by an import.
 
 ## One log, many surfaces
 
-In VOWP 0.3 the same session can be open in the opencode desktop app, a Claude app, a phone over SSH or
+In StackSpirit 0.3 the same session can be open in the opencode desktop app, a Claude app, a phone over SSH or
 `stackspirit chat`. Only one of them may write at a time. A **surface** registers once and takes a **lease**;
 it heartbeats every 5 seconds, and a lease without a heartbeat for 60 seconds is free. A surface without
 the current token can read in **follow mode** and cannot write.
@@ -147,7 +147,7 @@ forward tokens. The harness never sees tmux; the tmux window only follows the ev
 adapter ships in v0.3.
 
 The transcript mirror runs when the orchestrator is created, resumed, or resumed by the supervisor at
-startup: it appends the app's new entries to the VOWP log once and writes the `mirror.json` cursor. It
+startup: it appends the app's new entries to the StackSpirit log once and writes the `mirror.json` cursor. It
 is not a continuous watcher, so the next create/resume/startup pass catches up. The MCP
 `session_resume` tool reads the session log and capsule directly. See
 [home and surfaces](home-and-surfaces.md#app-surfaces-and-orchestrators).
@@ -193,7 +193,7 @@ switches (failover and context pressure) and by a forced switch. The target is s
 the last two complete turns as **plain text**:
 
 ```
-[VOWP handoff] You are continuing session <id>, started on <executor>.
+[StackSpirit handoff] You are continuing session <id>, started on <executor>.
 ...capsule markdown...
 
 ## Last turns (plain text)
@@ -221,10 +221,10 @@ session while the home remains the only writer:
 1. the surface asks the home to begin a turn; the lease token is in a request document, not on the
    command line;
 2. the home writes the framing events and a `runs` row with the executor machine, then returns a grant;
-3. the client runs vowp `__exec --grant <file>` on its own machine; the grant file is mode 0600 and the
+3. the client runs stackspirit `__exec --grant <file>` on its own machine; the grant file is mode 0600 and the
    token is never in argv or `ps`;
 4. the adapter writes every event to a local spool **before** sending it, then streams JSON lines to
-   vowp `session ingest` over SSH;
+   stackspirit `session ingest` over SSH;
 5. ingest assigns the sequence, appends with the supplied event id, indexes it, heartbeats the lease and
    acknowledges the event. A duplicate id is acknowledged, not appended; the same id with different
    content is a conflict;
@@ -232,7 +232,7 @@ session while the home remains the only writer:
    drop. The spool survives a killed client, not only a killed SSH connection.
 
 The executor machine owns its harness binary and any secret it injects; the home sends environment-variable
-names, never values. A laptop that dials the home is registered once with vowp `node add <name> -`; the home
+names, never values. A laptop that dials the home is registered once with stackspirit `node add <name> -`; the home
 never dials it.
 
 ## Export and import
@@ -242,11 +242,11 @@ directory. Export/import remains an explicit file copy for a backup, a test fixt
 sibling session:
 
 ```sh
-stackspirit session export <id> --out planner.vowp-bundle.json
-stackspirit session import planner.vowp-bundle.json --node vps
+stackspirit session export <id> --out planner.stackspirit-bundle.json
+stackspirit session import planner.stackspirit-bundle.json --node vps
 ```
 
-A bundle is one JSON document (`format: "vowp-bundle-v1"`) containing the session metadata, a fresh
+A bundle is one JSON document (`format: "stackspirit-bundle-v1"`) containing the session metadata, a fresh
 capsule, the last 20 replayable events (configurable up to 500), the switch lineage, small blobs inlined
 as base64 (≤ 64 KiB each) and a sha256 checksum. Import validates the format, protocol version and
 checksum before changing anything, then creates a **child** session with `parent_session_id` pointing at
@@ -255,20 +255,20 @@ origin session is never modified, and importing the same bundle twice creates tw
 
 ## Windows
 
-`stackspirit up` ensures one `vowp-home` session for the home and one `vowp-<project>` session per active
+`stackspirit up` ensures one `stackspirit-home` session for the home and one `stackspirit-<project>` session per active
 project. All windows are views:
 
 | Session | Window | Contents |
 |---|---|---|
-| `vowp-home` | `board` | The home board with every project. |
-| `vowp-home` | `capacity` | The capacity report, redrawn on a TTY. |
-| `vowp-<project>` | `board` | The project dashboard. |
-| `vowp-<project>` | `supervisor` | `~/.vowp/logs/supervisor.log`. |
-| `vowp-<project>` | `planner`, `keeper` | The planner/keeper session tails. |
-| `vowp-<project>` | `job-<id>` | A follower of the job's latest session (`vowp __window job <id>`). |
-| `vowp-<project>` | `inbox` | Open inbox items. |
+| `stackspirit-home` | `board` | The home board with every project. |
+| `stackspirit-home` | `capacity` | The capacity report, redrawn on a TTY. |
+| `stackspirit-<project>` | `board` | The project dashboard. |
+| `stackspirit-<project>` | `supervisor` | `~/.stackspirit/logs/supervisor.log`. |
+| `stackspirit-<project>` | `planner`, `keeper` | The planner/keeper session tails. |
+| `stackspirit-<project>` | `job-<id>` | A follower of the job's latest session (`stackspirit __window job <id>`). |
+| `stackspirit-<project>` | `inbox` | Open inbox items. |
 
-The windows are **views, never control channels**. VOWP tags its windows and only ever kills tagged
+The windows are **views, never control channels**. StackSpirit tags its windows and only ever kills tagged
 windows. It never sends keystrokes to a harness TUI, never respawns a pane and never reads screen text
 for decisions — logs are authoritative. `stackspirit attach [job]` attaches to the tmux session; without tmux,
 `stackspirit attach <job-id>` tails the job's latest session log, and `stackspirit session ls --job <job-id>` prints

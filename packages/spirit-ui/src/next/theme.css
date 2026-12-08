@@ -93,6 +93,43 @@
   --shadow-panel: var(--nx-shadow);
   --scrim: rgb(13 18 15 / 0.32);
   --focus-ring: 0 0 0 2px var(--nx-page), 0 0 0 4px var(--nx-green);
+
+  /* Role tokens (--ui-*): the only colours the shared primitives in src/ui may use.
+     Every value is a Meadow hue, lightened or darkened for contrast. Geometry and
+     motion are theme-independent. */
+  --ui-surface-canvas: #fbfcf8;
+  --ui-surface-raised: #ffffff;
+  --ui-surface-overlay: #ffffff;
+  --ui-surface-hover: #e7ece0;
+  --ui-surface-selected: #e4f2d8;
+  --ui-border-subtle: #e1e7d9;
+  --ui-border-strong: #7f8c7a;
+  --ui-text-primary: #0d120f;
+  --ui-text-secondary: #4f5c53;
+  --ui-text-muted: #5a665c;
+  --ui-accent: #256b3c;
+  --ui-accent-hover: #1e5b36;
+  --ui-accent-ink: #ffffff;
+  --ui-state-focus: #1e5b36;
+  --ui-shadow-overlay: 0 2px 6px rgb(13 18 15 / 0.08), 0 12px 32px rgb(13 18 15 / 0.12);
+
+  --ui-row-h: 34px;
+  --ui-row-h-compact: 30px;
+  --ui-seat-h: 28px;
+  --ui-toolbar-h: 44px;
+  --ui-radius: 8px;
+  --ui-radius-sm: 6px;
+  --ui-menu-min-w: 240px;
+  --ui-menu-max-w: 420px;
+  --ui-menu-max-h: min(360px, calc(100dvh - 96px));
+  --ui-pad: 4px;
+  --ui-gap: 8px;
+  --ui-chevron: 14px;
+  --ui-focus-width: 2px;
+  --ui-focus-offset: 2px;
+  --ui-fast: 120ms;
+  --ui-base: 160ms;
+  --ui-ease: ease;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -127,6 +164,21 @@
     --nx-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px rgb(0 0 0 / 0.28);
     --nx-shadow-pop: 0 2px 8px rgb(0 0 0 / 0.4), 0 16px 40px rgb(0 0 0 / 0.45);
     --scrim: rgb(0 0 0 / 0.55);
+    --ui-surface-canvas: #0d120f;
+    --ui-surface-raised: #151d18;
+    --ui-surface-overlay: #19231d;
+    --ui-surface-hover: #243229;
+    --ui-surface-selected: #1a2e21;
+    --ui-border-subtle: #25322a;
+    --ui-border-strong: #5f7366;
+    --ui-text-primary: #eef3ee;
+    --ui-text-secondary: #a8b6ab;
+    --ui-text-muted: #8d9b91;
+    --ui-accent: #7ccb6b;
+    --ui-accent-hover: #cdedb0;
+    --ui-accent-ink: #0d120f;
+    --ui-state-focus: #cdedb0;
+    --ui-shadow-overlay: 0 2px 8px rgb(0 0 0 / 0.4), 0 16px 40px rgb(0 0 0 / 0.45);
   }
 }
 
@@ -161,6 +213,21 @@
   --nx-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px rgb(0 0 0 / 0.28);
   --nx-shadow-pop: 0 2px 8px rgb(0 0 0 / 0.4), 0 16px 40px rgb(0 0 0 / 0.45);
   --scrim: rgb(0 0 0 / 0.55);
+  --ui-surface-canvas: #0d120f;
+  --ui-surface-raised: #151d18;
+  --ui-surface-overlay: #19231d;
+  --ui-surface-hover: #243229;
+  --ui-surface-selected: #1a2e21;
+  --ui-border-subtle: #25322a;
+  --ui-border-strong: #5f7366;
+  --ui-text-primary: #eef3ee;
+  --ui-text-secondary: #a8b6ab;
+  --ui-text-muted: #8d9b91;
+  --ui-accent: #7ccb6b;
+  --ui-accent-hover: #cdedb0;
+  --ui-accent-ink: #0d120f;
+  --ui-state-focus: #cdedb0;
+  --ui-shadow-overlay: 0 2px 8px rgb(0 0 0 / 0.4), 0 16px 40px rgb(0 0 0 / 0.45);
 }
 
 :root[data-ui="next"] body {
@@ -1002,56 +1069,6 @@ button.nx-node:focus-visible {
    Page header (chat, pages, settings)
    ====================================================================== */
 
-.nx-chat-head {
-  display: flex;
-  flex: none;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 8px;
-  min-height: var(--nx-head-h);
-  padding: 6px 12px 6px 20px;
-  border-bottom: 1px solid var(--nx-line);
-}
-
-.nx-chat-head__titles {
-  display: grid;
-  flex: 1 1 160px;
-  min-width: 0;
-}
-
-/* Controls keep their natural size and wrap to a second sub-row when the pane is
-   narrow (the right details panel open), instead of clipping off the top. */
-.nx-chat-head__actions {
-  display: flex;
-  flex: 0 1 auto;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px 8px;
-  min-width: 0;
-  margin-left: auto;
-}
-
-.nx-chat-head__title {
-  margin: 0;
-  min-width: 0;
-  overflow: hidden;
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 20px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.nx-chat-head__sub {
-  overflow: hidden;
-  color: var(--nx-muted);
-  font-size: 12px;
-  line-height: 16px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .nx-chat-head__spacer {
   flex: 1;
 }
@@ -1235,6 +1252,10 @@ button.nx-node:focus-visible {
 }
 
 .nx-chat {
+  /* Shared DeepSeek Harness reading measure: transcript = 748px, composer card = +32px. */
+  --nx-chat-content-width: 748px;
+  --nx-composer-card-max-width: calc(var(--nx-chat-content-width) + 32px);
+  position: relative;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -1258,7 +1279,13 @@ button.nx-node:focus-visible {
 .nx-chat__scroll {
   flex: 1;
   min-height: 0;
+  /* Never expose horizontal overflow: it makes the tail-pinned transcript jitter. */
+  overflow-x: clip;
   overflow-y: auto;
+  overscroll-behavior-y: none;
+  /* Sides = composer clearance (12px) + 16px: on narrow viewports the transcript stays
+     exactly 32px narrower than the composer card (the shared width rule). */
+  padding-inline: 28px;
 }
 
 /* The scroll area stays mounted (hidden) in hero mode; see ChatView. */
@@ -1276,12 +1303,66 @@ button.nx-node:focus-visible {
   flex: none;
 }
 
+.nx-chat[data-chat-following-tail] .nx-chat__scroll {
+  overflow-anchor: none;
+}
+
 .nx-chat__inner {
   display: grid;
-  gap: 18px;
-  width: min(760px, 100%);
+  gap: 24px;
+  width: min(100%, var(--nx-chat-content-width, 748px));
   margin: 0 auto;
-  padding: 28px 20px 12px;
+  padding: 28px 0 48px;
+}
+
+/* DeepSeek Harness bottom breathing room: keeps streamed text lifted cleanly above the
+   composer card and expands while a turn is actively replying. */
+.nx-chat__turn-spacer {
+  flex: none;
+  min-height: 24px;
+  transition: min-height 180ms ease-out;
+}
+
+.nx-chat__turn-spacer[data-active] {
+  min-height: 120px;
+}
+
+.nx-chat__jump-slot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 112px;
+  z-index: 4;
+  display: flex;
+  justify-content: flex-end;
+  padding-right: max(
+    28px,
+    calc((100% - var(--nx-chat-content-width, 748px)) / 2)
+  );
+  pointer-events: none;
+}
+
+.nx-chat__jump {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--nx-line);
+  border-radius: 999px;
+  background: var(--nx-surface);
+  color: var(--nx-text);
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--nx-text) 12%, transparent);
+  cursor: pointer;
+  pointer-events: auto;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.nx-chat__jump:hover {
+  background: var(--nx-raised);
+  border-color: var(--nx-accent);
+  color: var(--nx-accent);
 }
 
 .nx-msg {
@@ -1298,15 +1379,16 @@ button.nx-node:focus-visible {
 
 .nx-msg--user {
   justify-self: end;
-  max-width: 80%;
-  padding: 9px 14px;
-  border: 1px solid var(--nx-line);
-  border-radius: 16px 16px 4px 16px;
-  background: var(--nx-raised);
+  max-width: min(calc(var(--nx-chat-content-width, 748px) * 0.702), 82%);
+  padding: 10px 16px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--nx-accent-soft, var(--nx-raised));
 }
 
 .nx-msg--assistant {
-  gap: 6px;
+  /* 12px between the process rows and the answer text. */
+  gap: 12px;
 }
 
 .nx-msg__body {
@@ -1314,13 +1396,107 @@ button.nx-node:focus-visible {
   gap: 8px;
 }
 
+/* ── Assistant Markdown (DeepSeek Harness parity, Meadow palette) ── */
+.nx-md {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 24px;
+  overflow-wrap: anywhere;
+}
+.nx-md > :first-child { margin-top: 0; }
+.nx-md__p { margin: 0; }
+.nx-md__h { margin: 8px 0 0; font-weight: 600; line-height: 1.35; color: var(--nx-text, inherit); }
+h1.nx-md__h { font-size: 20px; }
+h2.nx-md__h { font-size: 18px; }
+h3.nx-md__h { font-size: 16px; }
+h4.nx-md__h, h5.nx-md__h, h6.nx-md__h { font-size: 14px; }
+h6.nx-md__h { color: var(--nx-muted); }
+.nx-md a { color: var(--nx-accent, inherit); text-decoration: underline; text-underline-offset: 2px; }
+.nx-md code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--nx-raised);
+  font-family: var(--nx-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  font-size: 0.9em;
+}
+.nx-md__list { margin: 0; padding-left: 22px; display: grid; gap: 4px; }
+.nx-md__list .nx-md__list { margin-top: 4px; }
+.nx-md__li { display: grid; gap: 6px; min-width: 0; }
+.nx-md__li > .nx-md__p { margin: 0; }
+.nx-md__task { list-style: none; display: flex; gap: 8px; align-items: baseline; margin-left: -22px; }
+.nx-md__task input { margin: 0; accent-color: var(--nx-accent, currentColor); }
+.nx-md__quote {
+  margin: 0;
+  padding: 2px 0 2px 14px;
+  border-left: 3px solid var(--nx-border, currentColor);
+  color: var(--nx-muted);
+  display: grid;
+  gap: 8px;
+}
+.nx-md__hr { width: 100%; border: 0; border-top: 1px solid var(--nx-border, currentColor); margin: 4px 0; }
+.nx-md__table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--nx-border, currentColor);
+  border-radius: 8px;
+}
+.nx-md__table { border-collapse: collapse; width: max-content; min-width: 100%; font-size: 13px; line-height: 20px; }
+.nx-md__table th, .nx-md__table td { padding: 6px 12px; text-align: left; border-bottom: 1px solid var(--nx-border, currentColor); vertical-align: top; }
+.nx-md__table th { background: var(--nx-raised); font-weight: 600; white-space: nowrap; }
+.nx-md__table tr:last-child td { border-bottom: 0; }
+.nx-md__code {
+  border: 1px solid var(--nx-border, currentColor);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--nx-raised);
+}
+.nx-md__code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 32px;
+  padding: 0 6px 0 12px;
+  border-bottom: 1px solid var(--nx-border, currentColor);
+  color: var(--nx-muted);
+  font-size: 12px;
+}
+.nx-md__code-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.nx-md__code-copy:hover { background: var(--nx-accent-soft, var(--nx-raised)); color: var(--nx-text, inherit); }
+.nx-md__code-copy:focus-visible { outline: 2px solid var(--nx-accent, currentColor); outline-offset: 1px; }
+.nx-md__pre {
+  margin: 0;
+  padding: 12px 14px;
+  overflow-x: auto;
+  font-size: 13px;
+  line-height: 20px;
+  white-space: pre;
+}
+.nx-md__pre code { padding: 0; background: none; font-size: inherit; }
+.nx-tok--comment { color: var(--nx-muted); font-style: italic; }
+.nx-tok--string { color: var(--nx-accent, inherit); }
+.nx-tok--number { color: var(--nx-warn, inherit); }
+.nx-tok--keyword { font-weight: 600; color: var(--nx-text, inherit); }
+
 .nx-msg__thinking {
   display: flex;
   align-items: center;
   gap: 8px;
   /* Same tail slot as .nx-msg-footer: swapping never shifts the transcript. */
   min-height: 28px;
-  /* .nx-chat__inner's 18px row gap equals the footer's 6px gap + 12px margin. */
   margin-top: 0;
   color: var(--nx-muted);
   font-size: 13px;
@@ -1478,7 +1654,7 @@ button.nx-node:focus-visible {
   min-height: 28px;
   color: var(--nx-muted);
   font-size: 13px;
-  animation: nx-turn-fade 180ms ease-out 150ms both;
+  animation: nx-turn-fade 160ms ease-out both;
 }
 
 .nx-turn-loader__dots {
@@ -1684,7 +1860,7 @@ button.nx-node:focus-visible {
   display: grid;
   align-content: center;
   gap: 12px;
-  width: min(760px, calc(100% - 40px));
+  width: min(var(--nx-composer-card-max-width, 780px), calc(100% - 24px));
   margin: 0 auto;
   padding: 4px 0 12px;
 }
@@ -2145,6 +2321,7 @@ button.nx-composer__start:hover {
 /* Stats first, context ring last, whatever the DOM order. */
 .nx-composer-dock .nx-usage-pills {
   order: 1;
+  flex: 0 1 auto;
 }
 
 .nx-composer-dock .nx-context {
@@ -2239,21 +2416,67 @@ button.nx-composer__start:hover {
 
 .nx-usage-pills {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 10px;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* A group is its leading separator plus the pill, so dropping a group drops both. */
+.nx-usage-part {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 10px;
+}
+
+.nx-usage-sep {
+  color: var(--nx-muted);
+  opacity: 0.7;
+}
+
+
+.nx-usage-pills .nx-context-meter {
+  font-size: 12px;
+  padding: 0;
+}
+
+.nx-usage-pills .nx-context-meter svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* Narrow composer (1280 px with the details panel open): drop tok/s, then steps. */
+.nx-composer-dock {
+  container-type: inline-size;
+}
+
+@container (max-width: 640px) {
+  .nx-usage-part[data-part="rate"] {
+    display: none;
+  }
+}
+
+@container (max-width: 520px) {
+  .nx-usage-steps {
+    display: none;
+  }
 }
 
 .nx-usage-pill {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   height: 20px;
-  padding: 0 4px;
+  padding: 0;
   background: transparent;
   color: var(--nx-muted);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -2519,6 +2742,47 @@ button.nx-composer__start:hover {
   color: var(--nx-warn);
 }
 
+.nx-chat__start {
+  display: grid;
+  flex: none;
+  gap: 6px;
+  width: min(760px, calc(100% - 40px));
+  margin: 0 auto 14px;
+  padding: 14px 16px;
+  border: 1px solid color-mix(in srgb, var(--nx-ok) 40%, var(--nx-line-strong));
+  border-radius: var(--nx-radius);
+  background: var(--nx-ok-soft);
+  color: var(--nx-text);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.nx-chat__start strong {
+  color: var(--nx-ok);
+  font-size: 14px;
+}
+
+.nx-chat__start span {
+  color: var(--nx-text);
+}
+
+.nx-chat__start-state {
+  color: var(--nx-muted);
+  font-size: 12px;
+}
+
+.nx-chat__start-btn {
+  border-color: color-mix(in srgb, var(--nx-ok) 55%, transparent);
+  background: color-mix(in srgb, var(--nx-ok) 18%, transparent);
+  color: var(--nx-text);
+  font-weight: 500;
+}
+
+.nx-chat__start-btn:hover:not(:disabled) {
+  border-color: var(--nx-ok);
+  background: color-mix(in srgb, var(--nx-ok) 28%, transparent);
+}
+
 .nx-chat__error-actions {
   display: flex;
   flex-wrap: wrap;
@@ -2591,6 +2855,18 @@ button.nx-composer__start:hover {
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 4px;
+}
+
+.nx-turn-error {
+  width: 100%;
+  margin: 8px 0 0;
+}
+
+.nx-msg-note {
+  margin: 4px 0;
+  color: var(--nx-muted);
+  font-size: 12px;
+  text-align: center;
 }
 
 /* Secure field card: values typed here never enter the conversation. */
@@ -3602,6 +3878,16 @@ button.nx-composer__start:hover {
   background: var(--nx-danger);
 }
 
+.nx-meter__detail {
+  color: var(--nx-faint);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.nx-meter--compact .nx-meter__detail {
+  font-size: 11px;
+}
+
 .nx-meter--compact .nx-meter__label {
   font-size: 12px;
 }
@@ -3637,6 +3923,14 @@ button.nx-composer__start:hover {
 
 .nx-page__inner--wide {
   width: 100%;
+}
+
+/* Workers page: content starts at the header title's left edge (the 12px toolbar inset),
+   like the DeepSeek Harness page title sitting on the list edge. */
+.nx-page__inner--flush {
+  width: 100%;
+  max-width: none;
+  padding-inline: 12px;
 }
 
 .nx-cards {
@@ -3735,14 +4029,33 @@ button.nx-composer__start:hover {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 16px;
+  min-height: 40px;
   font-size: 14px;
+  line-height: 1.4;
+}
+
+.nx-settings__row + .nx-settings__row {
+  padding-top: 12px;
+  border-top: 1px solid var(--nx-line);
+}
+
+.nx-settings__row > span:first-child {
+  min-width: 0;
+}
+
+.nx-settings__row > .nx-settings__actions,
+.nx-settings__row > .nx-chip,
+.nx-settings__row > .nx-segment {
+  flex: none;
 }
 
 .nx-settings__row small {
   display: block;
+  margin-top: 2px;
   color: var(--nx-muted);
   font-size: 12px;
+  line-height: 1.5;
 }
 
 /* Settings → Engine & Models: OpenCode featured, then connected and searchable
@@ -4165,6 +4478,45 @@ button.nx-node:hover {
   list-style: none;
 }
 
+/* Jobs board: each row is its own bordered block (no shared surface). */
+.nx-rows .nx-rows__list.ui-scroll {
+  gap: 10px;
+  align-content: start;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  overflow-y: auto;
+}
+.nx-rows__bar.ui-toolbar { padding: 0; border-bottom: 0; background: transparent; }
+.nx-rows__bar .ui-toolbar__title { overflow: visible; }
+.nx-rows__bar .nx-search { width: 100%; }
+.nx-job-row.ui-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(180px, auto);
+  align-items: stretch;
+  gap: 0;
+  height: auto;
+  min-height: 64px;
+  padding: 0;
+  border: 1px solid var(--ui-border-subtle);
+  border-radius: 10px;
+  background: var(--ui-surface-canvas);
+  overflow: hidden;
+}
+.nx-job-row .ui-row__body { display: block; min-width: 0; padding: 10px 12px; overflow: visible; }
+.nx-job-row .ui-row__meta { display: grid; align-content: center; gap: 2px; min-width: 180px; margin: 0; padding: 10px 14px; }
+.nx-job-row .ui-row__meta > div { overflow: hidden; text-overflow: ellipsis; }
+.nx-job-row .ui-row__detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nx-job-row.ui-row[role="button"]:hover { background: var(--ui-surface-canvas); border-color: var(--ui-accent); }
+.nx-job-row.ui-row[role="button"]:hover .ui-row__body { background: var(--ui-surface-hover); }
+.nx-job-row.ui-row[data-selected="true"] { background: var(--ui-surface-canvas); border-color: var(--ui-accent); box-shadow: inset 3px 0 0 var(--ui-accent); }
+.nx-job-row.ui-row[data-selected="true"] .ui-row__body { background: var(--ui-surface-selected); }
+.nx-row__head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0; }
+.nx-row__head .nx-row__dot { margin-top: 0; }
+.nx-row__name { flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nx-row__head .nx-chip { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 .nx-rows__list li + li {
   border-top: 1px solid var(--nx-line);
 }
@@ -4261,7 +4613,7 @@ button.nx-node:hover {
 
 .nx-tools {
   display: grid;
-  gap: 2px;
+  gap: 4px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -4577,10 +4929,6 @@ button.nx-node:hover {
   .nx-stage {
     min-width: 0;
     max-width: 100vw;
-  }
-
-  .nx-chat-head {
-    padding-left: 12px;
   }
 
   /* Touch targets and the sticky composer. */
@@ -5214,10 +5562,13 @@ button.nx-node:hover {
   display: grid;
   gap: 8px;
   padding: 14px 16px;
-  border: 1px solid var(--nx-line);
-  border-radius: var(--nx-radius);
+  border: 1px solid var(--ui-border-subtle);
+  border-radius: 10px;
   background: var(--nx-panel);
+  transition: border-color 100ms ease;
 }
+.nx-inbox__item:hover,
+.nx-inbox__item:focus-within { border-color: var(--ui-accent); box-shadow: inset 3px 0 0 var(--ui-accent); }
 
 .nx-inbox__head {
   display: flex;
@@ -5346,9 +5697,173 @@ button.nx-composer__attach:disabled {
   cursor: default;
 }
 
+.nx-composer {
+  position: relative;
+}
+
 .nx-composer--drag {
   outline: 2px dashed var(--nx-accent);
   outline-offset: -2px;
+}
+
+/* Crisp dropzone overlay while files are dragged over the window. */
+.nx-dropzone {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--nx-panel) 88%, var(--nx-accent));
+  color: var(--nx-text);
+  pointer-events: none;
+}
+
+.nx-dropzone__icon {
+  font-size: 18px;
+  color: var(--nx-accent);
+}
+
+.nx-dropzone__title {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.nx-dropzone__hint {
+  color: var(--nx-muted);
+  font-size: 11px;
+}
+
+.nx-attachment__meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.2;
+}
+
+.nx-attachment__size {
+  color: var(--nx-muted);
+  font-size: 10px;
+}
+
+.nx-attachment__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  color: var(--nx-muted);
+}
+
+/* Stats bar under the composer: three quiet groups, each with a popup. */
+.nx-stats {
+  overflow: visible;
+  flex-wrap: wrap;
+  row-gap: 2px;
+  column-gap: 18px;
+}
+
+.nx-stat-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.nx-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--nx-muted);
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 22px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 100ms ease, background-color 100ms ease;
+}
+
+.nx-stat:hover,
+.nx-stat[aria-expanded="true"] {
+  color: var(--nx-text);
+  background: var(--nx-hover);
+}
+
+.nx-stat:focus-visible {
+  outline: 2px solid var(--nx-green);
+  outline-offset: 1px;
+}
+
+.nx-stat__icon {
+  flex: none;
+}
+
+.nx-stat-pop {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 40;
+  width: max-content;
+  min-width: 190px;
+  max-width: min(264px, calc(100vw - 24px));
+  padding: 12px;
+  border: 1px solid var(--nx-line);
+  border-radius: var(--nx-radius-lg);
+  background: var(--nx-panel);
+  box-shadow: var(--nx-shadow-pop);
+  text-align: left;
+}
+
+/* A hover bridge so the pointer can travel from the trigger into the popup. */
+.nx-stat-pop::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: 10px;
+}
+
+.nx-stat-pop__title {
+  margin-bottom: 8px;
+  color: var(--nx-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.nx-stat-pop__rows {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+
+.nx-stat-pop__rows > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.nx-stat-pop__rows dt {
+  color: var(--nx-muted);
+}
+
+.nx-stat-pop__rows dd {
+  margin: 0;
+  color: var(--nx-text);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
 }
 
 .nx-attachments {
@@ -7108,4 +7623,580 @@ button.nx-composer__attach:disabled {
   .nx-cli-targets {
     grid-template-columns: 1fr;
   }
+}
+
+.nx-model-menu__title {
+  padding: 6px 12px 2px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--nx-text-muted, currentColor);
+  opacity: 0.8;
+}
+
+/* ---------- composer seat popover (DeepSeek ModelSelect look) ---------- */
+
+.nx-model-picker__effort {
+  flex-shrink: 1000;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--nx-faint);
+  font-weight: 400;
+}
+
+.nx-model-menu--root {
+  width: 300px;
+  min-width: 240px;
+}
+
+.nx-model-menu__row[aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.nx-model-menu__reason {
+  margin: 0;
+  padding: 0 10px 4px;
+  color: var(--nx-muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+/* One spread header bar (audit row 2): the host control sits inline in the actions slot and its
+   chooser opens as a popover; ownership and the read-only sentence are one line under the bar. */
+.nx-host--inline { position: relative; display: inline-flex; margin: 0; }
+.nx-host--inline .nx-host__panel { position: absolute; top: calc(100% + 6px); right: 0; z-index: 20; min-width: 260px; box-shadow: var(--nx-shadow-pop); }
+.nx-host--inline .nx-host__error { position: absolute; top: calc(100% + 6px); right: 0; z-index: 20; white-space: nowrap; }
+.nx-writer.nx-writer--line { display: inline-flex; flex-wrap: wrap; width: auto; margin: 0; padding: 0; border: 0; background: none; gap: 4px 10px; font-size: 12px; color: var(--nx-muted); }
+.nx-writer--line .nx-writer__status { flex: 0 1 auto; }
+.nx-msg--bubble { box-sizing: border-box; width: fit-content; }
+.nx-msg--bubble p + p { margin-top: 6px; }
+
+/* Desktop parity (ui-10): the model seat sits right-aligned beside Send, as in the DeepSeek
+   Harness desktop composer. The seat is sized by its label, capped so a long id still ellipsizes. */
+.nx-composer__right .nx-model-picker { max-width: 280px; }
+
+/* ===== Component CSS formerly rendered as runtime <style> tags (packaged Tauri CSP drops them). ===== */
+
+/* Sidebar.tsx */
+.nx-side .nx-row-item:hover { background: var(--ui-surface-hover); }
+.nx-side .nx-row-item[aria-current="page"] {
+  background: var(--ui-surface-selected);
+  box-shadow: inset 2px 0 0 var(--ui-accent);
+  font-weight: inherit;
+}
+
+/* NextShell.tsx */
+.nx-boot { grid-auto-flow: row; align-content: center; justify-items: center; gap: 14px; background: var(--nx-page); animation: nx-boot-fade 360ms ease-out both; }
+.nx-boot__label { color: var(--nx-muted); font-size: 13px; letter-spacing: 0.01em; }
+.nx-boot-enter { animation: nx-boot-fade 280ms ease-out both; }
+@keyframes nx-boot-fade { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .nx-boot, .nx-boot-enter { animation: none; } }
+
+/* WorkerTerminalView.tsx */
+/* Full-height embedded terminal. */
+.nx-wt { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; height: 100%; background: #0d120f; }
+.nx-wt__bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 14px; background: #131a15; color: #cdedb0; border-bottom: 1px solid #1e2a22; }
+.nx-wt__title { font-weight: 600; font-size: 13px; margin-right: 4px; }
+.nx-wt__sub { font-size: 12px; opacity: 0.7; margin-right: auto; }
+.nx-wt__badge, .nx-wt__pill { font: 600 11px/1 ui-monospace, monospace; letter-spacing: 0.04em; padding: 4px 8px; border-radius: 999px; background: #1e5b36; color: #cdedb0; }
+.nx-wt__pill { background: #1e2a22; border: 1px solid #2e7f48; }
+.nx-wt__state { font-size: 12px; padding: 4px 8px; border-radius: 999px; background: #1e2a22; }
+.nx-wt__state--live { color: #a5eaa9; }
+.nx-wt__btn { font-size: 12px; padding: 4px 10px; border-radius: 6px; border: 1px solid #2e7f48; background: transparent; color: #cdedb0; cursor: pointer; }
+.nx-wt__btn:hover:not(:disabled) { background: #1e2a22; }
+.nx-wt__btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.nx-wt__pane { flex: 1 1 auto; min-height: 0; padding: 8px 0 0 12px; background: #0d120f; overflow: hidden; }
+.nx-wt__pane .xterm { height: 100%; }
+.nx-wt__pane .xterm-viewport { scroll-behavior: smooth; }
+.nx-wt__err { margin: 0; padding: 8px 14px; background: #2a1512; color: #ff958b; font-size: 12px; }
+
+/* ===== One thin full-width header bar (owner direction 2026-12-02, UI-PARITY-PLAN §0.1) ===== */
+.nx-chat-head { display: flex; flex-direction: column; align-items: stretch; flex: none; width: 100%; box-sizing: border-box; padding: 0; border: 0; }
+.nx-chat-head__bar { display: flex; align-items: center; gap: 10px; width: 100%; height: 44px; box-sizing: border-box; padding: 0 10px 0 20px; border-bottom: 1px solid var(--nx-line); }
+.nx-chat-head__lead { display: flex; flex-direction: row; align-items: center; gap: 8px; min-width: 0; flex: 0 1 auto; }
+.nx-chat-head__subrow { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; min-width: 0; }
+.nx-chat-head__title { margin: 0; min-width: 0; overflow: hidden; font-size: 14px; font-weight: 600; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+.nx-chat-head__sub { overflow: hidden; color: var(--nx-muted); font-size: 12px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
+.nx-chat-head__chips { display: flex; align-items: center; gap: 10px; flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; font-size: 12px; color: var(--nx-muted); }
+.nx-chat-head__chips .nx-chip { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; padding: 0; border: 0; background: none; box-shadow: none; font-size: 12px; font-weight: 500; }
+.nx-chat-head__actions { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; margin-left: auto; }
+.nx-chat-head__actions .nx-btn { height: 26px; min-height: 26px; padding: 0 10px; font-size: 12px; white-space: nowrap; }
+.nx-chat-head__actions .nx-panel-toggle { margin-left: 2px; }
+.nx-chat-head__note { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 28px; box-sizing: border-box; padding: 2px 10px 2px 20px; border-bottom: 1px solid var(--nx-line); font-size: 12px; line-height: 18px; color: var(--nx-muted); }
+.nx-chat-head__note:empty { display: none; }
+.nx-chat-head__note .nx-writer { display: inline-flex; align-items: center; flex-wrap: nowrap; gap: 8px; margin: 0; padding: 0; border: 0; background: none; font-size: 12px; color: var(--nx-muted); }
+.nx-chat-head__note .nx-writer__error { margin: 0; }
+.nx-writer-actions { display: inline-flex; align-items: center; gap: 6px; }
+.nx-owner.nx-owner--line { display: inline-flex; align-items: center; min-width: 0; margin: 0; padding: 0; border: 0; background: none; font-size: 12px; }
+.nx-owner--line .nx-owner__row { display: inline-flex; align-items: center; gap: 6px; flex-wrap: nowrap; min-width: 0; white-space: nowrap; }
+.nx-owner--line .nx-owner__row::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--nx-muted); flex: none; }
+.nx-owner--line .nx-owner__sep { color: var(--nx-faint, var(--nx-muted)); }
+.nx-chat-head__actions .nx-writer__badge { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.nx-chat-head__chips .nx-chip--writer { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px; background: var(--nx-accent-soft); color: var(--nx-accent-soft-ink); font-size: 12px; font-weight: 500; }
+
+/* Pre-paint page colour. This used to be an inline <style> in index.html, whose CSP hash made
+   packaged Tauri drop every runtime <style> tag; the built stylesheet is linked, so it still
+   paints before the app mounts. */
+html, body { background: #f5f7f0; }
+@media (prefers-color-scheme: dark) { html, body { background: #0d120f; } }
+
+/* Slash-command palette above the composer, and the compact notice. */
+.nx-composer-shell {
+  position: relative;
+}
+
+.nx-slash {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: 45;
+  max-height: 240px;
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--nx-line);
+  border-radius: var(--nx-radius-lg);
+  background: var(--nx-panel);
+  box-shadow: var(--nx-shadow-pop);
+}
+
+.nx-slash__list {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nx-slash__item {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  min-width: 0;
+  padding: 7px 10px;
+  border-radius: var(--nx-radius-md, 8px);
+  color: var(--nx-text, inherit);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.nx-slash__item.is-active {
+  background: var(--nx-hover, color-mix(in srgb, var(--nx-line) 55%, transparent));
+}
+
+.nx-slash__item.is-disabled {
+  opacity: 0.6;
+}
+
+.nx-slash__name {
+  flex: none;
+  font-family: var(--nx-mono, ui-monospace, monospace);
+  font-weight: 600;
+}
+
+.nx-slash__desc {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--nx-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nx-slash-notice {
+  margin: 0 0 6px;
+  padding: 0 4px;
+  color: var(--nx-muted);
+  font-size: 12px;
+}
+
+.nx-slash-notice--error {
+  color: var(--nx-danger, #c0392b);
+}
+
+.nx-stat-pop__action {
+  width: 100%;
+  margin-top: 10px;
+  padding: 5px 10px;
+  border: 1px solid var(--nx-line);
+  border-radius: var(--nx-radius-md, 8px);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.nx-stat-pop__action:hover:not(:disabled) {
+  background: var(--nx-hover, color-mix(in srgb, var(--nx-line) 55%, transparent));
+}
+
+.nx-stat-pop__action:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/* Settings -> Your CLIs & MCPs and Connect to StackSpirit */
+.nx-tools__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.nx-tools__sub {
+  margin: 2px 0 0;
+  color: var(--nx-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.nx-tools__machines {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 12px;
+}
+
+.nx-tools__machine {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--nx-line);
+  border-radius: var(--nx-radius);
+  background: var(--nx-raised);
+}
+
+.nx-tools__machine h5 {
+  margin: 0;
+  color: var(--nx-muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.nx-tools__list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nx-tools__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  font-size: 13px;
+}
+
+.nx-tools__name {
+  display: flex;
+  flex: 1 1 140px;
+  flex-flow: row wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  min-width: 0;
+}
+
+.nx-tools__name small {
+  color: var(--nx-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.nx-tools__mcp {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--nx-line);
+  border-radius: var(--nx-radius-sm);
+  background: var(--nx-raised);
+}
+
+.nx-tools__harnesses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.nx-tools__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border: 1px solid var(--nx-line);
+  border-radius: 999px;
+  background: var(--nx-panel);
+  color: var(--nx-muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.nx-tools__toggle.is-on {
+  border-color: color-mix(in srgb, var(--nx-green) 45%, var(--nx-line));
+  background: var(--nx-accent-soft);
+  color: var(--nx-accent-soft-ink);
+}
+
+.nx-tools__state {
+  font-size: 11px;
+  font-weight: 600;
+  opacity: 0.8;
+}
+
+.nx-tools__snippet {
+  margin: 8px 0;
+  padding: 10px 12px;
+  overflow-x: auto;
+  border: 1px solid var(--nx-line);
+  border-radius: var(--nx-radius-sm);
+  background: var(--nx-raised);
+  font-family: var(--nx-font-mono, ui-monospace, monospace);
+  font-size: 12px;
+}
+
+.nx-tools__add {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+
+.nx-tools__add-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.nx-tools__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.nx-tools__code {
+  flex: 1 1 200px;
+  padding: 6px 10px;
+  border: 1px solid var(--nx-line);
+  border-radius: var(--nx-radius-sm);
+  background: var(--nx-raised);
+  font-size: 12px;
+}
+
+.nx-tool-pill {
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.nx-tool-pill--ok {
+  background: var(--nx-accent-soft);
+  color: var(--nx-accent-soft-ink);
+}
+
+.nx-tool-pill--warn {
+  background: var(--nx-warn-soft);
+  color: var(--nx-warn);
+}
+
+.nx-tool-pill--muted {
+  border: 1px solid var(--nx-line);
+  background: var(--nx-panel);
+  color: var(--nx-muted);
+}
+
+.nx-tools__acc-head {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.nx-tools__chev {
+  color: var(--nx-muted);
+  font-size: 12px;
+}
+
+.nx-tools__acc-body {
+  display: grid;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--nx-line);
+}
+
+/* Brain tab (Shared Brain): Chat/Brain switch above an orchestrator session, and the view. */
+.nx-brain-tabs {
+  display: flex;
+  gap: 2px;
+  align-self: flex-start;
+  margin: 8px 12px 0;
+  padding: 3px;
+  border-radius: var(--nx-radius);
+  background: var(--nx-hover);
+}
+
+.nx-brain-tabs button {
+  height: 26px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--nx-muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.nx-brain-tabs button[aria-selected="true"] {
+  background: var(--nx-panel);
+  color: var(--nx-text);
+  box-shadow: 0 0 0 1px var(--nx-line);
+}
+
+.nx-brain-tabs button:focus-visible {
+  outline: 2px solid var(--nx-accent);
+  outline-offset: 2px;
+}
+
+.nx-brain-tabs--view {
+  margin: 0;
+}
+
+.nx-brain {
+  display: grid;
+  gap: 16px;
+}
+
+.nx-brain__status,
+.nx-brain__row,
+.nx-brain__search,
+.nx-brain__actions,
+.nx-brain__status-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.nx-brain__status {
+  justify-content: space-between;
+}
+
+.nx-brain__row {
+  justify-content: space-between;
+}
+
+.nx-brain__chip {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--nx-warn-soft);
+  color: var(--nx-warn);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.nx-brain__chip--active {
+  background: var(--nx-accent-soft);
+  color: var(--nx-accent-soft-ink);
+}
+
+.nx-brain__meta,
+.nx-brain__empty,
+.nx-brain__hit-tag {
+  margin: 0;
+  color: var(--nx-muted);
+  font-size: 13px;
+}
+
+.nx-brain__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 16px;
+}
+
+.nx-brain__card {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  padding: 14px 16px;
+  border: 1px solid var(--nx-line);
+  border-radius: var(--nx-radius);
+  background: var(--nx-panel);
+}
+
+.nx-brain__card-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.nx-brain__text {
+  margin: 0;
+  max-height: 320px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.nx-brain__search .nx-search {
+  max-width: none;
+}
+
+.nx-brain__hits {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nx-brain__hit {
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: var(--nx-radius);
+  background: var(--nx-raised);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.nx-brain__error {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--nx-radius);
+  background: var(--nx-danger-soft);
+  color: var(--nx-danger);
+  font-size: 13px;
+}
+
+.nx-stat-pop__note {
+  margin-top: 6px;
+  color: var(--nx-muted);
+  font-size: 11px;
+}
+
+.nx-settings__error {
+  margin: 0;
+  color: var(--nx-danger, #b3261e);
+  font-size: 12px;
 }

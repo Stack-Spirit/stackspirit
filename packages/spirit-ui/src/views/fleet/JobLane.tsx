@@ -19,7 +19,7 @@ export function JobLane({
   showProject?: boolean;
   onOpenJob: (job: JobCardView) => void;
 }) {
-  // The queue cap is VOWP's row bound; repeat it in the DOM so a changed cap never
+  // The queue cap is StackSpirit's row bound; repeat it in the DOM so a changed cap never
   // turns into an unbounded card list (PLAN §9.5).
   const visibleCards = cards.slice(0, Math.max(0, queueCap));
   const capped = visibleCards.length < cards.length;

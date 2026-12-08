@@ -6,14 +6,14 @@
 --     releases and schedules. Jobs use human slugs ('example-job'); nodes/projects/loops use names.
 --     Autoincrement INTEGER ids only for append-only high-volume tables (gate_results, ledger).
 --   * Booleans: INTEGER 0/1 with CHECK. Enums: TEXT with CHECK listing the allowed values (kept in sync with the
---     Rust enums in vowp-protocol; the `schema_matches_enums` test in vowp-store enforces it).
+--     Rust enums in stackspirit-protocol; the `schema_matches_enums` test in stackspirit-store enforces it).
 --   * JSON columns: TEXT with CHECK(json_valid(..)); their shapes are the serde types in types.md.
 --   * Money: REAL USD. Never NULL for "free": unknown cost is cost_usd NULL + cost_source 'unknown'.
 --   * Single source of truth: session CONTENT lives in sessions/<id>/log.jsonl; `sessions`, `session_events`,
 --     `session_natives` are an index and are rebuilt by `vowp reindex`. Everything else here is authoritative.
 --
 -- Migrations: PRAGMA user_version is the schema version. This file is migration 1 (user_version = 1).
--- vowp-store embeds it with include_str!, runs each migration N+1 inside one transaction when
+-- stackspirit-store embeds it with include_str!, runs each migration N+1 inside one transaction when
 -- user_version = N, and refuses to open a database whose user_version is greater than it knows.
 -- Connection pragmas (set by Store::open on every connection, not stored in the file):
 --   journal_mode=WAL, synchronous=NORMAL, foreign_keys=ON, busy_timeout=5000.

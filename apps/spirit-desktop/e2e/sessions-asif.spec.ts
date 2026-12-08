@@ -14,7 +14,7 @@ test.describe.configure({ lock: E2E_LOCK, timeout: E2E_TIMEOUT });
 const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"];
 
 // The D5 preview fixture currently uses 27-character pseudo-ULIDs in
-// `MockBridge.makeSessions`. The bridge correctly validates the 26-character VOWP ULID
+// `MockBridge.makeSessions`. The bridge correctly validates the 26-character STACKSPIRIT ULID
 // on export, so this browser suite rewrites the two quoted preview literals below to
 // valid ULIDs. This keeps the UI flow under test without changing the shipped fixture.
 const PREVIEW_SESSION_ID = "01JCF5WQ8ZK3M2V7N4P6R8T0AB";
@@ -76,8 +76,8 @@ test("MockBridge export and import flows stay honest and idle", async ({ page })
   );
   await expect(page.getByTestId("export-losses")).toContainText("cwd-omitted");
   await expect(page.getByTestId("export-losses")).toContainText("contexts-reconstructed");
-  await expect(page.getByTestId("export-unsupported")).toContainText("vowp.jobs");
-  await expect(page.getByText(/VOWP declared the losses above/)).toBeVisible();
+  await expect(page.getByTestId("export-unsupported")).toContainText("stackspirit.jobs");
+  await expect(page.getByText(/STACKSPIRIT declared the losses above/)).toBeVisible();
   await expect(page.getByText(/lossless/i)).toHaveCount(0);
   await expectNoWcagViolations(page);
 

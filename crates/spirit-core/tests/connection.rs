@@ -10,18 +10,18 @@ use spirit_core::connection::{
 };
 use spirit_core::error::{SpiritError, SpiritErrorCode};
 use spirit_core::host::HostId;
+use spirit_core::stackspirit::{MockStackspiritClient, StackspiritClient};
 use spirit_core::time::Timestamp;
-use spirit_core::vowp::{MockVowpClient, VowpClient};
 use spirit_core::wire::{WireWarning, WireWarningCode, parse_capacity_report, parse_fleet_status};
 use tokio::sync::Notify;
 
-const FRESH: &str = include_str!("../fixtures/vowp/fleet-status-fresh.json");
-const CAPACITY: &str = include_str!("../fixtures/vowp/capacity-report-full.json");
+const FRESH: &str = include_str!("../fixtures/stackspirit/fleet-status-fresh.json");
+const CAPACITY: &str = include_str!("../fixtures/stackspirit/capacity-report-full.json");
 
-fn mock() -> MockVowpClient {
+fn mock() -> MockStackspiritClient {
     let status = parse_fleet_status(FRESH.as_bytes()).unwrap().value;
     let report = parse_capacity_report(CAPACITY.as_bytes()).unwrap().value;
-    MockVowpClient::new(status, report)
+    MockStackspiritClient::new(status, report)
 }
 
 fn host() -> HostId {
@@ -31,7 +31,7 @@ fn host() -> HostId {
 /// A client whose `fleet_status` or `capacity_report` blocks until the future is
 /// dropped, so a test can disconnect while a poll is genuinely in flight.
 struct BlockingClient {
-    inner: MockVowpClient,
+    inner: MockStackspiritClient,
     started: Arc<Notify>,
     capacity_started: Arc<Notify>,
     release: Arc<Notify>,
@@ -53,8 +53,8 @@ impl BlockingClient {
 }
 
 #[async_trait]
-impl VowpClient for BlockingClient {
-    async fn probe(&self) -> Result<spirit_core::vowp::VowpProbe, SpiritError> {
+impl StackspiritClient for BlockingClient {
+    async fn probe(&self) -> Result<spirit_core::stackspirit::StackspiritProbe, SpiritError> {
         self.inner.probe().await
     }
 
@@ -239,7 +239,7 @@ async fn hard_poll_failures_invalidate_the_view_immediately() {
             SpiritErrorCode::HostKeyMismatch,
             "host key changed: pinned SHA256:old, server offered SHA256:new",
         ),
-        SpiritError::vowp_incompatible("snapshot.schema", "expected vowp-snapshot/1"),
+        SpiritError::stackspirit_incompatible("snapshot.schema", "expected stackspirit-snapshot/1"),
     ] {
         let manager = ConnectionManager::default();
         let client = mock();
@@ -443,7 +443,7 @@ async fn parse_warnings_reach_the_manager_for_the_raw_document_drawer() {
         code: WireWarningCode::UnknownEnum,
         detail: "unknown value \"quota\"; shown as Unknown".to_owned(),
     };
-    let client = MockVowpClient::new(status, report).with_warnings(vec![warning.clone()]);
+    let client = MockStackspiritClient::new(status, report).with_warnings(vec![warning.clone()]);
     let manager = ConnectionManager::default();
     manager.connect(&client, host()).await.unwrap();
     assert_eq!(manager.last_status_warnings(), vec![warning.clone()]);
@@ -566,7 +566,7 @@ fn connect_stages_have_ui_labels() {
     for stage in [
         spirit_core::connection::ConnectStage::ResolvingHostKey,
         spirit_core::connection::ConnectStage::OpeningSsh,
-        spirit_core::connection::ConnectStage::CheckingVowp,
+        spirit_core::connection::ConnectStage::CheckingStackspirit,
         spirit_core::connection::ConnectStage::ReadingSnapshot,
     ] {
         assert!(!stage.label().is_empty());

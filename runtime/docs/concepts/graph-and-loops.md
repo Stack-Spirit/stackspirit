@@ -238,10 +238,10 @@ by the planner or the person creating the job.
 ```markdown
 ---
 job: example-graph
-owns: ["crates/vowp-graph/**"]
+owns: ["crates/stackspirit-graph/**"]
 must_not_touch: ["everything else"]
 needs_done: [setup-protocol]
-gates: [report, "cargo test -p vowp-graph", owns_respected, review]
+gates: [report, "cargo test -p stackspirit-graph", owns_respected, review]
 done_when: "report has status: done and every gate passes"
 ---
 
@@ -258,8 +258,8 @@ job: example-graph
 status: done            # done | partial | blocked
 branch: job/example-graph
 commits: [abc1234]
-tests: { command: "cargo test -p vowp-graph", passed: 31, failed: 0 }
-files_changed: [crates/vowp-graph/src/lib.rs]
+tests: { command: "cargo test -p stackspirit-graph", passed: 31, failed: 0 }
+files_changed: [crates/stackspirit-graph/src/lib.rs]
 open_items: []
 questions_for_owner: []
 ---

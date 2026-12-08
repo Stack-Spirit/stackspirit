@@ -215,7 +215,7 @@ fn walk(root: &Path) -> Vec<std::path::PathBuf> {
 
 #[test]
 fn fixtures_use_documentation_addresses_only() {
-    let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/vowp");
+    let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/stackspirit");
     for entry in std::fs::read_dir(directory).unwrap() {
         let path = entry.unwrap().path();
         if path.extension().and_then(|ext| ext.to_str()) != Some("json") {
@@ -250,7 +250,7 @@ fn fixtures_use_documentation_addresses_only() {
 
 #[test]
 fn provider_key_names_are_the_only_key_data_in_fixtures() {
-    let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/vowp");
+    let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/stackspirit");
     for entry in std::fs::read_dir(directory).unwrap() {
         let path = entry.unwrap().path();
         if path.extension().and_then(|ext| ext.to_str()) != Some("json") {

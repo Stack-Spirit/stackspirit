@@ -433,7 +433,7 @@ export function FormClusterDialog({ hosts, initial, onClose }: FormClusterDialog
           <input
             id={ids.backup}
             value={backupTarget}
-            placeholder="backup-host:/srv/vowp-backups"
+            placeholder="backup-host:/srv/stackspirit-backups"
             spellCheck={false}
             autoComplete="off"
             aria-invalid={Boolean(errors.backupTarget)}

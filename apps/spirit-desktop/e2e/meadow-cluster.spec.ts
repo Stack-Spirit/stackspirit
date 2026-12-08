@@ -135,9 +135,9 @@ test("two saved servers open the form and preview refuses without a fake cluster
   await expect(duplicate).toHaveCount(0);
   await expect(nodeB).toHaveAttribute("aria-invalid", "false");
 
-  await expect(dialog.getByLabel("Project name on Home")).toHaveValue("vowp");
+  await expect(dialog.getByLabel("Project name on Home")).toHaveValue("stackspirit");
   await dialog.getByLabel("Project checkout on Home").fill("/srv/code/stackspirit");
-  await dialog.getByLabel("Backup destination").fill("backup-host:/srv/vowp-backups");
+  await dialog.getByLabel("Backup destination").fill("backup-host:/srv/stackspirit-backups");
   await dialog.getByLabel("Confirm cluster changes").check();
   await expect(submit).toBeEnabled();
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Check that every VOWP crate packages cleanly and that every publish dry run works.
+# Check that every StackSpirit crate packages cleanly and that every publish dry run works.
 #
 # This script never publishes anything and never needs a crates.io token. It is the
 # repeatable form of the release package checks.
@@ -16,15 +16,15 @@ CARGO=${CARGO:-cargo}
 
 # Publish order: dependencies first.
 CRATES=(
-  vowp-protocol
-  vowp-agent
-  vowp-store
-  vowp-graph
-  vowp-tmux
-  vowp-adapters
-  vowp-core
-  vowp-daemon
-  vowp-cli
+  stackspirit-protocol
+  stackspirit-agent
+  stackspirit-store
+  stackspirit-graph
+  stackspirit-tmux
+  stackspirit-adapters
+  stackspirit-core
+  stackspirit-daemon
+  stackspirit-cli
 )
 
 usage() {
@@ -41,7 +41,7 @@ for tool in "$CARGO" grep awk; do
   command -v "$tool" >/dev/null 2>&1 || { echo "missing required tool: $tool" >&2; exit 1; }
 done
 
-WORK=$(mktemp -d "${TMPDIR:-/tmp}/vowp-check-packages.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/stackspirit-check-packages.XXXXXX")
 trap 'rm -rf "$WORK"' EXIT
 
 pass=0
@@ -58,11 +58,11 @@ patch_args_for() {
   PATCH_ARGS=()
   local deps=()
   case "$crate" in
-    vowp-protocol|vowp-tmux) ;;
-    vowp-agent|vowp-store|vowp-graph|vowp-adapters) deps=(vowp-protocol) ;;
-    vowp-core) deps=(vowp-protocol vowp-store vowp-graph vowp-tmux vowp-adapters) ;;
-    vowp-daemon) deps=(vowp-protocol vowp-store vowp-graph vowp-core vowp-tmux) ;;
-    vowp-cli) deps=(vowp-protocol vowp-agent vowp-store vowp-graph vowp-tmux vowp-adapters vowp-core) ;;
+    stackspirit-protocol|stackspirit-tmux) ;;
+    stackspirit-agent|stackspirit-store|stackspirit-graph|stackspirit-adapters) deps=(stackspirit-protocol) ;;
+    stackspirit-core) deps=(stackspirit-protocol stackspirit-store stackspirit-graph stackspirit-tmux stackspirit-adapters) ;;
+    stackspirit-daemon) deps=(stackspirit-protocol stackspirit-store stackspirit-graph stackspirit-core stackspirit-tmux) ;;
+    stackspirit-cli) deps=(stackspirit-protocol stackspirit-agent stackspirit-store stackspirit-graph stackspirit-tmux stackspirit-adapters stackspirit-core) ;;
     *) echo "internal error: no dependency map for $crate" >&2; exit 1 ;;
   esac
   local dep
@@ -97,10 +97,10 @@ check_file_list() {
   fi
 
   grep -qx 'Cargo.toml' "$list" || { say "  missing Cargo.toml"; bad=1; }
-  if [ "$crate" = "vowp-cli" ]; then
-    grep -qx 'crates/vowp-cli/README.md' "$list" || { say "  missing crates/vowp-cli/README.md"; bad=1; }
-    grep -q '^crates/vowp-cli/src/' "$list" || { say "  missing crates/vowp-cli/src/"; bad=1; }
-    grep -qx 'crates/vowp-cli/src/main.rs' "$list" || { say "  missing crates/vowp-cli/src/main.rs"; bad=1; }
+  if [ "$crate" = "stackspirit-cli" ]; then
+    grep -qx 'crates/stackspirit-cli/README.md' "$list" || { say "  missing crates/stackspirit-cli/README.md"; bad=1; }
+    grep -q '^crates/stackspirit-cli/src/' "$list" || { say "  missing crates/stackspirit-cli/src/"; bad=1; }
+    grep -qx 'crates/stackspirit-cli/src/main.rs' "$list" || { say "  missing crates/stackspirit-cli/src/main.rs"; bad=1; }
     grep -qx 'framework/templates/AGENTS.md' "$list" || { say "  missing embedded framework files"; bad=1; }
   else
     grep -qx 'README.md' "$list" || { say "  missing README.md"; bad=1; }
@@ -109,7 +109,7 @@ check_file_list() {
   return "$bad"
 }
 
-say "VOWP package checks (dry run only; nothing is published)"
+say "StackSpirit package checks (dry run only; nothing is published)"
 say "workspace: $ROOT"
 say ""
 

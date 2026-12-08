@@ -24,7 +24,7 @@ Exported by `stackspirit schema NodeKind` and generated from the protocol types 
     },
     {
       "const": "agent",
-      "description": "An enrolled `vowp agent` node.",
+      "description": "An enrolled `stackspirit agent` node.",
       "type": "string"
     }
   ],

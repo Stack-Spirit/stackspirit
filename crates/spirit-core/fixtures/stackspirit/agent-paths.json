@@ -1,0 +1,8 @@
+[
+  {
+    "project": "stackspirit",
+    "local_root": "/Users/example/src/stackspirit",
+    "worktree_root": "/Users/example/.stackspirit-agent/worktrees",
+    "allow": ["src"]
+  }
+]

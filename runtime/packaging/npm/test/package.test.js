@@ -99,8 +99,6 @@ test("packed_tarballs_contain_only_runtime_files", () => {
       "package/LICENSE",
       "package/bin/stackspirit",
       "package/bin/stackspirit-daemon",
-      "package/bin/vowp",
-      "package/bin/vowp-daemon",
       "package/package.json",
     ]);
     for (const line of lines.filter((entry) => entry.includes("package/bin/"))) {
@@ -113,8 +111,6 @@ test("packed_tarballs_contain_only_runtime_files", () => {
     "package/README.md",
     "package/bin/stackspirit-daemon.js",
     "package/bin/stackspirit.js",
-    "package/bin/vowp-daemon.js",
-    "package/bin/vowp.js",
     "package/lib/launch.js",
     "package/package.json",
   ]);
@@ -141,16 +137,16 @@ function buildWith(mutate, { version = f.VERSION } = {}) {
 }
 
 test("build script refuses a missing binary", () => {
-  const result = buildWith((key, dir) => key === "darwin-x64" && fs.rmSync(path.join(dir, "vowp-daemon")));
+  const result = buildWith((key, dir) => key === "darwin-x64" && fs.rmSync(path.join(dir, "stackspirit-daemon")));
   assert.notEqual(result.status, 0);
-  assert.match(result.stderr, /missing vowp-daemon/);
+  assert.match(result.stderr, /missing stackspirit-daemon/);
 });
 
 test("build script refuses a symlink", () => {
   const result = buildWith((key, dir) => {
     if (key !== "linux-x64") return;
-    fs.rmSync(path.join(dir, "vowp"));
-    fs.symlinkSync("stackspirit", path.join(dir, "vowp"));
+    fs.rmSync(path.join(dir, "stackspirit-daemon"));
+    fs.symlinkSync("stackspirit", path.join(dir, "stackspirit-daemon"));
   });
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /symlink/);

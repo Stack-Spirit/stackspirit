@@ -1,11 +1,11 @@
 //! The thin `spirit` command line over [`spirit_core`].
 //!
-//! The CLI owns no VOWP, SSH or view logic: hosts, command execution, fixtures and
+//! The CLI owns no STACKSPIRIT, SSH or view logic: hosts, command execution, fixtures and
 //! view models all come from `spirit-core`. It adds only argument parsing, a small
 //! app-private config directory, human formatting, and typed process exit codes.
 //!
 //! This crate has no Tauri, React or desktop-app dependency and never reads a
-//! provider key, a `.env` file, or `~/.vowp`.
+//! provider key, a `.env` file, or `~/.stackspirit`.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]

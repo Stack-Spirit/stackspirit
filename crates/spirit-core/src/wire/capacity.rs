@@ -200,7 +200,7 @@ pub struct CapacitySnapshot {
     pub min_disk_bytes: u64,
 }
 
-/// Output of `vowp capacity report`.
+/// Output of `stackspirit capacity report`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CapacityReport {
     /// When the report was generated.
@@ -228,7 +228,7 @@ pub struct CapacityReport {
 /// The `capacity report` document plus the two CLI-only extras.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CapacityReportDoc {
-    /// The flat VOWP capacity report.
+    /// The flat StackSpirit capacity report.
     #[serde(flatten)]
     pub report: CapacityReport,
     /// Effective provider concurrency caps (CLI extra).

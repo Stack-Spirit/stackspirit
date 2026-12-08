@@ -78,6 +78,7 @@ fn ready_view(session: &ChatSessionId) -> ChatSessionView {
         ownership: None,
         access: ChatAccess::Owner,
         writer: None,
+        harness: None,
     }
 }
 
@@ -171,6 +172,12 @@ impl ChatTransport for FakeTransport {
     async fn stop(&self, session: &ChatSessionId) -> Result<ChatSessionView, SpiritError> {
         let name = session.as_wire();
         self.record(format!("stop:{name}"));
+        Ok(ready_view(session))
+    }
+
+    async fn compact(&self, session: &ChatSessionId) -> Result<ChatSessionView, SpiritError> {
+        let name = session.as_wire();
+        self.record(format!("compact:{name}"));
         Ok(ready_view(session))
     }
 
@@ -385,12 +392,12 @@ struct PanickingPreferences;
 
 impl ChatPreferencesSource for PanickingPreferences {
     fn resolve(&self) -> Result<ChatPreferences, spirit_core::engine::chat::ChatSettingsError> {
-        panic!("VOWP sessions must not consult the harness default");
+        panic!("STACKSPIRIT sessions must not consult the harness default");
     }
 }
 
 #[tokio::test]
-async fn vowp_sessions_and_provisioning_bypass_the_harness_default() {
+async fn stackspirit_sessions_and_provisioning_bypass_the_harness_default() {
     let directory = tempfile::tempdir().unwrap();
     let registry = Arc::new(HarnessRegistry::new(directory.path().join("harnesses")));
     let delegate = Arc::new(FakeTransport::new());
@@ -750,6 +757,15 @@ mod permission {
             .await
             .unwrap();
         let view = wait_for(rig, |v| v.pending_permissions.is_some()).await;
+        // The adapter publishes the prompt before it registers with the gate; wait for
+        // the registration so a response cannot race it and be dropped as unknown.
+        let gate = rig.provider.permission_gate();
+        for _ in 0..300 {
+            if gate.has_pending() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
         (pending_id(&view).unwrap(), view)
     }
 

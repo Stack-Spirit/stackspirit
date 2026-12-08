@@ -5,12 +5,12 @@ use serde::{Deserialize, Serialize};
 use crate::error::{SpiritError, SpiritErrorCode, code_for_exit};
 use crate::wire::enums::ErrorKind;
 
-/// The body of a VOWP `--json` error.
+/// The body of a StackSpirit `--json` error.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ErrorBody {
     /// Stable machine class.
     pub kind: ErrorKind,
-    /// Human message; VOWP guarantees no secret.
+    /// Human message; StackSpirit guarantees no secret.
     pub message: String,
     /// Optional next step.
     pub hint: Option<String>,

@@ -21,7 +21,7 @@ export function sessionFixtures(): SessionCardView[] {
   return [
     {
       id: EXPORT_SESSION_ID,
-      project: "vowp",
+      project: "stackspirit",
       job_id: "ss-2-desktop-shell",
       role: "worker",
       title: "Desktop shell",
@@ -33,7 +33,7 @@ export function sessionFixtures(): SessionCardView[] {
     },
     {
       id: IDLE_SESSION_ID,
-      project: "vowp",
+      project: "stackspirit",
       job_id: null,
       role: null,
       title: "Imported session",

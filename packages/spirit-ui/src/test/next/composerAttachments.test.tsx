@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -84,20 +84,20 @@ describe("composer attachments", () => {
 });
 
 describe("reasoning effort", () => {
-  it("opens a two-row menu, defaults to Medium-or-better effort and sends the variant", async () => {
+  it("opens one popover with Model and Reasoning sections, defaults to Medium-or-better effort and sends the variant", async () => {
     const { user, onSend } = setup(FLASH);
     // Default effort is never None: FLASH declares low/high, so it starts on High.
-    expect(screen.getByTestId("composer-model")).toHaveTextContent("DeepSeek-V4.1-Flash · High");
+    expect(screen.getByTestId("composer-model")).toHaveTextContent("DeepSeek-V4.1-Flash High");
     await user.click(screen.getByTestId("composer-model"));
-    expect(screen.getByTestId("composer-model-row")).toHaveTextContent("Model");
-    const effortRow = screen.getByTestId("composer-effort-row");
-    expect(effortRow).toHaveTextContent("Effort");
-    expect(effortRow).toHaveTextContent("High");
-    await user.click(effortRow);
+    const popover = screen.getByTestId("model-picker-popover");
+    expect(within(popover).getByTestId("composer-row-model")).toHaveTextContent("Model");
+    expect(screen.getByTestId("composer-row-reasoning")).toHaveTextContent("Reasoning");
+    expect(screen.getByTestId("composer-row-reasoning")).toHaveTextContent("High");
+    await user.click(screen.getByTestId("composer-row-reasoning"));
     expect(screen.getByTestId("reasoning-effort")).toBeInTheDocument();
-    expect(screen.getByTestId("reasoning-high")).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByTestId("reasoning-high")).toHaveAttribute("data-selected", "true");
     await user.click(screen.getByTestId("reasoning-low"));
-    expect(screen.getByTestId("composer-model")).toHaveTextContent("DeepSeek-V4.1-Flash · Low");
+    expect(screen.getByTestId("composer-model")).toHaveTextContent("DeepSeek-V4.1-Flash Low");
     await user.keyboard("{Escape}");
     await user.type(screen.getByLabelText("Message"), "go{Enter}");
     await waitFor(() => expect(onSend).toHaveBeenCalled());
@@ -111,12 +111,11 @@ describe("reasoning effort", () => {
     expect(defaultVariant([])).toBeNull();
   });
 
-  it("hides the Effort row for models without reasoning variants", async () => {
+  it("hides the Reasoning section for models without reasoning variants", async () => {
     const { user } = setup(PLAIN);
     await user.click(screen.getByTestId("composer-model"));
     expect(screen.getByTestId("model-picker-popover")).toBeInTheDocument();
-    expect(screen.getByTestId("composer-model-row")).toBeInTheDocument();
-    expect(screen.queryByTestId("composer-effort-row")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("composer-row-reasoning")).not.toBeInTheDocument();
     expect(screen.queryByTestId("reasoning-effort")).not.toBeInTheDocument();
   });
 });

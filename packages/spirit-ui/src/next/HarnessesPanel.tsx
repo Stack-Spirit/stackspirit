@@ -2,7 +2,6 @@ import {
   useCallback,
   useEffect,
   useId,
-  useMemo,
   useRef,
   useState,
   type FormEvent,
@@ -10,27 +9,42 @@ import {
 
 import { toSpiritError, type SpiritError } from "../bridge/errors";
 import type {
-  ChatBridgeSurface,
   HarnessesSurface,
   SpiritBridge,
 } from "../bridge/SpiritBridge";
 import type {
-  ChatHarnessGateView,
-  ChatHarnessSettingsView,
   EngineStatus,
   HarnessAuthMode,
-  HarnessBinaryState,
+  HarnessCardStatus,
   HarnessConnectStarted,
   HarnessListView,
   HarnessManifest as WireHarnessManifest,
+  HarnessProbe,
   HarnessProbeReport,
   HarnessProtocol,
-  HarnessReadiness,
   HarnessTarget,
+  ConnectionScope,
+  HarnessConnectionEntry,
   KeyStatus,
   ModelChoice,
 } from "../bridge/wire";
 import { engineProviders, providerLabel, providerOptions } from "../domain/engine";
+import {
+  AUTH_MODE_LABELS,
+  buildOpenCodeCatalog,
+  filterProviders,
+  type ProviderEntry,
+  sortProviders,
+} from "../domain/providerCatalog";
+import { Dialog, EmptyState, MenuGroup, Row, ScrollRegion } from "../ui";
+import { HarnessLoginTerminal } from "./HarnessLoginTerminal";
+import { BrandIcon, MachineIcon } from "./HarnessIcons";
+
+const PROVIDER_GROUPS: { state: ProviderEntry["state"]; label: string }[] = [
+  { state: "connected", label: "Connected" },
+  { state: "available", label: "Available" },
+  { state: "unavailable", label: "Unavailable" },
+];
 
 /**
  * The explicit capability split from `spirit_core::harnesses::HarnessSurface`.
@@ -71,11 +85,14 @@ export type HarnessesBridge = Pick<SpiritBridge, "kind" | "preview"> & {
   harnesses?: HarnessesSurface;
   /** Provider keys are managed through the engine; absent on a read-only bridge. */
   engine?: SpiritBridge["engine"];
-  /**
-   * The chat default surface. Both methods must be present to show the control;
-   * older and read-only bridges may omit one or both.
-   */
-  chat?: Partial<Pick<ChatBridgeSurface, "harnessSettings" | "setDefaultHarness">>;
+  /** The embedded terminal that runs harness logins; absent on bridges without a PTY. */
+  terminal?: SpiritBridge["terminal"];
+  /** Persisted connection state (instant, never probes); absent on older bridges. */
+  loadCachedHarnesses?: SpiritBridge["loadCachedHarnesses"];
+  /** Re-probes every harness on both machines and persists the result. */
+  probeHarnesses?: SpiritBridge["probeHarnesses"];
+  /** Detaches a harness on both / This Mac / Server. */
+  disconnectHarness?: SpiritBridge["disconnectHarness"];
 };
 
 export interface HarnessesPanelProps {
@@ -87,12 +104,22 @@ export interface HarnessesPanelProps {
   homeLabel?: string;
   /** Optional shortcut shown when no Home VPS is connected. */
   onRequestConnectServer?: () => void;
+  /** Jump to chat with a pre-filled prompt (wired from Settings). */
+  onOpenChat?: (prompt: string) => void;
 }
 
 type ProbeEntry =
   | { state: "loading" }
   | { state: "ready"; report: HarnessProbeReport }
   | { state: "error"; error: SpiritError };
+
+/** A login running in the embedded terminal. */
+interface LoginSession {
+  manifest: HarnessManifest;
+  target: HarnessTarget;
+  started: HarnessConnectStarted;
+  finished: boolean;
+}
 
 interface ConnectResult {
   name: string;
@@ -173,17 +200,72 @@ function targetLabel(target: HarnessTarget, homeLabel: string): string {
   return target === "local" ? "Local · this Mac" : homeLabel;
 }
 
-function readinessLabel(readiness: HarnessReadiness, binary: HarnessBinaryState): string {
-  switch (readiness) {
-    case "ready":
-      return "Ready";
-    case "install_required":
-      return "Not installed";
-    case "auth_required":
-      return "Sign-in needed";
-    default:
-      return binary === "found" ? "Installed · sign-in not checked" : "Status unknown";
-  }
+export const HARNESSES_BANNER =
+  "Orchestrate StackSpirit from any harness via the StackSpirit MCP, and run workers on any connected harness. Badges show which harnesses StackSpirit can also host directly as built-in orchestrators.";
+
+export const ADD_HARNESS_PROMPT =
+  "Help me add a coding harness to StackSpirit that is not in the Harnesses list. " +
+  "Ask me for its name and the command that starts it, then work out its install command, " +
+  "sign-in command and whether it speaks ACP or only runs in a terminal. " +
+  "Propose a custom harness manifest (no keys or tokens in it) for me to confirm, " +
+  "and tell me how to connect it to StackSpirit through the StackSpirit MCP.";
+
+/** Popularity order; the host's `harness_popularity_rank` uses the same list. */
+const HARNESS_POPULARITY = [
+  "opencode",
+  "claude-code",
+  "codex",
+  "cursor-cli",
+  "antigravity",
+  "gemini-cli",
+  "grok-build",
+];
+
+/** A probe that never answers must not leave a card on "Checking…" forever. */
+type TargetChoice = ConnectionScope;
+
+const TARGET_LABELS: Record<TargetChoice, string> = {
+  both: "Both",
+  local: "This Mac",
+  remote: "Server",
+};
+
+function scopeTargets(scope: TargetChoice, homeConnected: boolean): HarnessTarget[] {
+  if (scope === "local") return ["local"];
+  if (scope === "remote") return ["home_vps"];
+  return homeConnected ? ["local", "home_vps"] : ["local"];
+}
+
+function connectedOn(
+  connection: HarnessConnectionEntry["connection"],
+  side: "local" | "remote",
+): boolean {
+  return connection === "both" || connection === side;
+}
+
+const PROBE_TIMEOUT_MS = 20_000;
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject({
+        code: "timeout",
+        message: "The status check timed out.",
+        hint: null,
+        retryable: true,
+      } satisfies SpiritError);
+    }, ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error: unknown) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
 }
 
 function upsertKey(statuses: KeyStatus[], next: KeyStatus): KeyStatus[] {
@@ -198,12 +280,6 @@ function providerKeyLabel(status: KeyStatus): string {
   if (status.state === "invalid") return "Invalid key";
   if (status.state === "unverified") return "Unverified";
   return "Not connected";
-}
-
-function providerKeyTone(status: KeyStatus): string {
-  if (status.state === "saved" && status.last_checked_at !== null) return "nx-chip--server";
-  if (status.state === "invalid") return "nx-chip--warn";
-  return "nx-chip--muted";
 }
 
 const MAX_CHAT_ARGV_COUNT = 16;
@@ -248,7 +324,7 @@ function validateChatArgv(args: string[]): SpiritError | null {
     const lower = arg.toLowerCase();
     if (arg.includes("-----BEGIN") || CHAT_ARGV_SECRET_PREFIXES.some((p) => lower.startsWith(p))) {
       return invalidInput(
-        "Chat launch arguments must not contain secret material; keys belong in the key store or VOWP secret vault.",
+        "Chat launch arguments must not contain secret material; keys belong in the key store or StackSpirit secret vault.",
       );
     }
   }
@@ -319,32 +395,54 @@ function buildManifest(form: FormState): HarnessManifest {
   };
 }
 
-function ProbeStatus({ entry }: { entry: ProbeEntry | undefined }) {
-  if (!entry) {
-    return <span className="nx-form__hint">Not checked.</span>;
+function cardStatus(probe: HarnessProbe): HarnessCardStatus {
+  if (probe.status) return probe.status;
+  if (probe.readiness === "ready") return "ready";
+  if (probe.readiness === "auth_required" || probe.binary === "found") {
+    return "installed_needs_signin";
   }
-  if (entry.state === "loading") {
-    return (
-      <span className="nx-form__hint" role="status">
-        Checking…
-      </span>
-    );
+  return "not_installed";
+}
+
+/** One concise status line. Never more than a short phrase plus an optional version. */
+function ProbeStatus({
+  entry,
+  bundled = false,
+  onRetry,
+}: {
+  entry: ProbeEntry | undefined;
+  bundled?: boolean;
+  onRetry?: () => void;
+}) {
+  if (!entry || entry.state === "loading") {
+    return <span role="status">Checking…</span>;
   }
   if (entry.state === "error") {
     return (
       <span className="nx-form__error">
         Check failed: {entry.error.message}
+        {onRetry ? (
+          <>
+            {" · "}
+            <button type="button" className="nx-btn nx-btn--quiet nx-btn--sm" onClick={onRetry}>
+              Retry
+            </button>
+          </>
+        ) : null}
       </span>
     );
   }
   const { probe } = entry.report;
-  return (
-    <span>
-      <strong>{readinessLabel(probe.readiness, probe.binary)}</strong>
-      {probe.version ? <span className="nx-form__hint"> · {probe.version}</span> : null}
-      <span className="nx-form__hint"> {probe.auth_detail}</span>
-    </span>
-  );
+  const status = cardStatus(probe);
+  if (status === "ready") {
+    return (
+      <span>
+        <strong>Ready</strong>
+        {bundled ? " · bundled engine" : probe.version ? ` · ${probe.version}` : ""}
+      </span>
+    );
+  }
+  return <span>{status === "installed_needs_signin" ? "Sign-in needed" : "Not installed"}</span>;
 }
 
 /**
@@ -355,23 +453,32 @@ function ProbeStatus({ entry }: { entry: ProbeEntry | undefined }) {
  * `engine.storeKey`, the draft is cleared immediately, and no notice or error ever
  * echoes it. Without an engine surface the card says so instead of pretending.
  */
-function OpenCodeProviders({ engine }: { engine?: SpiritBridge["engine"] }) {
+function OpenCodeProviders({
+  engine,
+  localProbe,
+  refreshToken = 0,
+}: {
+  engine?: SpiritBridge["engine"];
+  localProbe?: ProbeEntry;
+  /** Bumped after a harness sign-in re-probe so the engine catalog is re-read. */
+  refreshToken?: number;
+}) {
+  const [query, setQuery] = useState("");
+  const searchId = useId();
   const [status, setStatus] = useState<EngineStatus | null>(null);
   const [keys, setKeys] = useState<KeyStatus[]>([]);
   const [models, setModels] = useState<ModelChoice[]>([]);
   const [loading, setLoading] = useState(Boolean(engine));
   const [loadError, setLoadError] = useState<SpiritError | null>(null);
-  const [editing, setEditing] = useState<string | null>(null);
+  // Layered popups: "Add provider" (search + list) opens "Connect <provider>" above it.
+  const [addOpen, setAddOpen] = useState(false);
+  const [keyFor, setKeyFor] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [removeId, setRemoveId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<SpiritError | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
-  // The provider list is a bounded scroll region inside OpenCode. It stays expanded by
-  // default but can be folded so every other harness remains visible in the modal.
-  const [providersOpen, setProvidersOpen] = useState(true);
-  const providerListId = useId();
 
   useEffect(() => {
     if (!engine) return;
@@ -398,14 +505,37 @@ function OpenCodeProviders({ engine }: { engine?: SpiritBridge["engine"] }) {
     return () => {
       cancelled = true;
     };
-  }, [engine, reloadToken]);
+  }, [engine, reloadToken, refreshToken]);
 
   const options = providerOptions(models, keys, engineProviders(status));
-  const runtimeConnected = new Set(
-    engineProviders(status)
-      .filter((provider) => provider.connected === true)
-      .map((provider) => provider.id),
-  );
+  const probeReport = localProbe?.state === "ready" ? localProbe.report.probe : null;
+  const catalog = buildOpenCodeCatalog({
+    target: "local",
+    engineProviders: engineProviders(status),
+    probe: probeReport,
+  });
+  // One list: every provider the owner can add a key for, with the catalog's honest
+  // model count, auth mode and state. A saved key is local evidence of a connection.
+  const merged: ProviderEntry[] = options.map((option) => {
+    const known = catalog.find((entry) => entry.id === option.id);
+    const base: ProviderEntry = known ?? {
+      id: option.id,
+      name: option.label,
+      modelCount: null,
+      freeModelCount: 0,
+      authMode: "api_key",
+      state: "available",
+      evidence: "Not in the engine catalog yet; a key can still be added.",
+    };
+    const hasKey = keys.some((key) => key.provider === option.id && key.state !== "missing");
+    return hasKey && base.state !== "connected"
+      ? { ...base, state: "connected", evidence: "A provider key is saved on this Mac." }
+      : { ...base, name: option.label };
+  });
+  for (const entry of catalog) {
+    if (!merged.some((item) => item.id === entry.id)) merged.push(entry);
+  }
+  const shown = filterProviders(sortProviders(merged), query);
 
   function statusFor(provider: string): KeyStatus | null {
     return (
@@ -436,7 +566,9 @@ function OpenCodeProviders({ engine }: { engine?: SpiritBridge["engine"] }) {
         verified = { provider, state: "unverified", last_checked_at: null };
       }
       setKeys((current) => upsertKey(current, verified));
-      setEditing(null);
+      setKeyFor(null);
+      setAddOpen(false);
+      setQuery("");
       setNotice(
         verified.state === "saved"
           ? `${label} connected and verified inside OpenCode.`
@@ -495,74 +627,164 @@ function OpenCodeProviders({ engine }: { engine?: SpiritBridge["engine"] }) {
     }
   }
 
-  function startEditing(provider: string): void {
-    setEditing(provider);
+  function openKeyDialog(provider: string): void {
+    setKeyFor(provider);
     setDraft("");
     setError(null);
     setNotice(null);
   }
 
+  const allConnected = merged.filter((entry) => entry.state === "connected");
+  const addable = shown.filter((entry) => entry.state !== "connected");
+  const keyEntry = keyFor ? (merged.find((entry) => entry.id === keyFor) ?? null) : null;
+  const keySaved = keyFor ? statusFor(keyFor) : null;
+
+  function closeAdd(): void {
+    setAddOpen(false);
+    setQuery("");
+  }
+
+  function closeKey(): void {
+    setKeyFor(null);
+    setDraft("");
+    setError(null);
+  }
+
+  function countText(entry: ProviderEntry): string {
+    return entry.modelCount === null
+      ? "models not counted"
+      : `${entry.modelCount} model${entry.modelCount === 1 ? "" : "s"}`;
+  }
+
+  function connectedRow(entry: ProviderEntry) {
+    const saved = statusFor(entry.id);
+    const isBusy = busy === entry.id;
+    const removing = removeId === entry.id;
+    return (
+      <div key={entry.id} data-testid={`opencode-provider-${entry.id}`} data-state={entry.state}>
+        <Row
+          lines={2}
+          title={<strong>{entry.name}</strong>}
+          detail={
+            <>
+              {countText(entry)} · {AUTH_MODE_LABELS[entry.authMode]}
+              {saved ? ` · ${providerKeyLabel(saved)}` : ""}
+            </>
+          }
+          meta={
+            saved ? (
+              <span className="nx-provider-row__actions">
+                <button
+                  type="button"
+                  className="nx-btn nx-btn--quiet nx-btn--sm"
+                  onClick={() => void verify(entry.id)}
+                  disabled={isBusy}
+                  aria-label={`Verify ${entry.name} key`}
+                >
+                  {isBusy ? "Verifying…" : "Verify key"}
+                </button>
+                <button
+                  type="button"
+                  className="nx-btn nx-btn--quiet nx-btn--sm"
+                  onClick={() => openKeyDialog(entry.id)}
+                  disabled={isBusy}
+                  aria-label={`Manage ${entry.name} key`}
+                >
+                  Manage
+                </button>
+                {removing ? (
+                  <>
+                    <button
+                      type="button"
+                      className="nx-btn nx-btn--quiet nx-btn--sm"
+                      onClick={() => void remove(entry.id)}
+                      disabled={isBusy}
+                    >
+                      {isBusy ? "Removing…" : "Confirm remove"}
+                    </button>
+                    <button
+                      type="button"
+                      className="nx-btn nx-btn--quiet nx-btn--sm"
+                      onClick={() => setRemoveId(null)}
+                      disabled={isBusy}
+                    >
+                      Cancel
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    className="nx-btn nx-btn--quiet nx-btn--sm"
+                    onClick={() => setRemoveId(entry.id)}
+                    disabled={isBusy}
+                    aria-label={`Remove ${entry.name} key`}
+                  >
+                    Remove key
+                  </button>
+                )}
+              </span>
+            ) : (
+              <span className="nx-chip nx-chip--tiny nx-chip--server">Connected</span>
+            )
+          }
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="nx-harness__providers" data-testid="harness-opencode-providers">
-      <div className="nx-harness__providers-head">
+      <div className="ui-providers__head">
+        <h4 className="ui-providers__title">Providers</h4>
+        <span className="nx-chip nx-chip--tiny nx-chip--server">Inside OpenCode</span>
+        {merged.some((entry) => entry.state === "connected") ? (
+          <span className="nx-chip nx-chip--tiny nx-chip--local" data-testid="harness-opencode-connected-count">
+            {merged.filter((entry) => entry.state === "connected").length} connected
+          </span>
+        ) : null}
         <button
           type="button"
-          className="nx-harness__providers-toggle"
-          aria-expanded={providersOpen}
-          aria-controls={providerListId}
-          onClick={() => setProvidersOpen((open) => !open)}
-          data-testid="harness-opencode-providers-toggle"
+          className="ui-providers__add"
+          onClick={() => setAddOpen(true)}
+          disabled={!engine}
+          aria-haspopup="dialog"
+          aria-label="Add provider"
+          data-testid="harness-opencode-add-provider"
         >
-          <span
-            className={`nx-harness__chevron${providersOpen ? " nx-harness__chevron--open" : ""}`}
-            aria-hidden="true"
-          >
-            <svg width="12" height="12" viewBox="0 0 16 16">
-              <path d="M6 4.5 10 8l-4 3.5Z" fill="currentColor" />
-            </svg>
-          </span>
-          <span>Providers</span>
+          <span aria-hidden="true">+</span> Add provider
         </button>
-        <span className="nx-chip nx-chip--tiny nx-chip--server">Inside OpenCode</span>
       </div>
       <p className="nx-form__hint">
-        OpenCode is the default harness. Add or manage the provider keys it uses — DeepSeek,
-        OpenRouter, Anthropic API, OpenAI API, Google and more. Keys stay in this Mac&apos;s
-        private provider-key file and are never sent to your server.
+        Keys stay in this Mac&apos;s private provider-key file and are never sent to your server.
       </p>
 
-      {providersOpen ? (
-        <div
-          id={providerListId}
-          className="nx-harness__provider-scroll"
-          data-testid="harness-opencode-provider-scroll"
-          role="region"
-          aria-label="OpenCode provider list"
-          tabIndex={0}
-        >
-          {!engine ? (
+      {!engine ? (
         <div data-testid="harness-opencode-providers-unavailable">
-          <p className="nx-form__hint">
-            Provider keys are managed by the running engine in the desktop app. This bridge has
-            no engine surface, so StackSpirit does not pretend to add or verify a key here.
-          </p>
-          <div className="nx-harness__provider-chips">
-            {providerOptions([], [], []).map((provider) => (
-              <span className="nx-chip nx-chip--tiny nx-chip--muted" key={provider.id}>
-                {provider.label}
-              </span>
-            ))}
-          </div>
+          <EmptyState
+            title="Provider keys need the desktop engine"
+            description="Provider keys are managed by the running engine in the desktop app. This bridge has no engine surface, so StackSpirit does not pretend to add or verify a key here."
+          />
         </div>
       ) : loading ? (
         <p className="nx-form__hint" role="status">
           Reading OpenCode providers…
         </p>
       ) : loadError ? (
-        <p className="nx-form__error" role="alert">
-          {loadError.message}
-          {loadError.hint ? <span className="nx-form__hint"> {loadError.hint}</span> : null}
-        </p>
+        <div role="alert" data-testid="harness-opencode-providers-error">
+          <EmptyState
+            title={loadError.message}
+            description={loadError.hint ?? undefined}
+            action={
+              <button
+                type="button"
+                className="nx-btn nx-btn--quiet nx-btn--sm"
+                onClick={() => setReloadToken((token) => token + 1)}
+              >
+                Try again
+              </button>
+            }
+          />
+        </div>
       ) : (
         <>
           {status ? (
@@ -571,511 +793,171 @@ function OpenCodeProviders({ engine }: { engine?: SpiritBridge["engine"] }) {
               {status.selected_model ? ` · current model ${status.selected_model.label}` : ""}
             </p>
           ) : null}
-          <ul className="nx-provider__list" aria-label="OpenCode model providers">
-            {options.map((provider) => {
-              const saved = statusFor(provider.id);
-              const connected = saved !== null || runtimeConnected.has(provider.id);
-              const isBusy = busy === provider.id;
-              const removing = removeId === provider.id;
-              return (
-                <li
-                  className="nx-provider-row"
-                  key={provider.id}
-                  data-testid={`opencode-provider-${provider.id}`}
-                >
-                  <div className="nx-provider-row__head">
-                    <div className="nx-provider-row__name">
-                      <strong>{provider.label}</strong>
-                      <span
-                        className={
-                          connected
-                            ? "nx-chip nx-chip--tiny nx-chip--server"
-                            : "nx-chip nx-chip--tiny nx-chip--muted"
-                        }
-                      >
-                        {connected ? "Connected" : "Not connected"}
-                      </span>
-                      {saved ? (
-                        <span className={`nx-chip nx-chip--tiny ${providerKeyTone(saved)}`}>
-                          {providerKeyLabel(saved)}
-                        </span>
-                      ) : null}
-                    </div>
-                    <div className="nx-provider-row__actions">
-                      {saved ? (
-                        <>
-                          <button
-                            type="button"
-                            className="nx-btn nx-btn--quiet nx-btn--sm"
-                            onClick={() => void verify(provider.id)}
-                            disabled={isBusy}
-                            aria-label={`Verify ${provider.label} key`}
-                          >
-                            {isBusy ? "Verifying…" : "Verify key"}
-                          </button>
-                          <button
-                            type="button"
-                            className="nx-btn nx-btn--quiet nx-btn--sm"
-                            onClick={() =>
-                              editing === provider.id
-                                ? setEditing(null)
-                                : startEditing(provider.id)
-                            }
-                            disabled={isBusy}
-                            aria-expanded={editing === provider.id}
-                            aria-label={`Replace ${provider.label} key`}
-                          >
-                            Replace key
-                          </button>
-                          {removing ? (
-                            <>
-                              <button
-                                type="button"
-                                className="nx-btn nx-btn--quiet nx-btn--sm"
-                                onClick={() => void remove(provider.id)}
-                                disabled={isBusy}
-                              >
-                                {isBusy ? "Removing…" : "Confirm remove"}
-                              </button>
-                              <button
-                                type="button"
-                                className="nx-btn nx-btn--quiet nx-btn--sm"
-                                onClick={() => setRemoveId(null)}
-                                disabled={isBusy}
-                              >
-                                Cancel
-                              </button>
-                            </>
-                          ) : (
-                            <button
-                              type="button"
-                              className="nx-btn nx-btn--quiet nx-btn--sm"
-                              onClick={() => setRemoveId(provider.id)}
-                              disabled={isBusy}
-                              aria-label={`Remove ${provider.label} key`}
-                            >
-                              Remove key
-                            </button>
-                          )}
-                        </>
-                      ) : (
-                        <button
-                          type="button"
-                          className="nx-btn nx-btn--sm"
-                          onClick={() =>
-                            editing === provider.id
-                              ? setEditing(null)
-                              : startEditing(provider.id)
-                          }
-                          disabled={isBusy}
-                          aria-expanded={editing === provider.id}
-                          aria-label={`Connect ${provider.label}`}
-                        >
-                          {editing === provider.id ? "Cancel" : "Connect"}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  {editing === provider.id ? (
-                    <form
-                      className="nx-provider-form"
-                      onSubmit={(event) => {
-                        event.preventDefault();
-                        void save(provider.id);
-                      }}
-                    >
-                      <label className="nx-field">
-                        <span>API key for {provider.label}</span>
-                        <input
-                          type="password"
-                          value={draft}
-                          onChange={(event) => setDraft(event.target.value)}
-                          aria-label={`API key for ${provider.label}`}
-                          autoComplete="new-password"
-                          spellCheck={false}
-                          placeholder="Paste the provider key"
-                        />
-                      </label>
-                      <div className="nx-provider-form__actions">
-                        <button type="submit" className="nx-btn nx-btn--sm" disabled={isBusy}>
-                          {isBusy ? "Saving…" : "Save key"}
-                        </button>
-                        <button
-                          type="button"
-                          className="nx-btn nx-btn--quiet nx-btn--sm"
-                          onClick={() => setEditing(null)}
-                          disabled={isBusy}
-                        >
-                          Cancel
-                        </button>
-                        <span className="nx-form__hint">
-                          Stored locally; OpenCode uses it for {provider.label}.
-                        </span>
-                      </div>
-                    </form>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ul>
+          <MenuGroup label={`Connected${allConnected.length ? ` · ${allConnected.length}` : ""}`}>
+            {allConnected.length === 0 ? (
+              <div className="ui-providers__empty" role="status" data-testid="harness-opencode-no-connected">
+                <EmptyState
+                  title="No providers connected"
+                  description="Use Add provider to connect one with an API key."
+                />
+              </div>
+            ) : (
+              allConnected.map(connectedRow)
+            )}
+          </MenuGroup>
         </>
       )}
-        </div>
-      ) : null}
 
       {notice ? (
         <p className="nx-form__hint" role="status" data-testid="harness-opencode-provider-notice">
           {notice}
         </p>
       ) : null}
-      {error ? (
+      {error && !keyFor ? (
         <p className="nx-form__error" role="alert">
           {error.message}
         </p>
       ) : null}
+
+      <Dialog
+        open={addOpen}
+        onClose={closeAdd}
+        title="Add provider"
+        description="Pick a provider, then paste its API key."
+        data-testid="harness-add-provider-dialog"
+        toolbar={
+          <input
+            id={searchId}
+            type="search"
+            className="nx-input"
+            value={query}
+            placeholder="Search providers"
+            aria-label="Search providers"
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        }
+      >
+        <ScrollRegion fade={false} aria-label="Providers you can add">
+          {addable.length === 0 ? (
+            <div role="status">
+              <EmptyState
+                title={
+                  query.trim() ? "No provider matches that search" : "Every provider is connected"
+                }
+                description={
+                  query.trim()
+                    ? "Try a shorter name, or clear the search to see every provider."
+                    : undefined
+                }
+              />
+            </div>
+          ) : null}
+          {PROVIDER_GROUPS.filter((group) => group.state !== "connected").map((group) => {
+            const members = addable.filter((entry) => entry.state === group.state);
+            if (members.length === 0) return null;
+            return (
+              <MenuGroup key={group.state} label={group.label}>
+                {members.map((entry) => (
+                  <div
+                    key={entry.id}
+                    data-testid={`opencode-provider-${entry.id}`}
+                    data-state={entry.state}
+                  >
+                    <Row
+                      lines={2}
+                      title={<strong>{entry.name}</strong>}
+                      detail={
+                        <>
+                          {countText(entry)} · {AUTH_MODE_LABELS[entry.authMode]}
+                        </>
+                      }
+                      meta={
+                        <button
+                          type="button"
+                          className="nx-btn nx-btn--sm"
+                          onClick={() => openKeyDialog(entry.id)}
+                          aria-haspopup="dialog"
+                          aria-label={`Add key for ${entry.name}`}
+                        >
+                          Connect
+                        </button>
+                      }
+                    />
+                  </div>
+                ))}
+              </MenuGroup>
+            );
+          })}
+        </ScrollRegion>
+      </Dialog>
+
+      <Dialog
+        open={keyFor !== null}
+        onClose={closeKey}
+        title={`${keySaved ? "Manage" : "Connect"} ${keyEntry?.name ?? ""}`.trim()}
+        description={`Stored locally; OpenCode uses it for ${keyEntry?.name ?? "this provider"}.`}
+        data-testid="harness-provider-key-dialog"
+        footer={
+          <>
+            <button
+              type="button"
+              className="nx-btn nx-btn--quiet nx-btn--sm"
+              onClick={closeKey}
+              disabled={busy === keyFor}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              form={`${searchId}-key`}
+              className="nx-btn nx-btn--sm"
+              disabled={busy === keyFor}
+            >
+              {busy === keyFor ? "Saving…" : "Save key"}
+            </button>
+          </>
+        }
+      >
+        <form
+          id={`${searchId}-key`}
+          className="ui-dialog-key"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (keyFor) void save(keyFor);
+          }}
+        >
+          <label>
+            <span>API key for {keyEntry?.name}</span>
+            <input
+              type="password"
+              className="nx-input"
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              aria-label={`API key for ${keyEntry?.name ?? ""}`}
+              autoComplete="new-password"
+              spellCheck={false}
+              placeholder={keySaved ? "Paste a new key to replace the saved one" : "Paste the provider key"}
+            />
+          </label>
+          {error ? (
+            <p className="nx-form__error" role="alert">
+              {error.message}
+            </p>
+          ) : null}
+        </form>
+      </Dialog>
     </div>
   );
 }
 
-interface ChatTransportOption {
-  id: string;
-  name: string;
-}
-
-interface ChatTransportGateCopy {
-  token: string;
-  tone: "ready" | "warn";
-  title: string;
-  detail: string;
-  canUseOpenCode: boolean;
-}
-
-interface ChatTransportControlProps {
-  manifests: HarnessManifest[];
-  loadSettings: () => Promise<ChatHarnessSettingsView>;
-  saveDefault: (harnessId: string) => Promise<ChatHarnessSettingsView>;
-}
-
-/**
- * The chat-selectable registry entries: OpenCode plus every orchestrator manifest that
- * is not a stock `cli-pty` terminal. Workers-only entries never appear here, even when a
- * malformed manifest also claims embedded chat.
- */
-function chatTransportOptions(manifests: HarnessManifest[]): ChatTransportOption[] {
-  const options: ChatTransportOption[] = [
-    { id: "opencode", name: "OpenCode" },
-  ];
-  const seen = new Set(["opencode"]);
-  for (const manifest of manifests) {
-    if (seen.has(manifest.id)) continue;
-    if (manifestSurface(manifest) !== "orchestrator_and_workers") continue;
-    if (manifest.supports_embedded_chat === false) continue;
-    if (manifest.protocol === "cli-pty") continue;
-    seen.add(manifest.id);
-    options.push({ id: manifest.id, name: manifest.name });
-  }
-  return options;
-}
-
-function chatTransportOptionLabel(option: ChatTransportOption): string {
-  return option.id === "opencode"
-    ? "OpenCode · ready"
-    : `${option.name} · harness_not_wired`;
-}
-
-/**
- * Fixed, safe copy for one gate. It repeats the stable token and never includes a path,
- * endpoint, port, token value or native id. Only OpenCode can recover a non-ready gate;
- * an unreadable settings file gets no write action at all.
- */
-function chatTransportGateCopy(
-  gate: ChatHarnessGateView,
-  nameFor: (harnessId: string) => string,
-): ChatTransportGateCopy {
-  switch (gate.state) {
-    case "ready":
-      return {
-        token: gate.state,
-        tone: "ready",
-        title: `${nameFor(gate.harness_id)} is ready for new chats.`,
-        detail:
-          "New app-owned local conversations will use it. This control does not start a chat.",
-        canUseOpenCode: false,
-      };
-    case "harness_not_wired":
-      return {
-        token: gate.state,
-        tone: "warn",
-        title: `${nameFor(gate.harness_id)} is not wired for chat yet.`,
-        detail:
-          "Its chat adapter is not wired yet, so a new setup chat will return " +
-          "harness_not_wired and start no process. The selection is saved for planning " +
-          "only; no harness chat is live.",
-        canUseOpenCode: true,
-      };
-    case "harness_missing":
-      return {
-        token: gate.state,
-        tone: "warn",
-        title: "The saved chat harness is missing.",
-        detail: `${nameFor(gate.harness_id)} is not in the harness registry. StackSpirit did not change the saved default; choose another default explicitly.`,
-        canUseOpenCode: true,
-      };
-    case "harness_worker_only":
-      return {
-        token: gate.state,
-        tone: "warn",
-        title: "That harness is workers-only.",
-        detail: `${nameFor(gate.harness_id)} cannot back the embedded chat. It is never chat-selectable, and the saved default was not changed. Choose another default explicitly.`,
-        canUseOpenCode: true,
-      };
-    case "harness_protocol_unsupported":
-      return {
-        token: gate.state,
-        tone: "warn",
-        title: "That harness protocol cannot back the embedded chat.",
-        detail: `${nameFor(gate.harness_id)} uses ${PROTOCOL_LABELS[gate.protocol]}. The saved default was not changed; choose another default explicitly.`,
-        canUseOpenCode: true,
-      };
-    case "chat_settings_unreadable": {
-      const { problem } = gate;
-      return {
-        token: gate.state,
-        tone: "warn",
-        title:
-          problem.reason === "unsupported_version"
-            ? "The chat settings file uses an unsupported version."
-            : "The chat settings file cannot be read.",
-        detail:
-          problem.reason === "unsupported_version"
-            ? `The file uses settings version ${problem.found}; this app supports version ${problem.supported}. StackSpirit will not overwrite it. Fix or remove the file explicitly, then reopen this panel.`
-            : "StackSpirit could not read it and will not overwrite it. Fix or remove the file explicitly, then reopen this panel.",
-        canUseOpenCode: false,
-      };
-    }
-  }
-}
-
-/**
- * Settings → Harnesses → Chat transport.
- *
- * It reads the persisted default once, offers only chat-eligible orchestrator manifests,
- * and saves one explicit selection through the bridge. Every save renders the returned
- * gate; nothing here starts a chat, opens a transport or silently falls back to OpenCode.
- */
-function ChatTransportControl({
-  manifests,
-  loadSettings,
-  saveDefault,
-}: ChatTransportControlProps) {
-  const [settings, setSettings] = useState<ChatHarnessSettingsView | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<SpiritError | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState<SpiritError | null>(null);
-  const savingRef = useRef(false);
-  const alive = useRef(true);
-  const selectId = useId();
-  const options = useMemo(() => chatTransportOptions(manifests), [manifests]);
-
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    loadSettings()
-      .then((next) => {
-        if (cancelled) return;
-        setSettings(next);
-        setLoading(false);
-      })
-      .catch((caught: unknown) => {
-        if (cancelled) return;
-        setLoadError(toSpiritError(caught));
-        setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [loadSettings]);
-
-  async function choose(harnessId: string) {
-    if (savingRef.current) return;
-    savingRef.current = true;
-    setSaving(true);
-    setSaveError(null);
-    try {
-      const next = await saveDefault(harnessId);
-      if (!alive.current) return;
-      setSettings(next);
-    } catch (caught) {
-      if (!alive.current) return;
-      setSaveError(toSpiritError(caught));
-    } finally {
-      savingRef.current = false;
-      if (alive.current) setSaving(false);
-    }
-  }
-
-  const nameFor = useCallback(
-    (harnessId: string) =>
-      options.find((option) => option.id === harnessId)?.name ?? harnessId,
-    [options],
-  );
-  const gate = settings?.gate ?? null;
-  const gateCopy = gate ? chatTransportGateCopy(gate, nameFor) : null;
-  const gateSelection =
-    gate?.state === "ready" || gate?.state === "harness_not_wired"
-      ? gate.harness_id
-      : "";
-  const selectedValue = options.some((option) => option.id === gateSelection)
-    ? gateSelection
-    : "";
-  const selectedName = gateSelection ? nameFor(gateSelection) : "";
-  const selectedManifest =
-    manifests.find((manifest) => manifest.id === gateSelection) ?? null;
-  const canChoose = gate !== null && gate.state !== "chat_settings_unreadable";
-  const chipTone =
-    gateCopy?.tone === "warn"
-      ? "nx-chip nx-chip--tiny nx-chip--warn"
-      : "nx-chip nx-chip--tiny nx-chip--server";
-
-  return (
-    <section
-      className="nx-card"
-      aria-label="Chat transport"
-      data-testid="harness-chat-transport"
-    >
-      <div className="nx-block__head">
-        <div>
-          <h3 style={{ margin: 0, fontSize: 14 }}>Chat transport</h3>
-          <p className="nx-form__hint" data-testid="harness-chat-transport-scope">
-            Applies to new <strong>Local chats</strong> only. The Setup Assistant stays
-            OpenCode and is not moved by this default. VOWP <code>global</code>/
-            <code>project</code> chats stay OpenCode, and existing sessions do not move.
-          </p>
-        </div>
-        {gateCopy ? (
-          <span className={chipTone} data-testid="harness-chat-transport-state">
-            {gateCopy.token}
-          </span>
-        ) : null}
-      </div>
-
-      {loading ? (
-        <p className="nx-form__hint" role="status">
-          Reading the chat transport setting…
-        </p>
-      ) : loadError ? (
-        <p className="nx-form__error nx-form__error--block" role="alert">
-          Could not read the chat transport setting. {loadError.message}
-          {loadError.hint ? (
-            <span className="nx-form__hint"> {loadError.hint}</span>
-          ) : null}
-        </p>
-      ) : settings && gateCopy ? (
-        <>
-          {canChoose ? (
-            <>
-              {selectedName ? (
-                <p
-                  className="nx-form__hint"
-                  data-testid="harness-chat-transport-selected"
-                >
-                  Selected for new conversations: <strong>{selectedName}</strong>
-                </p>
-              ) : null}
-              <label className="nx-field" htmlFor={selectId}>
-                Default chat harness
-                <select
-                  id={selectId}
-                  data-testid="harness-chat-transport-select"
-                  value={selectedValue}
-                  disabled={saving}
-                  onChange={(event) => {
-                    const harnessId = event.target.value;
-                    if (harnessId) void choose(harnessId);
-                  }}
-                >
-                  {selectedValue ? null : (
-                    <option value="" disabled>
-                      Choose a harness…
-                    </option>
-                  )}
-                  {options.map((option) => (
-                    <option value={option.id} key={option.id}>
-                      {chatTransportOptionLabel(option)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {selectedManifest?.tos_note ? (
-                <p className="nx-form__hint">{selectedManifest.tos_note}</p>
-              ) : null}
-            </>
-          ) : null}
-
-          <div
-            className={gateCopy.tone === "warn" ? "nx-banner nx-banner--warn" : "nx-banner"}
-            role="status"
-            data-testid="harness-chat-transport-gate"
-          >
-            <strong>{gateCopy.title}</strong>
-            <p className="nx-form__hint" style={{ margin: "4px 0 0" }}>
-              {gateCopy.detail}
-            </p>
-          </div>
-
-          {gateCopy.canUseOpenCode || saving ? (
-            <div className="nx-settings__actions">
-              {gateCopy.canUseOpenCode ? (
-                <button
-                  type="button"
-                  className="nx-btn nx-btn--sm"
-                  disabled={saving}
-                  onClick={() => void choose("opencode")}
-                  data-testid="harness-chat-transport-use-opencode"
-                >
-                  Use OpenCode
-                </button>
-              ) : null}
-              {saving ? (
-                <span
-                  className="nx-form__hint"
-                  role="status"
-                  data-testid="harness-chat-transport-busy"
-                >
-                  Saving the chat default…
-                </span>
-              ) : null}
-            </div>
-          ) : null}
-
-          {saveError ? (
-            <p className="nx-form__error nx-form__error--block" role="alert">
-              {saveError.message}
-              {saveError.hint ? (
-                <span className="nx-form__hint"> {saveError.hint}</span>
-              ) : null}
-            </p>
-          ) : null}
-        </>
-      ) : null}
-    </section>
-  );
-}
 
 /**
  * The Universal Harness Registry panel. It lists the built-in presets plus the owner's
  * custom manifests, shows Embedded Chat versus Worker-Only and the API-key versus
  * subscription terms note, probes Local and the Home VPS, and offers the desktop
- * one-click Connect. The actual command, SSH and loopback-forward work lives in
- * `spirit-core` behind the host bridge; this file never opens a terminal or a tunnel.
+ * Connect, which runs the harness's own login in the embedded terminal. The command,
+ * SSH and loopback-forward work lives in `spirit-core` behind the host bridge; this file
+ * only renders the terminal it is handed.
  *
  * In a non-desktop bridge (`http-sse`, or a preview) the list is still readable when a
  * surface is present, but Connect is disabled and labelled desktop-only.
@@ -1085,22 +967,10 @@ export function HarnessesPanel({
   homeConnected = false,
   homeLabel = "Home VPS",
   onRequestConnectServer,
+  onOpenChat,
 }: HarnessesPanelProps) {
   const surface = bridge.harnesses;
   const desktop = bridge.kind === "tauri" && !bridge.preview;
-  // A stable pair of functions keeps the settings effect to one read per mount even
-  // when the registry list updates. The chat object is never mutated here.
-  const chatTransport = useMemo(() => {
-    if (!desktop) return null;
-    const chat = bridge.chat;
-    const loadSettings = chat?.harnessSettings;
-    const saveDefault = chat?.setDefaultHarness;
-    if (!chat || !loadSettings || !saveDefault) return null;
-    return {
-      loadSettings: () => loadSettings.call(chat),
-      saveDefault: (harnessId: string) => saveDefault.call(chat, harnessId),
-    };
-  }, [bridge.chat, desktop]);
   const [list, setList] = useState<HarnessListView | null>(null);
   const [loading, setLoading] = useState(Boolean(surface));
   const [listError, setListError] = useState<SpiritError | null>(null);
@@ -1109,6 +979,8 @@ export function HarnessesPanel({
   const [connectBusy, setConnectBusy] = useState<string | null>(null);
   const [connectResult, setConnectResult] = useState<ConnectResult | null>(null);
   const [connectError, setConnectError] = useState<SpiritError | null>(null);
+  const [login, setLogin] = useState<LoginSession | null>(null);
+  const [catalogToken, setCatalogToken] = useState(0);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [formError, setFormError] = useState<SpiritError | null>(null);
   const [formNotice, setFormNotice] = useState<string | null>(null);
@@ -1116,6 +988,13 @@ export function HarnessesPanel({
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [connections, setConnections] = useState<Record<string, HarnessConnectionEntry>>({});
+  const [targetChoice, setTargetChoice] = useState<Record<string, TargetChoice>>({});
+  const [rescanning, setRescanning] = useState(false);
+  const [disconnectBusy, setDisconnectBusy] = useState<string | null>(null);
+  const connectQueue = useRef<{ manifest: HarnessManifest; targets: HarnessTarget[] } | null>(
+    null,
+  );
   const alive = useRef(true);
   const ids = {
     id: useId(),
@@ -1166,13 +1045,67 @@ export function HarnessesPanel({
     };
   }, [surface, reloadToken]);
 
+  const applyConnections = useCallback((entries: HarnessConnectionEntry[]) => {
+    setConnections(Object.fromEntries(entries.map((entry) => [entry.id, entry])));
+  }, []);
+
+  // Persisted connection state renders immediately; probes then refine it.
+  const loadCachedHarnesses = bridge.loadCachedHarnesses;
+  useEffect(() => {
+    if (!loadCachedHarnesses) return;
+    let cancelled = false;
+    loadCachedHarnesses()
+      .then((entries) => {
+        if (!cancelled && alive.current) applyConnections(entries);
+      })
+      .catch(() => {
+        /* a missing cache just means nothing is shown as connected yet */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [loadCachedHarnesses, applyConnections]);
+
+  async function rescan() {
+    setRescanning(true);
+    setConnectError(null);
+    try {
+      if (bridge.probeHarnesses) {
+        const entries = await bridge.probeHarnesses();
+        if (alive.current) applyConnections(entries);
+      }
+      if (alive.current) setReloadToken((token) => token + 1);
+    } catch (caught) {
+      if (alive.current) setConnectError(toSpiritError(caught));
+    } finally {
+      if (alive.current) setRescanning(false);
+    }
+  }
+
+  async function disconnect(manifest: HarnessManifest, scope: TargetChoice) {
+    if (!bridge.disconnectHarness) return;
+    setDisconnectBusy(manifest.id);
+    setConnectError(null);
+    try {
+      const entries = await bridge.disconnectHarness({ id: manifest.id, target: scope });
+      if (alive.current) applyConnections(entries);
+    } catch (caught) {
+      if (alive.current) setConnectError(toSpiritError(caught));
+    } finally {
+      if (alive.current) setDisconnectBusy(null);
+    }
+  }
+
   const probeOne = useCallback(
     async (id: string, target: HarnessTarget) => {
       if (!surface) return;
       const key = probeKey(id, target);
       setProbes((current) => ({ ...current, [key]: { state: "loading" } }));
       try {
-        const report = await surface.probe({ id, target });
+        const report = await withTimeout(
+          surface.probe({ id, target }),
+          PROBE_TIMEOUT_MS,
+        );
         if (!alive.current) return;
         setProbes((current) => ({ ...current, [key]: { state: "ready", report } }));
       } catch (caught) {
@@ -1206,21 +1139,111 @@ export function HarnessesPanel({
     };
   }, [surface, list, homeConnected, probeOne]);
 
-  async function connect(manifest: HarnessManifest, target: HarnessTarget) {
+  /** Connect on the chosen scope; "Both" signs in on each missing side in turn. */
+  function connectScope(manifest: HarnessManifest, scope: TargetChoice) {
+    const entry = connections[manifest.id];
+    const connection = entry?.connection ?? "disconnected";
+    const missing = scopeTargets(scope, homeConnected).filter(
+      (target) => !connectedOn(connection, target === "local" ? "local" : "remote"),
+    );
+    const [first, ...rest] = missing.length > 0 ? missing : scopeTargets(scope, homeConnected);
+    if (!first) return;
+    connectQueue.current = rest.length > 0 ? { manifest, targets: rest } : null;
+    void connect(manifest, first);
+  }
+
+  function continueQueue() {
+    const queued = connectQueue.current;
+    connectQueue.current = null;
+    if (!queued) return;
+    const [next, ...rest] = queued.targets;
+    if (!next) return;
+    connectQueue.current = rest.length > 0 ? { manifest: queued.manifest, targets: rest } : null;
+    void connect(queued.manifest, next);
+  }
+
+  async function connect(
+    manifest: HarnessManifest,
+    target: HarnessTarget,
+  ) {
     if (!surface) return;
     const key = probeKey(manifest.id, target);
     setConnectBusy(key);
     setConnectError(null);
     setConnectResult(null);
+    setLogin(null);
     try {
       const started = await surface.connectStart({ id: manifest.id, target });
       if (!alive.current) return;
-      setConnectResult({ name: manifest.name, target, started });
+      if (started.terminal_id && bridge.terminal) {
+        setLogin({ manifest, target, started, finished: false });
+      } else {
+        if (started.terminal_id) {
+          setConnectError({
+            code: "internal",
+            message: "This build has no embedded terminal to run the sign-in in.",
+            hint: null,
+            retryable: false,
+          });
+        }
+        setConnectResult({ name: manifest.name, target, started });
+        continueQueue();
+      }
     } catch (caught) {
+      connectQueue.current = null;
       if (!alive.current) return;
       setConnectError(toSpiritError(caught));
     } finally {
       if (alive.current) setConnectBusy(null);
+    }
+  }
+
+  // The login ended (or the owner closed its terminal): type the result, re-probe, and
+  // refresh the catalog. A provider flips to connected only when the probe proves it.
+  async function finishLogin(session: LoginSession, code: number | null) {
+    if (!alive.current) return;
+    setLogin((current) => (current === session ? { ...session, finished: true } : current));
+    const key = probeKey(session.manifest.id, session.target);
+    try {
+      if (surface?.connectFinish) {
+        const outcome = await surface.connectFinish({
+          id: session.manifest.id,
+          target: session.target,
+          exit_code: code,
+        });
+        if (!alive.current) return;
+        setProbes((current) => ({
+          ...current,
+          [key]: { state: "ready", report: outcome.report },
+        }));
+        if (outcome.error) setConnectError(toSpiritError(outcome.error));
+      } else {
+        await probeOne(session.manifest.id, session.target);
+        if (code !== 0) {
+          setConnectError({
+            code: "refused",
+            message: `${session.manifest.name} sign-in ${
+              code === null ? "ended without an exit status" : `exited with status ${code}`
+            }`,
+            hint: "Press Connect to try again.",
+            retryable: false,
+          });
+        }
+      }
+    } catch (caught) {
+      if (!alive.current) return;
+      setConnectError(toSpiritError(caught));
+    } finally {
+      if (alive.current) {
+        setCatalogToken((token) => token + 1);
+        if (bridge.loadCachedHarnesses) {
+          bridge
+            .loadCachedHarnesses()
+            .then((entries) => alive.current && applyConnections(entries))
+            .catch(() => undefined);
+        }
+        continueQueue();
+      }
     }
   }
 
@@ -1269,208 +1292,257 @@ export function HarnessesPanel({
     }
   }
 
-  const builtins = list?.harnesses.filter((manifest) => manifest.builtin) ?? [];
-  const custom = list?.harnesses.filter((manifest) => !manifest.builtin) ?? [];
-  const defaultHarness = builtins.find((manifest) => manifest.id === "opencode") ?? null;
-  const remainingBuiltins = defaultHarness
-    ? builtins.filter((manifest) => manifest.id !== "opencode")
-    : builtins;
-  const grouped = [...remainingBuiltins, ...custom];
-  const orchestratorHarnesses = grouped.filter(
-    (manifest) => manifestSurface(manifest) === "orchestrator_and_workers",
-  );
-  const workersOnlyHarnesses = grouped.filter(
-    (manifest) => manifestSurface(manifest) === "workers_only_terminal",
-  );
+  const popularityOrder = (manifest: HarnessManifest): number => {
+    const known = HARNESS_POPULARITY.indexOf(manifest.id === "cursor" ? "cursor-cli" : manifest.id);
+    if (known >= 0) return known;
+    return manifest.builtin ? HARNESS_POPULARITY.length : HARNESS_POPULARITY.length + 1;
+  };
+  const ordered = [...(list?.harnesses ?? [])]
+    .map((manifest, index) => ({ manifest, index }))
+    .sort((a, b) => popularityOrder(a.manifest) - popularityOrder(b.manifest) || a.index - b.index)
+    .map((item) => item.manifest);
 
   function renderCard(manifest: HarnessManifest) {
-    const surface = manifestSurface(manifest);
     const local = probes[probeKey(manifest.id, "local")];
     const home = probes[probeKey(manifest.id, "home_vps")];
-    const localMissing =
-      local?.state === "ready" && local.report.probe.binary === "missing";
-    const homeMissing = home?.state === "ready" && home.report.probe.binary === "missing";
+    const localProbe = local?.state === "ready" ? local.report.probe : null;
+    const homeProbe = home?.state === "ready" ? home.report.probe : null;
+    const capability = localProbe?.capability ?? (
+      manifestSurface(manifest) === "orchestrator_and_workers"
+        ? "orchestrator_and_workers"
+        : "workers_only"
+    );
+    const orchestrator = capability === "orchestrator_and_workers";
+    const localStatus = localProbe ? cardStatus(localProbe) : null;
+    const homeStatus = homeProbe ? cardStatus(homeProbe) : null;
+    const bundledReady = Boolean(localProbe?.bundled) && localStatus === "ready";
     const localBusy = connectBusy === probeKey(manifest.id, "local");
     const homeBusy = connectBusy === probeKey(manifest.id, "home_vps");
-    const forwardPort =
-      (home?.state === "ready"
-        ? home.report.plan.forward_port ?? home.report.probe.oauth_callback_port
-        : null) ??
-      (local?.state === "ready" ? local.report.plan.forward_port : null);
-    const localInstall =
-      local?.state === "ready" && local.report.probe.binary === "missing"
-        ? local.report.plan.install_command ?? manifest.install_cmd
+    const install =
+      localStatus === "not_installed" && localProbe
+        ? (local?.state === "ready" ? local.report.plan.install_command : null) ??
+          manifest.install_cmd
         : null;
-    const homeInstall =
-      home?.state === "ready" && home.report.probe.binary === "missing"
-        ? home.report.plan.install_command ?? manifest.install_cmd
-        : null;
-    const install = localInstall ?? homeInstall;
     const removing = deleteId === manifest.id;
+    const pinned = manifest.id === "opencode" || connections[manifest.id]?.pinned === true;
+    const persisted = connections[manifest.id]?.connection;
+    const connection: HarnessConnectionEntry["connection"] = pinned
+      ? "both"
+      : persisted ??
+        (localStatus === "ready" && homeStatus === "ready"
+          ? "both"
+          : localStatus === "ready"
+            ? "local"
+            : homeStatus === "ready"
+              ? "remote"
+              : "disconnected");
+    const choice: TargetChoice = targetChoice[manifest.id] ?? "both";
+    const choiceTargets = scopeTargets(choice, homeConnected);
+    const connectedOnChoice = choiceTargets.every((target) =>
+      connectedOn(connection, target === "local" ? "local" : "remote"),
+    );
+    const disconnectBusyHere = disconnectBusy === manifest.id;
+    const connectBusyHere = localBusy || homeBusy;
+    const canSignInLocal = desktop && surface && localStatus === "installed_needs_signin";
+    const canSignInHome =
+      desktop && surface && homeConnected && homeStatus === "installed_needs_signin";
     return (
       <li className="nx-card" key={manifest.id} data-testid={`harness-${manifest.id}`}>
         <div className="nx-block__head">
-          <div>
-            <h3 style={{ margin: 0, fontSize: 14 }}>{manifest.name}</h3>
-            <div className="nx-card__label">
-              {manifest.id} · <code>{manifest.binary}</code>
+          <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+            <BrandIcon id={manifest.id} name={manifest.name} />
+            <div>
+              <h3 style={{ margin: 0, fontSize: 14 }}>{manifest.name}</h3>
+              <span
+                style={{ display: "inline-flex", gap: 4, flexWrap: "wrap" }}
+                data-testid={`harness-${manifest.id}-machines`}
+                data-connection={connection}
+                aria-label={`Connected on ${
+                  connection === "both"
+                    ? "Both"
+                    : connection === "local"
+                      ? "This Mac"
+                      : connection === "remote"
+                        ? "Server"
+                        : "no machine"
+                }`}
+              >
+                {connectedOn(connection, "local") ? (
+                  <span
+                    className="nx-chip nx-chip--tiny nx-chip--local"
+                    data-testid={`harness-${manifest.id}-badge-local`}
+                  >
+                    <MachineIcon kind="local" /> This Mac
+                  </span>
+                ) : null}
+                {connectedOn(connection, "remote") ? (
+                  <span
+                    className="nx-chip nx-chip--tiny nx-chip--server"
+                    data-testid={`harness-${manifest.id}-badge-remote`}
+                  >
+                    <MachineIcon kind="remote" /> Server
+                  </span>
+                ) : null}
+                {connection === "disconnected" ? (
+                  <span
+                    className="nx-chip nx-chip--tiny nx-chip--muted"
+                    data-testid={`harness-${manifest.id}-badge-none`}
+                  >
+                    Not connected
+                  </span>
+                ) : null}
+              </span>
+              <div className="nx-form__hint" data-testid={`harness-${manifest.id}-local`}>
+                <ProbeStatus
+                  entry={local}
+                  bundled={bundledReady}
+                  onRetry={() => void probeOne(manifest.id, "local")}
+                />
+              </div>
+              {homeConnected ? (
+                <div className="nx-form__hint" data-testid={`harness-${manifest.id}-home`}>
+                  {homeLabel}:{" "}
+                  <ProbeStatus
+                    entry={home}
+                    onRetry={() => void probeOne(manifest.id, "home_vps")}
+                  />
+                </div>
+              ) : null}
             </div>
           </div>
-          <span style={{ display: "inline-flex", flexWrap: "wrap", gap: 6 }}>
-            {manifest.id === "opencode" ? (
-              <span
-                className="nx-chip nx-chip--tiny nx-chip--server"
-                data-testid="harness-opencode-default"
-              >
-                Default harness
-              </span>
-            ) : null}
-            <span className="nx-chip nx-chip--tiny">{PROTOCOL_LABELS[manifest.protocol]}</span>
+          <span style={{ display: "inline-flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
             <span
-              className={`nx-chip nx-chip--tiny ${
-                surface === "orchestrator_and_workers" ? "nx-chip--local" : "nx-chip--muted"
-              }`}
+              className={`nx-chip nx-chip--tiny ${orchestrator ? "nx-chip--local" : "nx-chip--muted"}`}
               data-testid={`harness-${manifest.id}-surface`}
             >
-              {surface === "orchestrator_and_workers"
-                ? "Orchestrator + Workers"
-                : "Workers only"}
+              {orchestrator ? "Orchestrator + Workers" : "Workers"}
             </span>
-            <span
-              className={`nx-chip nx-chip--tiny ${
-                surface === "orchestrator_and_workers" ? "nx-chip--local" : "nx-chip--muted"
-              }`}
-            >
-              {surface === "orchestrator_and_workers" ? "Embedded Chat" : "Worker-Only"}
-            </span>
-            <span className="nx-chip nx-chip--tiny nx-chip--muted">
-              {manifest.builtin ? "Built-in" : "Custom"}
-            </span>
+            {canSignInLocal ? (
+              <button
+                type="button"
+                className="nx-btn nx-btn--sm"
+                disabled={localBusy}
+                onClick={() => void connect(manifest, "local")}
+              >
+                {localBusy ? "Starting…" : "Sign in"}
+              </button>
+            ) : null}
+            {canSignInHome ? (
+              <button
+                type="button"
+                className="nx-btn nx-btn--sm nx-btn--quiet"
+                disabled={homeBusy}
+                onClick={() => void connect(manifest, "home_vps")}
+              >
+                {homeBusy ? "Starting…" : `Sign in on ${homeLabel}`}
+              </button>
+            ) : null}
+            {pinned ? (
+              <span
+                className="nx-chip nx-chip--tiny nx-chip--owner"
+                data-testid={`harness-${manifest.id}-pinned`}
+              >
+                Connected · always on
+              </span>
+            ) : (
+              <span
+                style={{ display: "inline-flex", gap: 6, alignItems: "center" }}
+                data-testid={`harness-${manifest.id}-actions`}
+              >
+                <select
+                  className="nx-select"
+                  aria-label={`${manifest.name} target`}
+                  data-testid={`harness-${manifest.id}-target`}
+                  value={choice}
+                  onChange={(event) =>
+                    setTargetChoice((current) => ({
+                      ...current,
+                      [manifest.id]: event.target.value as TargetChoice,
+                    }))
+                  }
+                >
+                  <option value="both">{TARGET_LABELS.both}</option>
+                  <option value="local">{TARGET_LABELS.local}</option>
+                  {homeConnected ? (
+                    <option value="remote">{TARGET_LABELS.remote}</option>
+                  ) : null}
+                </select>
+                {connectedOnChoice ? (
+                  <button
+                    type="button"
+                    className="nx-btn nx-btn--sm nx-btn--quiet"
+                    data-testid={`harness-${manifest.id}-disconnect`}
+                    disabled={!bridge.disconnectHarness || disconnectBusyHere}
+                    onClick={() => void disconnect(manifest, choice)}
+                  >
+                    {disconnectBusyHere ? "Disconnecting…" : "Disconnect"}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="nx-btn nx-btn--sm"
+                    data-testid={`harness-${manifest.id}-connect`}
+                    disabled={!desktop || !surface || connectBusyHere}
+                    title={!desktop ? "Connecting is available in the desktop app only." : undefined}
+                    onClick={() => connectScope(manifest, choice)}
+                  >
+                    {connectBusyHere ? "Starting…" : "Connect"}
+                  </button>
+                )}
+              </span>
+            )}
+            {!manifest.builtin ? (
+              removing ? (
+                <>
+                  <button
+                    type="button"
+                    className="nx-btn nx-btn--sm nx-btn--quiet"
+                    disabled={deleting}
+                    onClick={() => void removeCustom(manifest.id)}
+                  >
+                    {deleting ? "Removing…" : "Confirm remove"}
+                  </button>
+                  <button
+                    type="button"
+                    className="nx-btn nx-btn--sm nx-btn--quiet"
+                    disabled={deleting}
+                    onClick={() => setDeleteId(null)}
+                  >
+                    Cancel
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  className="nx-btn nx-btn--sm nx-btn--quiet"
+                  onClick={() => setDeleteId(manifest.id)}
+                >
+                  Remove
+                </button>
+              )
+            ) : null}
           </span>
         </div>
 
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-          {manifest.auth_modes.map((mode) => (
-            <span className="nx-chip nx-chip--tiny" key={mode}>
-              {mode === "api_key" ? "API key · BYOK" : "Subscription sign-in"}
-            </span>
-          ))}
-          <a
-            className="nx-form__hint"
-            href={manifest.docs_url}
-            target="_blank"
-            rel="noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-
-        <p className="nx-form__hint" data-testid={`harness-${manifest.id}-tos`}>
-          {manifest.tos_note}
-        </p>
-
-        {manifest.id === "opencode" ? <OpenCodeProviders engine={bridge.engine} /> : null}
-
-        <dl className="nx-form" style={{ gap: 6, margin: 0 }}>
-          <div>
-            <dt className="nx-form__label">Local · this Mac</dt>
-            <dd style={{ margin: 0 }} data-testid={`harness-${manifest.id}-local`}>
-              <ProbeStatus entry={local} />
-            </dd>
-          </div>
-          <div>
-            <dt className="nx-form__label">{homeLabel}</dt>
-            <dd style={{ margin: 0 }} data-testid={`harness-${manifest.id}-home`}>
-              {homeConnected ? (
-                <ProbeStatus entry={home} />
-              ) : (
-                <span className="nx-form__hint">Not connected.</span>
-              )}
-            </dd>
-          </div>
-        </dl>
-
-        {forwardPort ? (
+        {canSignInHome && homeProbe?.oauth_callback_port ? (
           <p className="nx-form__hint" data-testid={`harness-${manifest.id}-forward`}>
-            Home VPS sign-in uses an automatic temporary loopback forward on
-            127.0.0.1:{forwardPort}. No terminal or manual tunnel is opened.
+            {homeLabel} sign-in uses a temporary loopback forward on 127.0.0.1:
+            {homeProbe.oauth_callback_port}.
           </p>
         ) : null}
         {install ? (
           <p className="nx-form__hint" data-testid={`harness-${manifest.id}-install`}>
-            Install {manifest.binary} on the target first: <code>{install}</code>
+            Install: <code>{install}</code>
           </p>
         ) : null}
 
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
-          <button
-            type="button"
-            className="nx-btn nx-btn--sm"
-            disabled={!desktop || !surface || localBusy || localMissing}
-            title={
-              !desktop
-                ? "Connect is available in the desktop app only."
-                : localMissing
-                  ? `Install ${manifest.binary} first.`
-                  : undefined
-            }
-            onClick={() => void connect(manifest, "local")}
-          >
-            {localBusy ? "Starting…" : "Connect on this Mac"}
-          </button>
-          <button
-            type="button"
-            className="nx-btn nx-btn--sm nx-btn--quiet"
-            disabled={
-              !desktop || !surface || !homeConnected || homeBusy || homeMissing
-            }
-            title={
-              !desktop
-                ? "Connect is available in the desktop app only."
-                : !homeConnected
-                  ? "Connect a saved Home VPS first."
-                  : homeMissing
-                    ? `Install ${manifest.binary} on the Home VPS first.`
-                    : undefined
-            }
-            onClick={() => void connect(manifest, "home_vps")}
-          >
-            {homeBusy ? "Starting…" : `Connect on ${homeLabel}`}
-          </button>
-          {!desktop ? (
-            <span className="nx-chip nx-chip--tiny nx-chip--muted">Desktop only</span>
-          ) : null}
-          {!manifest.builtin ? (
-            removing ? (
-              <>
-                <button
-                  type="button"
-                  className="nx-btn nx-btn--sm nx-btn--quiet"
-                  disabled={deleting}
-                  onClick={() => void removeCustom(manifest.id)}
-                >
-                  {deleting ? "Removing…" : "Confirm remove"}
-                </button>
-                <button
-                  type="button"
-                  className="nx-btn nx-btn--sm nx-btn--quiet"
-                  disabled={deleting}
-                  onClick={() => setDeleteId(null)}
-                >
-                  Cancel
-                </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                className="nx-btn nx-btn--sm nx-btn--quiet"
-                onClick={() => setDeleteId(manifest.id)}
-              >
-                Remove
-              </button>
-            )
-          ) : null}
-        </div>
+        {manifest.id === "opencode" ? (
+          <OpenCodeProviders
+            engine={bridge.engine}
+            localProbe={local}
+            refreshToken={catalogToken}
+          />
+        ) : null}
       </li>
     );
   }
@@ -1496,30 +1568,21 @@ export function HarnessesPanel({
           >
             Refresh
           </button>
+          <button
+            type="button"
+            className="nx-btn nx-btn--quiet nx-btn--sm"
+            data-testid="harnesses-rescan"
+            disabled={!surface || rescanning}
+            onClick={() => void rescan()}
+          >
+            {rescanning ? "Rescanning…" : "Rescan"}
+          </button>
         </span>
       </div>
 
-      <p className="nx-form__lede">
-        OpenCode is the default overarching harness, and its provider keys (DeepSeek,
-        OpenRouter, Anthropic, OpenAI and more) live inside its card. The catalog is split
-        by surface: official ACP / Codex app-server harnesses can back the embedded chat,
-        while consumer-CLI harnesses stay in the stock terminal worker view. Add your own
-        with a strict local manifest.
+      <p className="nx-banner" data-testid="harnesses-banner">
+        {HARNESSES_BANNER}
       </p>
-
-      <p className="nx-form__hint" data-testid="harness-chat-transport-note">
-        Connect installs and signs in a harness. The reusable ACP client core exists, but
-        the embedded chat still runs on OpenCode until harness-transport wiring lands;
-        choosing another chat transport is not live yet.
-      </p>
-
-      {chatTransport ? (
-        <ChatTransportControl
-          manifests={list?.harnesses ?? []}
-          loadSettings={chatTransport.loadSettings}
-          saveDefault={chatTransport.saveDefault}
-        />
-      ) : null}
 
       {!surface ? (
         <p className="nx-banner nx-banner--warn" role="status">
@@ -1541,6 +1604,35 @@ export function HarnessesPanel({
             <li key={warning}>{warning}</li>
           ))}
         </ul>
+      ) : null}
+
+      {login && bridge.terminal ? (
+        <section
+          aria-label={`${login.manifest.name} sign-in`}
+          data-testid="harness-login"
+          style={{ display: "grid", gap: 6 }}
+        >
+          <p className="nx-banner" role="status">
+            <strong>{login.manifest.name}</strong> · {targetLabel(login.target, homeLabel)} ·
+            running <code>{login.started.command ?? "the sign-in"}</code>.
+            {login.finished ? " Finished." : " Finish the sign-in in the terminal."}
+          </p>
+          <HarnessLoginTerminal
+            terminal={bridge.terminal}
+            terminalId={login.started.terminal_id ?? ""}
+            label={`${login.manifest.name} sign-in terminal`}
+            onExit={(code) => void finishLogin(login, code)}
+          />
+          <div>
+            <button
+              type="button"
+              className="nx-btn nx-btn--quiet nx-btn--sm"
+              onClick={() => setLogin(null)}
+            >
+              {login.finished ? "Close terminal" : "Cancel sign-in"}
+            </button>
+          </div>
+        </section>
       ) : null}
 
       {connectError ? (
@@ -1567,65 +1659,27 @@ export function HarnessesPanel({
         </p>
       ) : null}
 
-      {!homeConnected && surface ? (
+      {!homeConnected && surface && onRequestConnectServer ? (
         <p className="nx-form__hint">
-          Local status is probed on this Mac. Connect a saved Home VPS to see its status and
-          use the automatic loopback forward for its OAuth callback.{" "}
-          {onRequestConnectServer ? (
-            <button
-              type="button"
-              className="nx-btn nx-btn--quiet nx-btn--sm"
-              onClick={onRequestConnectServer}
-            >
-              Connect a Home VPS
-            </button>
-          ) : null}
+          <button
+            type="button"
+            className="nx-btn nx-btn--quiet nx-btn--sm"
+            onClick={onRequestConnectServer}
+          >
+            Connect a Home VPS
+          </button>
         </p>
       ) : null}
 
-      {defaultHarness ? (
-        <section aria-label="Default harness" data-testid="harnesses-default-section">
-          <h3 style={{ margin: "4px 0", fontSize: 13 }}>Default harness · OpenCode</h3>
-          <ul className="nx-block" style={{ listStyle: "none", padding: 0, margin: 0 }}>
-            {renderCard(defaultHarness)}
-          </ul>
-        </section>
-      ) : null}
-
-      {orchestratorHarnesses.length > 0 ? (
-        <section
-          aria-label="Orchestrator and workers harnesses"
-          data-testid="harnesses-orchestrator-section"
+      {ordered.length > 0 ? (
+        <ul
+          className="nx-block"
+          style={{ listStyle: "none", padding: 0, margin: 0 }}
+          aria-label="Harnesses"
+          data-testid="harnesses-list"
         >
-          <h3 style={{ margin: "4px 0", fontSize: 13 }}>
-            Orchestrator + Workers (ACP / Embedded Chat)
-          </h3>
-          <p className="nx-form__hint">
-            OpenCode HTTP, official ACP and Codex app-server harnesses. Connect installs
-            and signs in; OpenCode remains the live embedded-chat transport for now.
-          </p>
-          <ul className="nx-block" style={{ listStyle: "none", padding: 0, margin: 0 }}>
-            {orchestratorHarnesses.map(renderCard)}
-          </ul>
-        </section>
-      ) : null}
-
-      {workersOnlyHarnesses.length > 0 ? (
-        <section
-          aria-label="Workers only harnesses"
-          data-testid="harnesses-workers-section"
-        >
-          <h3 style={{ margin: "4px 0", fontSize: 13 }}>
-            Workers Only (Stock CLI Terminal View)
-          </h3>
-          <p className="nx-form__hint">
-            These keep their own consumer sign-in in a stock CLI. StackSpirit never wraps
-            that OAuth session in its embedded chat.
-          </p>
-          <ul className="nx-block" style={{ listStyle: "none", padding: 0, margin: 0 }}>
-            {workersOnlyHarnesses.map(renderCard)}
-          </ul>
-        </section>
+          {ordered.map(renderCard)}
+        </ul>
       ) : null}
 
       <section className="nx-card" aria-label="Add your own harness" data-testid="harness-add-custom-card">
@@ -1633,21 +1687,31 @@ export function HarnessesPanel({
           <div>
             <h3 style={{ margin: 0, fontSize: 14 }}>Add your own harness</h3>
             <p className="nx-form__hint">
-              Saved as <code>~/.stackspirit/harnesses/&lt;id&gt;.toml</code>. The manifest has no
-              key or token field; unknown fields such as <code>api_key</code> are rejected.
-              StackSpirit only stores the command lines and display notes.
+              Anything not listed? Add it yourself or ask chat to set it up.
             </p>
           </div>
-          <button
-            type="button"
-            className="nx-btn nx-btn--quiet nx-btn--sm nx-harness__add"
-            aria-expanded={addOpen}
-            onClick={() => setAddOpen((open) => !open)}
-            data-testid="harness-add-custom"
-          >
-            <span aria-hidden="true">+</span>{" "}
-            {addOpen ? "Close" : "Add custom harness"}
-          </button>
+          <span style={{ display: "inline-flex", flexWrap: "wrap", gap: 8 }}>
+            <button
+              type="button"
+              className="nx-btn nx-btn--quiet nx-btn--sm nx-harness__add"
+              aria-expanded={addOpen}
+              onClick={() => setAddOpen((open) => !open)}
+              data-testid="harness-add-custom"
+            >
+              <span aria-hidden="true">+</span>{" "}
+              {addOpen ? "Close" : "Add custom harness"}
+            </button>
+            {onOpenChat ? (
+              <button
+                type="button"
+                className="nx-btn nx-btn--quiet nx-btn--sm"
+                onClick={() => onOpenChat(ADD_HARNESS_PROMPT)}
+                data-testid="harness-ask-chat"
+              >
+                Ask Global Orchestrator / Local Chat to help add
+              </button>
+            ) : null}
+          </span>
         </div>
         {addOpen ? (
           <form className="nx-form" onSubmit={(event) => void submit(event)}>

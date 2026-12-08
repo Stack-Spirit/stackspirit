@@ -101,7 +101,7 @@ Exported by `stackspirit schema ReportFrontMatter` and generated from the protoc
     },
     "commits": {
       "default": [],
-      "description": "Commits produced by the job.",
+      "description": "Commits produced by the job.\n\nEach element may be a string or an integer: an all-digit SHA written unquoted in YAML is\nread as an integer and is stringified.",
       "items": {
         "type": "string"
       },
@@ -157,7 +157,7 @@ Exported by `stackspirit schema ReportFrontMatter` and generated from the protoc
         }
       ],
       "default": null,
-      "description": "Test command and result, structured or free text."
+      "description": "Test command and result, structured or free text.\n\nA YAML sequence of strings is accepted and normalized to [`TestsField::Text`], joined by `\"; \"`."
     },
     "verdict": {
       "anyOf": [

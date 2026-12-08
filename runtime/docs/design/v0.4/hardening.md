@@ -54,7 +54,7 @@ Known deviations from the text below:
   documented document.
 - `CapacityHistory` also carries `until` and `retention_secs`, and `vowp capacity history` has no
   command-specific `--json` (the global flag applies). The document is described in
-  [`../types.md`](../types.md) §16.1 and [`crates/vowp-core.md`](../crates/vowp-core.md) §10.
+  [`../types.md`](../types.md) §16.1 and [`crates/stackspirit-core.md`](../crates/stackspirit-core.md) §10.
 - The gateway does not discard a queued rotation whose replacement token expired before delivery.
   It delivers the frame; the home refuses the expired token on first use and the owner re-pairs.
   `--wait` still stops at the delivery deadline and reports `rotation_pending`.
@@ -126,7 +126,7 @@ Mac                                          VPS home
                                              │   (loopback WebSocket listener)       │
                                              │        │                              │
                                              │        ▼                              │
-                                             │ vowp_core::agent::gateway::serve      │
+                                             │ stackspirit_core::agent::gateway::serve      │
                                              │        │                              │
                                              │        ▼                              │
                                              │ supervisor / store (home only)        │
@@ -141,7 +141,7 @@ fencing are the same code paths as SSH stdio.
 ### 2.2 Wire and file contract
 
 **Home configuration.** A new `[ingress.wss]` table in the node config (default off). `NodeFile` in
-`crates/vowp-protocol/src/config.rs` gains an `ingress: IngressConfig` field; the struct is
+`crates/stackspirit-protocol/src/config.rs` gains an `ingress: IngressConfig` field; the struct is
 `#[serde(deny_unknown_fields)]`, so the field must exist before a `config.toml` with this table
 parses:
 
@@ -273,10 +273,10 @@ other route and no admin path to leak.
 
 | Ship | Test | Not in this slice |
 |---|---|---|
-| **Ship:** the `[ingress.wss]` table on `NodeFile` in `crates/vowp-protocol/src/config.rs`; a blocking `WssTransport` in `crates/vowp-agent/src/transport.rs` with a new `crates/vowp-agent/src/wss.rs` message/line adapter; `TransportConfig::Wss` in `crates/vowp-agent/src/config.rs`; transport selection in `crates/vowp-agent/src/client.rs` and `crates/vowp-agent/src/lib.rs`; the hidden listener in `crates/vowp-cli/src/cmd/agent.rs`; `vowp up` child start in `crates/vowp-cli/src/cmd/up.rs`; the flags in `crates/vowp-cli/src/cli.rs`; `tungstenite` with `rustls-tls-native-roots` added with `cargo add -p vowp-agent`; the deployment guide is a docs-slice file. Adding `ingress` to the `#[serde(deny_unknown_fields)]` `NodeFile` breaks the full literal at `crates/vowp-cli/src/setup/commands.rs`; 4b updates that literal with `ingress: IngressConfig::default()`, and it is the only CLI source file 4b may touch, only for that literal (4b's only CLI test edit is the `AgentStatus` literal update named in §9.1). `crates/vowp-cli/tests/core.rs` uses `..NodeFile::default()` and needs no change. **Files:** `crates/vowp-protocol/src/config.rs`, `crates/vowp-protocol/tests/config.rs`, `crates/vowp-cli/src/setup/commands.rs`, `crates/vowp-agent/src/transport.rs`, `crates/vowp-agent/src/wss.rs` *(new)*, `crates/vowp-agent/src/config.rs`, `crates/vowp-agent/src/client.rs`, `crates/vowp-agent/src/lib.rs`, `crates/vowp-agent/Cargo.toml`, `crates/vowp-cli/src/cmd/agent.rs`, `crates/vowp-cli/src/cmd/up.rs`, `crates/vowp-cli/src/cli.rs`, `crates/vowp-agent/tests/transport.rs` *(new)*, `crates/vowp-cli/tests/agent.rs`. | `node_file_accepts_the_ingress_wss_table` (new), `wss_carries_the_same_frames_as_stdio` (new; a local TLS proxy on `127.0.0.1:0`), `wss_rejects_a_replayed_nonce_and_a_bad_signature` (new; mirrors `agent_auth_rejects_a_bad_signature_and_a_replayed_nonce`), `wss_refuses_a_changed_fingerprint_without_confirmation` (new), `wss_listener_refuses_a_non_loopback_bind` (new), `wss_route_refuses_every_path_but_agent_v1` (new). | A hosted relay; automatic certificate issuance inside VOWP; multi-user accounts; mTLS as a requirement; HTTP/3/QUIC; Windows; a public bind by a VOWP process. |
+| **Ship:** the `[ingress.wss]` table on `NodeFile` in `crates/stackspirit-protocol/src/config.rs`; a blocking `WssTransport` in `crates/stackspirit-agent/src/transport.rs` with a new `crates/stackspirit-agent/src/wss.rs` message/line adapter; `TransportConfig::Wss` in `crates/stackspirit-agent/src/config.rs`; transport selection in `crates/stackspirit-agent/src/client.rs` and `crates/stackspirit-agent/src/lib.rs`; the hidden listener in `crates/stackspirit-cli/src/cmd/agent.rs`; `vowp up` child start in `crates/stackspirit-cli/src/cmd/up.rs`; the flags in `crates/stackspirit-cli/src/cli.rs`; `tungstenite` with `rustls-tls-native-roots` added with `cargo add -p stackspirit-agent`; the deployment guide is a docs-slice file. Adding `ingress` to the `#[serde(deny_unknown_fields)]` `NodeFile` breaks the full literal at `crates/stackspirit-cli/src/setup/commands.rs`; 4b updates that literal with `ingress: IngressConfig::default()`, and it is the only CLI source file 4b may touch, only for that literal (4b's only CLI test edit is the `AgentStatus` literal update named in §9.1). `crates/stackspirit-cli/tests/core.rs` uses `..NodeFile::default()` and needs no change. **Files:** `crates/stackspirit-protocol/src/config.rs`, `crates/stackspirit-protocol/tests/config.rs`, `crates/stackspirit-cli/src/setup/commands.rs`, `crates/stackspirit-agent/src/transport.rs`, `crates/stackspirit-agent/src/wss.rs` *(new)*, `crates/stackspirit-agent/src/config.rs`, `crates/stackspirit-agent/src/client.rs`, `crates/stackspirit-agent/src/lib.rs`, `crates/stackspirit-agent/Cargo.toml`, `crates/stackspirit-cli/src/cmd/agent.rs`, `crates/stackspirit-cli/src/cmd/up.rs`, `crates/stackspirit-cli/src/cli.rs`, `crates/stackspirit-agent/tests/transport.rs` *(new)*, `crates/stackspirit-cli/tests/agent.rs`. | `node_file_accepts_the_ingress_wss_table` (new), `wss_carries_the_same_frames_as_stdio` (new; a local TLS proxy on `127.0.0.1:0`), `wss_rejects_a_replayed_nonce_and_a_bad_signature` (new; mirrors `agent_auth_rejects_a_bad_signature_and_a_replayed_nonce`), `wss_refuses_a_changed_fingerprint_without_confirmation` (new), `wss_listener_refuses_a_non_loopback_bind` (new), `wss_route_refuses_every_path_but_agent_v1` (new). | A hosted relay; automatic certificate issuance inside VOWP; multi-user accounts; mTLS as a requirement; HTTP/3/QUIC; Windows; a public bind by a VOWP process. |
 
 The WSS library portion belongs to `v4-local-4b-node-runtime`, including
-`crates/vowp-protocol/src/config.rs` and `crates/vowp-protocol/tests/config.rs` for the
+`crates/stackspirit-protocol/src/config.rs` and `crates/stackspirit-protocol/tests/config.rs` for the
 `[ingress.wss]` field and `node_file_accepts_the_ingress_wss_table`; the CLI wiring and the proxy
 guide belong to `v4-local-4f-cli-surface` and `v4-local-4g-hardening-docs` (see §9).
 
@@ -448,7 +448,7 @@ the owner's own privilege and is never wrapped in `sudo` by VOWP.
 
 | Ship | Test | Not in this slice |
 |---|---|---|
-| **Ship:** a `service` module that renders, validates and (with `--now`) applies one launchd plist or one systemd user unit; the `--service` run mode with the `run` marker and the drain; the ownership/root checks; `uninstall` with the generated marker; the CLI flags and help. **Files:** `crates/vowp-agent/src/service.rs` *(new)*, `crates/vowp-agent/src/isolation.rs` *(new)*, `crates/vowp-agent/src/client.rs`, `crates/vowp-agent/src/lib.rs`, `crates/vowp-agent/src/config.rs`, `crates/vowp-cli/src/cli.rs`, `crates/vowp-cli/src/cmd/agent.rs`, `crates/vowp-agent/tests/service.rs` *(new)*, `crates/vowp-cli/tests/agent.rs`. | `agent_service_install_writes_the_launchd_plist_under_a_temp_home` (new), `agent_service_install_writes_the_systemd_user_unit_under_a_temp_xdg_config` (new), `agent_service_install_never_calls_the_manager_without_now` (new), `agent_service_uninstall_removes_only_its_own_unit` (new), `agent_service_drain_flushes_the_spool_and_releases_the_lease` (new), `agent_service_refuses_a_foreign_owner_or_loose_state_dir` (new), `agent_refuses_to_run_as_root` (the §14.3 name; the root check is a pure predicate tested with uid 0). | A root `LaunchDaemon`; a system-wide systemd unit; Windows service support; auto-update; installing for another user; managing the user's shell profile; `loginctl enable-linger` execution. |
+| **Ship:** a `service` module that renders, validates and (with `--now`) applies one launchd plist or one systemd user unit; the `--service` run mode with the `run` marker and the drain; the ownership/root checks; `uninstall` with the generated marker; the CLI flags and help. **Files:** `crates/stackspirit-agent/src/service.rs` *(new)*, `crates/stackspirit-agent/src/isolation.rs` *(new)*, `crates/stackspirit-agent/src/client.rs`, `crates/stackspirit-agent/src/lib.rs`, `crates/stackspirit-agent/src/config.rs`, `crates/stackspirit-cli/src/cli.rs`, `crates/stackspirit-cli/src/cmd/agent.rs`, `crates/stackspirit-agent/tests/service.rs` *(new)*, `crates/stackspirit-cli/tests/agent.rs`. | `agent_service_install_writes_the_launchd_plist_under_a_temp_home` (new), `agent_service_install_writes_the_systemd_user_unit_under_a_temp_xdg_config` (new), `agent_service_install_never_calls_the_manager_without_now` (new), `agent_service_uninstall_removes_only_its_own_unit` (new), `agent_service_drain_flushes_the_spool_and_releases_the_lease` (new), `agent_service_refuses_a_foreign_owner_or_loose_state_dir` (new), `agent_refuses_to_run_as_root` (the §14.3 name; the root check is a pure predicate tested with uid 0). | A root `LaunchDaemon`; a system-wide systemd unit; Windows service support; auto-update; installing for another user; managing the user's shell profile; `loginctl enable-linger` execution. |
 
 ## 4. Token rotation UX (after `v4-local-4a-surface-rotate`)
 
@@ -457,10 +457,10 @@ the owner's own privilege and is never wrapped in `sudo` by VOWP.
 `v4-local-4a-surface-rotate` is the shipped slice for this behavior (merged on `main`). It is the
 base for this section; the remaining subsections are the new work. Re-read the code before editing
 it:
-`crates/vowp-core/src/agent/pair.rs` (`rotate_surface_token`, `SURFACE_TOKEN_OVERLAP`),
-`crates/vowp-store/src/repo_surfaces.rs` (token rows), `crates/vowp-core/src/agent/gateway.rs`
-(frame drain), `crates/vowp-agent/src/client.rs` (live and pairing-time application) and
-`crates/vowp-cli/src/cmd/surface.rs`.
+`crates/stackspirit-core/src/agent/pair.rs` (`rotate_surface_token`, `SURFACE_TOKEN_OVERLAP`),
+`crates/stackspirit-store/src/repo_surfaces.rs` (token rows), `crates/stackspirit-core/src/agent/gateway.rs`
+(frame drain), `crates/stackspirit-agent/src/client.rs` (live and pairing-time application) and
+`crates/stackspirit-cli/src/cmd/surface.rs`.
 
 The shipped semantics:
 
@@ -517,7 +517,7 @@ The design adds:
   longer grace is an explicit owner trade-off for a planned offline window. `--grace` is refused
   when the surface is not attached or the node is revoked.
 - A queued rotation carries `queued_at`, the replacement's `expires_at` and the old tokens'
-  `overlap_until`. The carrier is the `crates/vowp-core/src/agent/spool.rs` envelope, not
+  `overlap_until`. The carrier is the `crates/stackspirit-core/src/agent/spool.rs` envelope, not
   `AgentFrame::SurfaceIssued`: `QueuedAgentFrame` gains `queued_at` and `overlap_until`, and the
   file becomes `{"queued_at": …, "overlap_until": …, "frame": {…}}`; the frame and its schema do
   not change. A bare-frame file written by `4a` reads as an envelope with both fields absent.
@@ -555,10 +555,10 @@ re-pair; only a node offline past the replacement's own expiry needs the re-pair
 Rotation today writes no ledger row. The design adds one `node_ledger` row of kind `note` for each
 `surface rotate` and `surface revoke`, plus the token-issuing pairing path (the home's
 `SurfaceIssued`, not the pending `surface pair`). All three go through
-`vowp_core::ledger::Ledger::record` so the existing exact-value redactor applies. The rotate/revoke
+`stackspirit_core::ledger::Ledger::record` so the existing exact-value redactor applies. The rotate/revoke
 rows are written in `pair.rs`, whose functions gain a `&Deps` argument (or take a `&Ledger` built
 from one). `v4-local-4c-rotation-ux` owns the two call sites and the in-file test call in
-`crates/vowp-cli/src/cmd/surface.rs` for that signature update only; `v4-local-4f-cli-surface` owns
+`crates/stackspirit-cli/src/cmd/surface.rs` for that signature update only; `v4-local-4f-cli-surface` owns
 the rest of the file and the flags. That keeps 4c's workspace test gate green without an unowned
 call site. The pairing-issue row is written at the gateway call site in `gateway.rs` (4d):
 `issue_surface_token` keeps its `&Store` argument, and the gateway builds the entry from the
@@ -612,12 +612,12 @@ using it and must not retry it forever.
 
 | Ship | Test | Not in this slice |
 |---|---|---|
-| **Ship:** the offline/wait/grace semantics; the `spool.rs` envelope that carries `queued_at`/`overlap_until` (the frame and its schema are unchanged); the prefix/expiry display; the `surfaces` status array; the `node_ledger` rows for rotate and revoke (the pairing-issue row is 4d's `gateway.rs`); the `needs_pair` state and `--replace` pairing. **Files:** `crates/vowp-core/src/agent/pair.rs`, `crates/vowp-core/src/agent/spool.rs` (created by `v4-local-4a-surface-rotate`), `crates/vowp-core/src/agent/mod.rs`, `crates/vowp-store/src/repo_surfaces.rs`, `crates/vowp-agent/src/surface_state.rs` *(new)*, `crates/vowp-agent/src/status.rs`, `crates/vowp-agent/src/client.rs` (the refusal path only), `crates/vowp-cli/src/cmd/surface.rs`, `crates/vowp-core/tests/agent.rs`, `crates/vowp-agent/tests/surface_pair.rs`, `crates/vowp-cli/tests/agent.rs`. | `surface_token_rotation_keeps_the_old_token_for_the_overlap` (§14.3; already in the slice), `surface_rotate_queues_for_an_offline_node_and_warns` (already), `surface_rotate_wait_returns_when_the_frame_is_drained` (new), `surface_rotate_grace_extends_the_old_token_but_never_past_the_cap` (new), `surface_ls_prints_the_prefix_and_expiry_but_never_the_token` (new), `surface_rotate_writes_one_ledger_note_without_the_token` (new), `agent_marks_a_refused_surface_needs_pair_and_stops_retrying` (new), `surface_pair_replace_revokes_the_old_surface_and_queues_no_stale_frame` (new). | Changing scopes on rotation; multiple replacement tokens at once; exporting or importing a token; a token longer than 30 days; rotating a node key; a browser UI. |
+| **Ship:** the offline/wait/grace semantics; the `spool.rs` envelope that carries `queued_at`/`overlap_until` (the frame and its schema are unchanged); the prefix/expiry display; the `surfaces` status array; the `node_ledger` rows for rotate and revoke (the pairing-issue row is 4d's `gateway.rs`); the `needs_pair` state and `--replace` pairing. **Files:** `crates/stackspirit-core/src/agent/pair.rs`, `crates/stackspirit-core/src/agent/spool.rs` (created by `v4-local-4a-surface-rotate`), `crates/stackspirit-core/src/agent/mod.rs`, `crates/stackspirit-store/src/repo_surfaces.rs`, `crates/stackspirit-agent/src/surface_state.rs` *(new)*, `crates/stackspirit-agent/src/status.rs`, `crates/stackspirit-agent/src/client.rs` (the refusal path only), `crates/stackspirit-cli/src/cmd/surface.rs`, `crates/stackspirit-core/tests/agent.rs`, `crates/stackspirit-agent/tests/surface_pair.rs`, `crates/stackspirit-cli/tests/agent.rs`. | `surface_token_rotation_keeps_the_old_token_for_the_overlap` (§14.3; already in the slice), `surface_rotate_queues_for_an_offline_node_and_warns` (already), `surface_rotate_wait_returns_when_the_frame_is_drained` (new), `surface_rotate_grace_extends_the_old_token_but_never_past_the_cap` (new), `surface_ls_prints_the_prefix_and_expiry_but_never_the_token` (new), `surface_rotate_writes_one_ledger_note_without_the_token` (new), `agent_marks_a_refused_surface_needs_pair_and_stops_retrying` (new), `surface_pair_replace_revokes_the_old_surface_and_queues_no_stale_frame` (new). | Changing scopes on rotation; multiple replacement tokens at once; exporting or importing a token; a token longer than 30 days; rotating a node key; a browser UI. |
 
 The carrier for `queued_at`/`overlap_until` is the `QueuedAgentFrame` envelope in
-`crates/vowp-core/src/agent/spool.rs`, not `AgentFrame::SurfaceIssued`; the frame and its schema stay
+`crates/stackspirit-core/src/agent/spool.rs`, not `AgentFrame::SurfaceIssued`; the frame and its schema stay
 unchanged. `v4-local-4c-rotation-ux` owns the two ledger-aware call sites and the in-file test call
-in `crates/vowp-cli/src/cmd/surface.rs`; the flags and columns remain
+in `crates/stackspirit-cli/src/cmd/surface.rs`; the flags and columns remain
 `v4-local-4f-cli-surface`'s.
 
 ## 5. Bundle result
@@ -634,7 +634,7 @@ value and is refused by validation.
 ### 5.2 Wire contract
 
 - `[offload] result_transport = "bundle"` becomes legal; `push` stays the default and the two are
-  mutually exclusive per assignment. `AssignmentPayload` in `crates/vowp-protocol/src/offload.rs`
+  mutually exclusive per assignment. `AssignmentPayload` in `crates/stackspirit-protocol/src/offload.rs`
   gains `result_transport: ResultTransport` with `#[serde(default)]` = `push`, so a newer home and
   an older agent still agree on the default.
 - A node is eligible for bundle when the project is mapped, the base commit is fetchable and the
@@ -684,7 +684,7 @@ value and is refused by validation.
    head's objects and creates the inspection ref only; it does not touch the working tree or any
    branch. It is the object transfer that makes `<head>` resolvable in the project repository;
    without it the existing `git branch -f` would fail on an unknown object. The existing
-   `crates/vowp-core/src/agent/result.rs` path then points the local `job/<id>` branch at the
+   `crates/stackspirit-core/src/agent/result.rs` path then points the local `job/<id>` branch at the
    verified head through the existing `git_ref_update` helper (`git branch -f job/<id> <head>`,
    which now resolves because the object is present), creates its staging worktree, runs the
    authoritative `owns_respected` and `secret_scan` gates on `base..head`, and hands the job to the
@@ -755,11 +755,11 @@ switch; the owner changes the policy.
 
 | Ship | Test | Not in this slice |
 |---|---|---|
-| **Ship:** the five bundle frames; `ResultTransport::Bundle` validation; the assignment field on `AssignmentPayload` in `offload.rs`; the `BundleAccept`/`BundleAbort` arms in the agent serve loop in `client.rs`, ahead of the wildcard; the agent-side bundle creation, chunking, resume and abort; the home staging, verification and result hand-off; the bundle fields in the result record; bundle eligibility in the policy. **Files:** `crates/vowp-protocol/src/agent.rs`, `crates/vowp-protocol/src/offload.rs`, `crates/vowp-protocol/src/config.rs`, `crates/vowp-protocol/tests/agent.rs`, `crates/vowp-protocol/tests/offload.rs`, `crates/vowp-protocol/tests/config.rs`, `crates/vowp-store/tests/offload.rs`, `crates/vowp-core/src/agent/gateway.rs`, `crates/vowp-core/src/agent/result.rs`, `crates/vowp-core/src/agent/dispatch.rs`, `crates/vowp-core/src/offload/policy.rs`, `crates/vowp-core/tests/offload_result.rs`, `crates/vowp-core/tests/offload_e2e.rs`, `crates/vowp-agent/src/client.rs`, `crates/vowp-agent/src/executor.rs`, `crates/vowp-agent/src/worktree.rs`, `crates/vowp-agent/tests/executor.rs`, `crates/vowp-cli/tests/agent.rs`, `crates/vowp-cli/tests/offload.rs`. | `offloaded_run_returns_a_bundle_without_push_access` (new), `bundle_result_is_verified_by_size_sha256_and_bundle_verify` (new), `bundle_result_rejects_a_foreign_ref_or_head` (new), `bundle_result_rejects_a_base_that_is_not_a_prerequisite` (new), `bundle_result_resumes_after_a_disconnect` (new), `bundle_result_over_the_cap_removes_the_staging_file` (new), `bundle_result_manifest_and_run_row_carry_no_absolute_path_or_secret` (new), `offload_refuses_a_job_that_needs_a_home_only_secret` (§14.3; unchanged), `offloaded_run_pushes_the_job_branch_and_the_home_verifies_the_head` (§14.3; the push path must stay green). | A push fallback; a non-git transport; Git LFS, submodules or tags; signed bundles; partial-file resume across a home restart beyond the grace; a node-side merge; a session bundle as a run result; bundle mutation after `BundleEnd`. |
+| **Ship:** the five bundle frames; `ResultTransport::Bundle` validation; the assignment field on `AssignmentPayload` in `offload.rs`; the `BundleAccept`/`BundleAbort` arms in the agent serve loop in `client.rs`, ahead of the wildcard; the agent-side bundle creation, chunking, resume and abort; the home staging, verification and result hand-off; the bundle fields in the result record; bundle eligibility in the policy. **Files:** `crates/stackspirit-protocol/src/agent.rs`, `crates/stackspirit-protocol/src/offload.rs`, `crates/stackspirit-protocol/src/config.rs`, `crates/stackspirit-protocol/tests/agent.rs`, `crates/stackspirit-protocol/tests/offload.rs`, `crates/stackspirit-protocol/tests/config.rs`, `crates/stackspirit-store/tests/offload.rs`, `crates/stackspirit-core/src/agent/gateway.rs`, `crates/stackspirit-core/src/agent/result.rs`, `crates/stackspirit-core/src/agent/dispatch.rs`, `crates/stackspirit-core/src/offload/policy.rs`, `crates/stackspirit-core/tests/offload_result.rs`, `crates/stackspirit-core/tests/offload_e2e.rs`, `crates/stackspirit-agent/src/client.rs`, `crates/stackspirit-agent/src/executor.rs`, `crates/stackspirit-agent/src/worktree.rs`, `crates/stackspirit-agent/tests/executor.rs`, `crates/stackspirit-cli/tests/agent.rs`, `crates/stackspirit-cli/tests/offload.rs`. | `offloaded_run_returns_a_bundle_without_push_access` (new), `bundle_result_is_verified_by_size_sha256_and_bundle_verify` (new), `bundle_result_rejects_a_foreign_ref_or_head` (new), `bundle_result_rejects_a_base_that_is_not_a_prerequisite` (new), `bundle_result_resumes_after_a_disconnect` (new), `bundle_result_over_the_cap_removes_the_staging_file` (new), `bundle_result_manifest_and_run_row_carry_no_absolute_path_or_secret` (new), `offload_refuses_a_job_that_needs_a_home_only_secret` (§14.3; unchanged), `offloaded_run_pushes_the_job_branch_and_the_home_verifies_the_head` (§14.3; the push path must stay green). | A push fallback; a non-git transport; Git LFS, submodules or tags; signed bundles; partial-file resume across a home restart beyond the grace; a node-side merge; a session bundle as a run result; bundle mutation after `BundleEnd`. |
 
-`AssignmentPayload` is defined in `crates/vowp-protocol/src/offload.rs`, so 4d owns that file, its
+`AssignmentPayload` is defined in `crates/stackspirit-protocol/src/offload.rs`, so 4d owns that file, its
 protocol/store test literals, and the `AssignmentPayload` literals in
-`crates/vowp-cli/tests/agent.rs` and `crates/vowp-cli/tests/offload.rs`; 4f keeps the rest of those
+`crates/stackspirit-cli/tests/agent.rs` and `crates/stackspirit-cli/tests/offload.rs`; 4f keeps the rest of those
 CLI tests. `agent.rs` carries the five new frames and `config.rs` only the bundle config value. The
 `BundleAccept`/`BundleAbort` arms go into the `client.rs` serve-loop `match frame` ahead of its
 `_ => {}` wildcard, so a home-to-agent bundle answer is never silently ignored; 4b owns the same
@@ -809,7 +809,7 @@ is a filesystem and process boundary for the owner's files; it is not a sandbox 
   `path_map_accepts_a_group_readable_private_checkout`,
   `worktree_create_rechecks_the_checkout_before_creating` and
   `worktree_create_refuses_a_group_writable_git_dir` in
-  [`crates/vowp-agent/tests/worktree.rs`](../../../crates/vowp-agent/tests/worktree.rs).
+  [`crates/stackspirit-agent/tests/worktree.rs`](../../../crates/stackspirit-agent/tests/worktree.rs).
 - Provider and git credentials for the agent user live in that user's environment or Keychain and
   are never copied from the owner. The home sends names, never values, exactly as today.
 
@@ -853,7 +853,7 @@ reports presence by name only.
 
 | Ship | Test | Not in this slice |
 |---|---|---|
-| **Ship:** the ownership/mode/root checks used by `agent run` and `agent service install`; the unit text for a user account; the documented `sudo -iu` enrollment and linger commands; an `agent doctor` check that reports copied logins by name. **Files:** `crates/vowp-agent/src/isolation.rs` *(new)*, `crates/vowp-agent/src/service.rs` *(new)*, `crates/vowp-agent/src/client.rs`, `crates/vowp-agent/tests/service.rs` *(new)*, `crates/vowp-cli/src/cmd/agent.rs`, `crates/vowp-cli/tests/agent.rs`, `docs/guides/agent-node.md` *(new, docs slice)*. | `agent_refuses_to_run_as_root` (§14.3; pure uid predicate), `agent_state_dir_refuses_a_foreign_owner_or_loose_mode` (new), `agent_service_install_writes_a_unit_for_the_current_user_only` (new), `agent_doctor_reports_a_copied_login_by_name_only` (new). | A sandbox; a VM; per-project users; root/system-wide installs; multi-user accounts; Windows; encrypted state. |
+| **Ship:** the ownership/mode/root checks used by `agent run` and `agent service install`; the unit text for a user account; the documented `sudo -iu` enrollment and linger commands; an `agent doctor` check that reports copied logins by name. **Files:** `crates/stackspirit-agent/src/isolation.rs` *(new)*, `crates/stackspirit-agent/src/service.rs` *(new)*, `crates/stackspirit-agent/src/client.rs`, `crates/stackspirit-agent/tests/service.rs` *(new)*, `crates/stackspirit-cli/src/cmd/agent.rs`, `crates/stackspirit-cli/tests/agent.rs`, `docs/guides/agent-node.md` *(new, docs slice)*. | `agent_refuses_to_run_as_root` (§14.3; pure uid predicate), `agent_state_dir_refuses_a_foreign_owner_or_loose_mode` (new), `agent_service_install_writes_a_unit_for_the_current_user_only` (new), `agent_doctor_reports_a_copied_login_by_name_only` (new). | A sandbox; a VM; per-project users; root/system-wide installs; multi-user accounts; Windows; encrypted state. |
 
 ## 7. Metrics history
 
@@ -886,12 +886,12 @@ CREATE TABLE capacity_rollups (
 CREATE INDEX capacity_rollups_bucket ON capacity_rollups(bucket);
 ```
 
-- The v6-to-v7 migration lives in `crates/vowp-store/src/migrate.rs`, next to the v5-to-v6 path:
+- The v6-to-v7 migration lives in `crates/stackspirit-store/src/migrate.rs`, next to the v5-to-v6 path:
   `migrate_v06` copies the global file to `backups/pre-0.7-<ms>.db`, creates `capacity_rollups` and
   its index in one immediate transaction, checks the existing table counts, integrity and foreign
   keys, and commits `user_version = 7`; any failure rolls back and leaves the v6 file readable.
   `migrate_v06_if_needed` is called from `Store::open_global_unbound` in
-  `crates/vowp-store/src/db.rs`, in the same non-deferred sequence as
+  `crates/stackspirit-store/src/db.rs`, in the same non-deferred sequence as
   `migrate_v05_if_needed`; `Store::open` and `Store::open_global` reach it through that shared
   path. `Store::open_writable` remains the no-create/no-ensure/no-migrate path and does not call
   it.
@@ -929,9 +929,9 @@ vowp capacity history [--since <duration|date>] [--bucket 5m|1h|1d] [--json]   #
   aggregations of the 5-minute rows, weighted by their `samples` count; they are not additional
   stored tables. A read-time bucket's `mem_available.min`/`max` are the extrema of its 5-minute
   points, and `source` is `mixed` when its points disagree.
-- The JSON document is `CapacityHistory` (exported from `vowp_protocol::capacity` and registered
+- The JSON document is `CapacityHistory` (exported from `stackspirit_protocol::capacity` and registered
   by a hand-written `schemas.insert("CapacityHistory", …)` in `schema::all_schemas` in
-  `crates/vowp-protocol/src/schema.rs`; 4e owns that file and `crates/vowp-protocol/tests/schema.rs`):
+  `crates/stackspirit-protocol/src/schema.rs`; 4e owns that file and `crates/stackspirit-protocol/tests/schema.rs`):
 
 ```json
 {
@@ -982,7 +982,7 @@ DISK_MIN SOURCE`. No path, token or secret appears.
 
 | Ship | Test | Not in this slice |
 |---|---|---|
-| **Ship:** global schema v7 `capacity_rollups` with the v6-to-v7 migration and backup in `migrate.rs`, called from `Store::open_global_unbound` in `db.rs`; the rollup writer and pruner; the `CapacityHistory` type and schema registration; `vowp capacity history` human/JSON output. **Files:** `crates/vowp-store/src/schema/global.sql`, `crates/vowp-store/src/db.rs`, `crates/vowp-store/src/migrate.rs`, `crates/vowp-store/src/repo_capacity.rs`, `crates/vowp-store/tests/migrate.rs`, `crates/vowp-store/tests/metrics.rs` *(new)*, `crates/vowp-core/src/capacity/sampler.rs`, `crates/vowp-core/src/capacity/history.rs` *(new)*, `crates/vowp-core/src/capacity/mod.rs`, `crates/vowp-core/tests/capacity_measure.rs`, `crates/vowp-protocol/src/capacity.rs`, `crates/vowp-protocol/src/schema.rs`, `crates/vowp-protocol/tests/schema.rs`, `crates/vowp-cli/src/cli.rs`, `crates/vowp-cli/src/cmd/capacity.rs`, `crates/vowp-cli/tests/capacity.rs`. | `capacity_rollups_migrates_v6_to_v7_with_a_backup` (new), `capacity_history_buckets_raw_samples_into_five_minute_points` (new), `capacity_history_is_idempotent_across_a_repeated_tick` (new), `capacity_history_keeps_thirty_days_and_prunes_the_rest` (new), `capacity_history_clamps_since_to_the_retained_window` (new), `capacity_history_json_matches_the_exported_schema` (new), `capacity_history_is_read_only_and_writes_no_ledger_row` (new), `sampler_prunes_old_rows` (existing; keep green with the new 48-hour window), `sampler_degrades_on_non_linux` (existing; keep green with the fallback rollup). | Alerts and notifications; per-node history; Prometheus/OpenTelemetry export; configurable retention; cost budgets; a daemon route; long-term archive; a chart UI. |
+| **Ship:** global schema v7 `capacity_rollups` with the v6-to-v7 migration and backup in `migrate.rs`, called from `Store::open_global_unbound` in `db.rs`; the rollup writer and pruner; the `CapacityHistory` type and schema registration; `vowp capacity history` human/JSON output. **Files:** `crates/stackspirit-store/src/schema/global.sql`, `crates/stackspirit-store/src/db.rs`, `crates/stackspirit-store/src/migrate.rs`, `crates/stackspirit-store/src/repo_capacity.rs`, `crates/stackspirit-store/tests/migrate.rs`, `crates/stackspirit-store/tests/metrics.rs` *(new)*, `crates/stackspirit-core/src/capacity/sampler.rs`, `crates/stackspirit-core/src/capacity/history.rs` *(new)*, `crates/stackspirit-core/src/capacity/mod.rs`, `crates/stackspirit-core/tests/capacity_measure.rs`, `crates/stackspirit-protocol/src/capacity.rs`, `crates/stackspirit-protocol/src/schema.rs`, `crates/stackspirit-protocol/tests/schema.rs`, `crates/stackspirit-cli/src/cli.rs`, `crates/stackspirit-cli/src/cmd/capacity.rs`, `crates/stackspirit-cli/tests/capacity.rs`. | `capacity_rollups_migrates_v6_to_v7_with_a_backup` (new), `capacity_history_buckets_raw_samples_into_five_minute_points` (new), `capacity_history_is_idempotent_across_a_repeated_tick` (new), `capacity_history_keeps_thirty_days_and_prunes_the_rest` (new), `capacity_history_clamps_since_to_the_retained_window` (new), `capacity_history_json_matches_the_exported_schema` (new), `capacity_history_is_read_only_and_writes_no_ledger_row` (new), `sampler_prunes_old_rows` (existing; keep green with the new 48-hour window), `sampler_degrades_on_non_linux` (existing; keep green with the fallback rollup). | Alerts and notifications; per-node history; Prometheus/OpenTelemetry export; configurable retention; cost budgets; a daemon route; long-term archive; a chart UI. |
 
 ## 8. Docs and release gates
 
@@ -999,7 +999,7 @@ The phase is not complete with code only. The docs slice owns:
   and `docs/guides/install.md`;
 - `docs/security.md` for the WSS trust boundary, the service files, the separate-user limits and
   the bundle verification; the hardening checklist gains the corresponding rows;
-- `docs/design/crates/vowp-agent.md`, `vowp-core.md`, `vowp-store.md`, `vowp-cli.md`,
+- `docs/design/crates/stackspirit-agent.md`, `stackspirit-core.md`, `stackspirit-store.md`, `stackspirit-cli.md`,
   `docs/design/cli.md`, `docs/design/types.md` (the new frames and `CapacityHistory`),
   `docs/design/schema/global.sql` and the generated `docs/reference/` pages;
 - this page's status, the [`docs/design/README.md`](../README.md) status and the
@@ -1086,21 +1086,21 @@ is a separate release job after the gates pass.
 
 | Ship | Test | Not in this slice |
 |---|---|---|
-| **Ship:** the guide, the security page, the crate/design pages, the regenerated reference, the roadmap/README status, and a report with the smoke-test/rollback evidence. **Files:** `docs/guides/agent-node.md` *(new)*, `docs/guides/README.md`, `docs/guides/install.md`, `docs/guides/multi-node.md`, `docs/guides/operating.md`, `docs/security.md`, `docs/design/crates/vowp-agent.md`, `docs/design/crates/vowp-core.md`, `docs/design/crates/vowp-store.md`, `docs/design/crates/vowp-cli.md`, `docs/design/cli.md`, `docs/design/types.md`, `docs/design/schema/global.sql`, `docs/reference/cli.md` and the schema pages (regenerated), `docs/design/v0.4/hardening.md`, `docs/design/README.md`, `docs/roadmap.md`, `CHANGELOG.md`. | `bash docs/tests/run.sh`, `python3 docs/reference/check-reference.py` and the manual review/smoke test/drill; no new unit test is added by a docs-only change. | A release, tag or announcement; a public claim; a hosted relay; a date. |
+| **Ship:** the guide, the security page, the crate/design pages, the regenerated reference, the roadmap/README status, and a report with the smoke-test/rollback evidence. **Files:** `docs/guides/agent-node.md` *(new)*, `docs/guides/README.md`, `docs/guides/install.md`, `docs/guides/multi-node.md`, `docs/guides/operating.md`, `docs/security.md`, `docs/design/crates/stackspirit-agent.md`, `docs/design/crates/stackspirit-core.md`, `docs/design/crates/stackspirit-store.md`, `docs/design/crates/stackspirit-cli.md`, `docs/design/cli.md`, `docs/design/types.md`, `docs/design/schema/global.sql`, `docs/reference/cli.md` and the schema pages (regenerated), `docs/design/v0.4/hardening.md`, `docs/design/README.md`, `docs/roadmap.md`, `CHANGELOG.md`. | `bash docs/tests/run.sh`, `python3 docs/reference/check-reference.py` and the manual review/smoke test/drill; no new unit test is added by a docs-only change. | A release, tag or announcement; a public claim; a hosted relay; a date. |
 
 ## 9. Ordered slice list
 
 Each slice is one worker and one review round. No two concurrently runnable slices write the same
 path; the dependencies make the CLI and docs slices last. The library order is 4b → 4d, with 4c and
-4e independent: 4d re-opens `crates/vowp-agent/src/client.rs` and the protocol
+4e independent: 4d re-opens `crates/stackspirit-agent/src/client.rs` and the protocol
 `config.rs`/`tests/config.rs` after 4b merges, to add the bundle dispatch and the bundle config
 value. A slice's `owns_respected` gate compares its diff against its dependency's merged base, so a
 re-opened path shows only that slice's change. The Files lists in §§2–8 name every file an item
-touches across the phase. Where a file is under `crates/vowp-cli/**`, it belongs to
-`v4-local-4f-cli-surface`, with four literal-only exceptions: `crates/vowp-cli/src/setup/commands.rs`
-(4b, the `NodeFile` literal), `crates/vowp-cli/src/cmd/surface.rs` (4c, the two
+touches across the phase. Where a file is under `crates/stackspirit-cli/**`, it belongs to
+`v4-local-4f-cli-surface`, with four literal-only exceptions: `crates/stackspirit-cli/src/setup/commands.rs`
+(4b, the `NodeFile` literal), `crates/stackspirit-cli/src/cmd/surface.rs` (4c, the two
 `revoke_surface`/`rotate_surface_token` call sites and their in-file test call), and
-`crates/vowp-cli/tests/agent.rs` plus `crates/vowp-cli/tests/offload.rs` (4b and 4d, only the
+`crates/stackspirit-cli/tests/agent.rs` plus `crates/stackspirit-cli/tests/offload.rs` (4b and 4d, only the
 `AgentStatus` and `AssignmentPayload` literals named above). The library slice that an item also
 names owns only its library paths. All slices depend on `v4-local-4a-surface-rotate` being merged
 where they touch the surface outbox, and on the current `main` otherwise. The ids are proposals;
@@ -1113,22 +1113,22 @@ proxy, the `[ingress.wss]` table on protocol `NodeFile`, the launchd/systemd-use
 and uninstall, the `--service` run mode with the `run` marker and the drain, the ownership/root
 checks that a separate user relies on, and the agent-side surface state that turns a refused token
 into `needs_pair` with the new status fields. It also updates the one full `NodeFile` literal in
-`crates/vowp-cli/src/setup/commands.rs`. The transport, service and surface-state modules are new;
+`crates/stackspirit-cli/src/setup/commands.rs`. The transport, service and surface-state modules are new;
 no store or session semantics change.
 
-**Owns.** `crates/vowp-protocol/src/config.rs`, `crates/vowp-protocol/tests/config.rs`,
-`crates/vowp-agent/src/client.rs`, `crates/vowp-agent/src/config.rs`,
-`crates/vowp-agent/src/isolation.rs` *(new)*, `crates/vowp-agent/src/lib.rs`,
-`crates/vowp-agent/src/service.rs` *(new)*, `crates/vowp-agent/src/status.rs`,
-`crates/vowp-agent/src/surface_state.rs` *(new)*, `crates/vowp-agent/src/transport.rs`,
-`crates/vowp-agent/src/wss.rs` *(new)*, `crates/vowp-agent/Cargo.toml`,
-`crates/vowp-agent/tests/service.rs` *(new)*, `crates/vowp-agent/tests/surface_pair.rs`,
-`crates/vowp-agent/tests/transport.rs` *(new)*, `crates/vowp-cli/src/setup/commands.rs`,
-`crates/vowp-cli/tests/agent.rs` (the two `AgentStatus` literals only).
+**Owns.** `crates/stackspirit-protocol/src/config.rs`, `crates/stackspirit-protocol/tests/config.rs`,
+`crates/stackspirit-agent/src/client.rs`, `crates/stackspirit-agent/src/config.rs`,
+`crates/stackspirit-agent/src/isolation.rs` *(new)*, `crates/stackspirit-agent/src/lib.rs`,
+`crates/stackspirit-agent/src/service.rs` *(new)*, `crates/stackspirit-agent/src/status.rs`,
+`crates/stackspirit-agent/src/surface_state.rs` *(new)*, `crates/stackspirit-agent/src/transport.rs`,
+`crates/stackspirit-agent/src/wss.rs` *(new)*, `crates/stackspirit-agent/Cargo.toml`,
+`crates/stackspirit-agent/tests/service.rs` *(new)*, `crates/stackspirit-agent/tests/surface_pair.rs`,
+`crates/stackspirit-agent/tests/transport.rs` *(new)*, `crates/stackspirit-cli/src/setup/commands.rs`,
+`crates/stackspirit-cli/tests/agent.rs` (the two `AgentStatus` literals only).
 
 The setup file is 4b's only CLI source path and the edit is limited to the `NodeFile` literal; 4b
-also updates the two `AgentStatus` literals in `crates/vowp-cli/tests/agent.rs` for the new
-`surfaces` field, and only those literals. `crates/vowp-cli/tests/core.rs` uses
+also updates the two `AgentStatus` literals in `crates/stackspirit-cli/tests/agent.rs` for the new
+`surfaces` field, and only those literals. `crates/stackspirit-cli/tests/core.rs` uses
 `..NodeFile::default()` and is unchanged.
 
 **Depends on.** Nothing beyond the current `main`; the CLI wiring lands separately.
@@ -1143,13 +1143,13 @@ overlap and outbox already exist; this slice adds the offline edge, the audit ro
 transaction. The pairing-issue ledger row is in 4d's `gateway.rs`, because that call site has `Deps`
 and `issue_surface_token` keeps its `&Store` argument. The rotate/revoke functions gain the `&Deps`
 that `Ledger` needs, so 4c also owns the two call sites and the in-file test call in
-`crates/vowp-cli/src/cmd/surface.rs` for that signature update only. The frame and its schema are
+`crates/stackspirit-cli/src/cmd/surface.rs` for that signature update only. The frame and its schema are
 unchanged. The agent-side `needs_pair` state and status fields are in `v4-local-4b-node-runtime`;
 the CLI flags and columns are in `v4-local-4f-cli-surface`.
 
-**Owns.** `crates/vowp-core/src/agent/mod.rs`, `crates/vowp-core/src/agent/pair.rs`,
-`crates/vowp-core/src/agent/spool.rs` (created by `4a`), `crates/vowp-store/src/repo_surfaces.rs`,
-`crates/vowp-core/tests/agent.rs`, `crates/vowp-cli/src/cmd/surface.rs` (the two ledger-aware call
+**Owns.** `crates/stackspirit-core/src/agent/mod.rs`, `crates/stackspirit-core/src/agent/pair.rs`,
+`crates/stackspirit-core/src/agent/spool.rs` (created by `4a`), `crates/stackspirit-store/src/repo_surfaces.rs`,
+`crates/stackspirit-core/tests/agent.rs`, `crates/stackspirit-cli/src/cmd/surface.rs` (the two ledger-aware call
 sites and their in-file test call only).
 
 **Depends on.** `v4-local-4a-surface-rotate` (merged).
@@ -1162,16 +1162,16 @@ creation/chunking/resume, home-side verification/staging and the result hand-off
 fields in the durable result record. It also writes the pairing-issue `node_ledger` row at the
 gateway call site. Push stays the default and nothing falls back.
 
-**Owns.** `crates/vowp-protocol/src/agent.rs`, `crates/vowp-protocol/src/offload.rs`,
-`crates/vowp-protocol/src/config.rs`, `crates/vowp-protocol/tests/agent.rs`,
-`crates/vowp-protocol/tests/offload.rs`, `crates/vowp-protocol/tests/config.rs`,
-`crates/vowp-store/tests/offload.rs`, `crates/vowp-core/src/agent/gateway.rs`,
-`crates/vowp-core/src/agent/result.rs`, `crates/vowp-core/src/agent/dispatch.rs`,
-`crates/vowp-core/src/offload/policy.rs`, `crates/vowp-core/tests/offload_result.rs`,
-`crates/vowp-core/tests/offload_e2e.rs`, `crates/vowp-agent/src/client.rs`,
-`crates/vowp-agent/src/executor.rs`, `crates/vowp-agent/src/worktree.rs`,
-`crates/vowp-agent/tests/executor.rs`, `crates/vowp-cli/tests/agent.rs` and
-`crates/vowp-cli/tests/offload.rs` (the `AssignmentPayload` literals only; 4f keeps the rest).
+**Owns.** `crates/stackspirit-protocol/src/agent.rs`, `crates/stackspirit-protocol/src/offload.rs`,
+`crates/stackspirit-protocol/src/config.rs`, `crates/stackspirit-protocol/tests/agent.rs`,
+`crates/stackspirit-protocol/tests/offload.rs`, `crates/stackspirit-protocol/tests/config.rs`,
+`crates/stackspirit-store/tests/offload.rs`, `crates/stackspirit-core/src/agent/gateway.rs`,
+`crates/stackspirit-core/src/agent/result.rs`, `crates/stackspirit-core/src/agent/dispatch.rs`,
+`crates/stackspirit-core/src/offload/policy.rs`, `crates/stackspirit-core/tests/offload_result.rs`,
+`crates/stackspirit-core/tests/offload_e2e.rs`, `crates/stackspirit-agent/src/client.rs`,
+`crates/stackspirit-agent/src/executor.rs`, `crates/stackspirit-agent/src/worktree.rs`,
+`crates/stackspirit-agent/tests/executor.rs`, `crates/stackspirit-cli/tests/agent.rs` and
+`crates/stackspirit-cli/tests/offload.rs` (the `AssignmentPayload` literals only; 4f keeps the rest).
 
 **Depends on.** `v4-local-4b-node-runtime` (it re-opens that slice's `client.rs` and protocol
 `config.rs`); it shares no path with the rotation or metrics slices.
@@ -1185,13 +1185,13 @@ writer and pruner, the `CapacityHistory` document and its `schema.rs` registrati
 read-only `vowp capacity history` data path. Raw samples stay 48 hours, rollups 30 days. Cost
 remains the existing ledger.
 
-**Owns.** `crates/vowp-store/src/schema/global.sql`, `crates/vowp-store/src/db.rs`,
-`crates/vowp-store/src/migrate.rs`, `crates/vowp-store/src/repo_capacity.rs`,
-`crates/vowp-store/tests/migrate.rs`, `crates/vowp-store/tests/metrics.rs` *(new)*,
-`crates/vowp-core/src/capacity/mod.rs`, `crates/vowp-core/src/capacity/sampler.rs`,
-`crates/vowp-core/src/capacity/history.rs` *(new)*, `crates/vowp-core/tests/capacity_measure.rs`,
-`crates/vowp-protocol/src/capacity.rs`, `crates/vowp-protocol/src/schema.rs`,
-`crates/vowp-protocol/tests/schema.rs`.
+**Owns.** `crates/stackspirit-store/src/schema/global.sql`, `crates/stackspirit-store/src/db.rs`,
+`crates/stackspirit-store/src/migrate.rs`, `crates/stackspirit-store/src/repo_capacity.rs`,
+`crates/stackspirit-store/tests/migrate.rs`, `crates/stackspirit-store/tests/metrics.rs` *(new)*,
+`crates/stackspirit-core/src/capacity/mod.rs`, `crates/stackspirit-core/src/capacity/sampler.rs`,
+`crates/stackspirit-core/src/capacity/history.rs` *(new)*, `crates/stackspirit-core/tests/capacity_measure.rs`,
+`crates/stackspirit-protocol/src/capacity.rs`, `crates/stackspirit-protocol/src/schema.rs`,
+`crates/stackspirit-protocol/tests/schema.rs`.
 
 **Depends on.** Nothing beyond `main`.
 
@@ -1203,7 +1203,7 @@ enroll flags, `surface rotate --wait/--grace`, `surface pair --replace`, the pre
 and status array, `capacity history`, and the doctor warnings. Add the CLI and JSON tests; do not
 change a library API owned by an earlier slice without a planner widening.
 
-**Owns.** `crates/vowp-cli/src/**`, `crates/vowp-cli/tests/**` (the existing `agent.rs`,
+**Owns.** `crates/stackspirit-cli/src/**`, `crates/stackspirit-cli/tests/**` (the existing `agent.rs`,
 `capacity.rs`, `doctor.rs`, `offload.rs` and `up.rs` tests are extended here; the library tests stay
 with their slices).
 
@@ -1291,10 +1291,10 @@ Each has a recommended default; none is an owner decision on a public or hosted 
 - [`../sessions.md`](../sessions.md) — the log, capsule and bundle rules; why a run returns a git
   bundle, not a session bundle.
 - [`../cli.md`](../cli.md) — the command contract the CLI slice extends.
-- [`../crates/vowp-agent.md`](../crates/vowp-agent.md),
-  [`../crates/vowp-core.md`](../crates/vowp-core.md),
-  [`../crates/vowp-store.md`](../crates/vowp-store.md) and
-  [`../crates/vowp-cli.md`](../crates/vowp-cli.md) — the crate APIs the build slices extend.
+- [`../crates/stackspirit-agent.md`](../crates/stackspirit-agent.md),
+  [`../crates/stackspirit-core.md`](../crates/stackspirit-core.md),
+  [`../crates/stackspirit-store.md`](../crates/stackspirit-store.md) and
+  [`../crates/stackspirit-cli.md`](../crates/stackspirit-cli.md) — the crate APIs the build slices extend.
 - [`../../guides/install.md`](../../guides/install.md),
   [`../../guides/multi-node.md`](../../guides/multi-node.md) and
   [`../../guides/operating.md`](../../guides/operating.md) — the current service, node and

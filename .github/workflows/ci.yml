@@ -80,6 +80,17 @@ jobs:
         working-directory: runtime
     steps:
       - uses: actions/checkout@v5
+      # The stackspirit binary embeds packages/spirit-mcp-app/dist/index.html at compile time.
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Build the MCP App bundle to embed
+        working-directory: .
+        run: |
+          npm ci
+          node scripts/build-mcp-app.mjs
       - name: Install tmux (Linux)
         if: runner.os == 'Linux'
         run: |
@@ -115,7 +126,6 @@ jobs:
       - name: npm launcher tests
         run: |
           # npm/stackspirit has no tests of its own (the public coverage is npm/test).
-          (cd npm/legacy-vowp && npm test)
           node --test npm/test/*.test.js
       - name: PyPI launcher tests
         run: |

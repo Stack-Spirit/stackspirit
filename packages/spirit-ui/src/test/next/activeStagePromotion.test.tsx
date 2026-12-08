@@ -147,7 +147,7 @@ describe("active stage promotion", () => {
 
     useFleetStore.setState({ fleet: view });
     render(<WorkersPage project="demo" onOpenSession={() => undefined} />);
-    expect(screen.getByText(/1 running · 1 queued · 1 in review/)).toBeTruthy();
+    expect(screen.getByText(/1 running · 0 ready · 1 queued · 1 in review/)).toBeTruthy();
     expect(screen.queryByText(/2 running/)).toBeNull();
   });
 

@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { MockBridge } from "../../bridge/MockBridge";
+import { MockBridge, type MockScenario } from "../../bridge/MockBridge";
 import type {
   SessionTakeoverCapability,
   SpiritBridge,
@@ -28,7 +28,7 @@ const FOREIGN_OWNER: ChatOwnershipView = {
   node: "macbook",
   mode: "interactive",
   state: "active",
-  activity: "running",
+  activity: "working",
 };
 
 const STACKSPIRIT_OWNER: ChatOwnershipView = {
@@ -155,10 +155,10 @@ function patchWriter(bridge: MockBridge, patch: WriterPatch) {
   return { takeOver, releaseWriter, readCapability, ensure };
 }
 
-async function openGlobal(patch: WriterPatch = {}) {
+async function openGlobal(patch: WriterPatch = {}, scenario: MockScenario = "busy") {
   resetFleetStore();
   resetConversations();
-  const bridge = new MockBridge("busy");
+  const bridge = new MockBridge(scenario);
   const writer = patchWriter(bridge, patch);
   bridges.push(bridge);
   const user = userEvent.setup();
@@ -188,6 +188,30 @@ afterEach(() => {
   delete document.documentElement.dataset.theme;
 });
 
+describe("chat owner surface identity", () => {
+  const cases: Array<[string, string | undefined, string, string]> = [
+    ["opencode_desktop", "OpenCode Desktop · macbook", "OpenCode Desktop · macbook", "OpenCode Desktop"],
+    ["opencode_cli", "OpenCode CLI · macbook", "OpenCode CLI · macbook", "OpenCode CLI"],
+    ["opencode_web", "OpenCode Web · macbook", "OpenCode Web · macbook", "OpenCode Web"],
+    ["desktop", "StackSpirit Desktop · macbook", "StackSpirit Desktop · macbook", "StackSpirit Desktop"],
+    // Legacy rows render unqualified; an unknown kind shows verbatim (title-cased).
+    ["opencode", "OpenCode · macbook", "OpenCode · macbook", "OpenCode"],
+    ["future-surface", undefined as unknown as string, "Future Surface · macbook", "Future Surface"],
+  ];
+  it.each(cases)(
+    "names a %s owner with its qualified kind in the header chip",
+    async (kind, label, expected) => {
+      await openGlobal({
+        writer: AVAILABLE_WRITER,
+        ownership: { ...FOREIGN_OWNER, kind, label: label ?? undefined },
+        access: "read_only",
+      });
+      const chip = await screen.findByTestId("session-ownership");
+      expect(chip).toHaveTextContent(expected as string);
+    },
+  );
+});
+
 describe("chat writer takeover", () => {
   it("takes over an eligible session, names the holder, then releases", async () => {
     const { user, takeOver, releaseWriter } = await openGlobal({
@@ -205,7 +229,7 @@ describe("chat writer takeover", () => {
       name: "Take over from macbook?",
     });
     expect(dialog).toHaveTextContent(
-      "OpenCode · macbook is writing in this session. (Running) Taking over makes the other app read-only.",
+      "OpenCode · macbook is writing in this session. (Working) Taking over makes the other app read-only.",
     );
     expect(dialog).toHaveTextContent(
       "A turn is running. It may be interrupted after a few seconds.",
@@ -220,12 +244,11 @@ describe("chat writer takeover", () => {
     expect(await screen.findByTestId("writer-release")).toBeInTheDocument();
     expect(takeOver).toHaveBeenCalledWith("global", true);
     expect(screen.getByTestId("session-writer")).toHaveTextContent("StackSpirit");
-    expect(screen.getByTestId("writer-status")).toHaveTextContent(
-      "You are writing here.",
-    );
+    // No second banner row: the bar's chip and Release button say it.
+    expect(screen.queryByTestId("chat-head-note")?.textContent ?? "").toBe("");
     // Local <-> Home: while this Mac writes, the one badge says so; one Take over only.
     expect(screen.getByTestId("surface-badge")).toHaveTextContent(
-      "Running on this Mac (Desktop)",
+      "StackSpirit Desktop · macbook",
     );
     expect(screen.queryByTestId("ownership-error")).not.toBeInTheDocument();
     expect(screen.queryByText(/Pair this computer as a local node/)).not.toBeInTheDocument();
@@ -240,6 +263,34 @@ describe("chat writer takeover", () => {
     expect(screen.getByTestId("readonly-notice")).toBeInTheDocument();
     expect(screen.queryByTestId("surface-badge")).not.toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Message" })).toBeDisabled();
+  });
+
+  it("renders only the held card while this app holds the lease, even with a foreign fleet owner", async () => {
+    await openGlobal(
+      { writer: HELD_WRITER, ownership: STACKSPIRIT_OWNER, access: "owner" },
+      "owner-idle",
+    );
+    expect(await screen.findByTestId("writer-release")).toBeInTheDocument();
+    expect(screen.getByTestId("surface-badge")).toHaveTextContent(
+      "StackSpirit Desktop · macbook",
+    );
+    expect(screen.queryByTestId("ownership-banner")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Active on OpenCode/)).not.toBeInTheDocument();
+  });
+
+  it("keeps the lease when the chat view is left and reopened", async () => {
+    const { user, releaseWriter } = await openGlobal({
+      writer: HELD_WRITER,
+      ownership: STACKSPIRIT_OWNER,
+      access: "owner",
+    });
+    expect(await screen.findByTestId("writer-release")).toBeInTheDocument();
+    const sidebar = screen.getByRole("navigation", { name: "Sessions" });
+    // Leave the orchestrator for the Local chat, then come back.
+    await user.click(within(sidebar).getByRole("button", { name: /^Local chat/ }));
+    await user.click(within(sidebar).getByRole("button", { name: /^Global orchestrator/ }));
+    expect(await screen.findByTestId("writer-release")).toBeInTheDocument();
+    expect(releaseWriter).not.toHaveBeenCalled();
   });
 
   it("attaches without the replace flag or a dialog when no one is writing", async () => {
@@ -372,6 +423,8 @@ describe("chat writer takeover", () => {
       },
     });
 
+    // Take over lives in the one header bar (no owner card).
+    await screen.findByTestId("ownership-banner");
     await user.click(await screen.findByTestId("writer-take-over"));
     const dialog = await screen.findByRole("alertdialog");
     expect(takeOver).not.toHaveBeenCalled();
@@ -390,7 +443,7 @@ describe("chat writer takeover", () => {
     bridges.push(bridge);
     const gated = {
       code: "gate",
-      message: "chat_gated: the vowp orchestrator is stopped; resume it in StackSpirit and retry",
+      message: "chat_gated: the stackspirit orchestrator is stopped; resume it in StackSpirit and retry",
       hint: "Start or resume an opencode orchestrator in StackSpirit, then retry.",
       retryable: false,
     };
@@ -412,27 +465,27 @@ describe("chat writer takeover", () => {
     await local.orchestratorNew({
       node: "local-mac",
       app: "opencode",
-      project: "vowp",
-      name: "local-vowp",
+      project: "stackspirit",
+      name: "local-stackspirit",
     });
-    await local.orchestratorStop("local-vowp");
+    await local.orchestratorStop("local-stackspirit");
     const sidebar = screen.getByRole("navigation", { name: "Sessions" });
-    await user.click(within(sidebar).getByRole("button", { name: /^vowp/ }));
+    await user.click(within(sidebar).getByRole("button", { name: /^stackspirit/ }));
     await user.click(within(sidebar).getByRole("button", { name: /^Orchestrator/ }));
 
     const card = await screen.findByTestId("start-orchestrator");
     expect(
-      within(card).getByRole("button", { name: "Resume vowp orchestrator" }),
+      within(card).getByRole("button", { name: "Resume stackspirit orchestrator" }),
     ).toBeInTheDocument();
     expect(screen.queryByText("A capability gate is not ready")).not.toBeInTheDocument();
     expect(screen.queryByTestId("chat-error")).not.toBeInTheDocument();
   });
 
-  it("shows the node-hosted reason and never offers a takeover action", async () => {
+  it("shows the node-hosted reason and never offers a takeover action for a remote node", async () => {
     await openGlobal({
       writer: {
         state: "unavailable",
-        can_take_over: true,
+        can_take_over: false,
         can_release: false,
         reason: "node_hosted",
       },
@@ -451,13 +504,63 @@ describe("chat writer takeover", () => {
     expect(screen.getByRole("textbox", { name: "Message" })).toBeDisabled();
   });
 
+  it("offers Take over for a co-located node writer and names the node in the confirm dialog", async () => {
+    // Core reports a co-located node orchestrator as `available` with `can_take_over`.
+    const { user, takeOver } = await openGlobal({
+      writer: AVAILABLE_WRITER,
+      ownership: FOREIGN_OWNER,
+      access: "read_only",
+    });
+
+    expect(screen.queryByTestId("writer-reason")).not.toBeInTheDocument();
+    const button = await screen.findByTestId("writer-take-over");
+    expect(button).toHaveTextContent("Take over");
+    await user.click(button);
+    const dialog = await screen.findByRole("alertdialog", {
+      name: "Take over from macbook?",
+    });
+    await user.click(within(dialog).getByRole("button", { name: "Take over" }));
+    await waitFor(() => expect(takeOver).toHaveBeenCalledWith("global", true));
+  });
+
+  it("lets only the can_take_over boolean lift a node_hosted reason", async () => {
+    // A node_hosted reason with can_take_over true and state available is takeable...
+    const { unmount } = await openGlobal({
+      writer: {
+        state: "available",
+        can_take_over: true,
+        can_release: false,
+        reason: "node_hosted",
+      },
+      ownership: null,
+      access: "read_only",
+    });
+    expect(await screen.findByTestId("writer-take-over")).toBeInTheDocument();
+    unmount();
+    resetFleetStore();
+
+    // ...but a node_hosted reason without the boolean never is, even when available.
+    await openGlobal({
+      writer: {
+        state: "available",
+        can_take_over: false,
+        can_release: false,
+        reason: "node_hosted",
+      },
+      ownership: null,
+      access: "read_only",
+    });
+    expect(await screen.findByTestId("writer-reason")).toHaveTextContent("runs on a node");
+    expect(screen.queryByTestId("writer-take-over")).not.toBeInTheDocument();
+  });
+
   it("shows an unavailable reason with no action", async () => {
     await openGlobal({
       writer: {
         state: "unavailable",
         can_take_over: false,
         can_release: false,
-        reason: "vowp_too_old",
+        reason: "stackspirit_too_old",
       },
       ownership: null,
       access: "read_only",
@@ -621,4 +724,62 @@ describe("chat writer takeover", () => {
       await expectNoWcagViolations();
     });
   }
+
+  it("puts Take over in the header bar, with the owner and the calm notice on one line under it", async () => {
+    const { user } = await openGlobal({
+      writer: AVAILABLE_WRITER,
+      ownership: null,
+      access: "read_only",
+    });
+    const fleet = useFleetStore.getState().fleet!;
+    const orchestrator = {
+      name: "global",
+      session_id: "01JCF5WQ8ZK3M2V7N4P6R8T0AB",
+      project: null,
+      app: "opencode",
+      state: "running",
+      node: null,
+    } as never as (typeof fleet.orchestrators)[number];
+    useFleetStore.setState({
+      fleet: {
+        ...fleet,
+        orchestrators: [orchestrator],
+        session_owners: [
+          {
+            session_id: orchestrator.session_id,
+            kind: "opencode",
+            label: "OpenCode · macbook",
+            holder: "macbook",
+            node: "macbook",
+            activity: "idle",
+          } as never,
+        ],
+      },
+    });
+    const card = await screen.findByTestId("ownership-banner");
+    const head = screen.getByRole("banner", { hidden: true });
+    const button = await within(head).findByTestId("writer-take-over");
+    // One thin bar: the owner indicator is inline in the bar, Take over sits in the bar's right
+    // group just before the panel toggle; there is no second ownership row.
+    const bar = head.querySelector(".nx-chat-head__bar")!;
+    expect(bar).toContainElement(card);
+    expect(bar).toContainElement(button);
+    expect(head.querySelector(".nx-chat-head__note")?.textContent ?? "").toBe("");
+    expect(button.closest(".nx-chat-head__actions")?.lastElementChild).toBe(
+      screen.getByTestId("panel-toggle"),
+    );
+    expect(card).toHaveAttribute("title", expect.stringContaining("Take over to write from this window."));
+    expect(screen.queryByTestId("writer-status")).toBeNull();
+    expect(within(card).getByTestId("ownership-where")).toBeInTheDocument();
+    expect(within(card).getByTestId("ownership-activity")).toHaveTextContent("Idle");
+    expect(within(card).getByTestId("ownership-takeover-hint")).toHaveTextContent(
+      "Take over to write from this window.",
+    );
+    // One control only, and the read-only notice itself stays button-free.
+    expect(screen.getAllByTestId("writer-take-over")).toHaveLength(1);
+    const notice = screen.queryByTestId("readonly-notice");
+    if (notice) expect(within(notice).queryByRole("button")).toBeNull();
+    expect(button).toBeEnabled();
+    void user;
+  });
 });

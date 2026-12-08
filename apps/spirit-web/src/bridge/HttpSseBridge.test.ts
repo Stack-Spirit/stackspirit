@@ -119,8 +119,8 @@ describe("base URL resolution", () => {
   });
 
   it("uses the environment when there is no query or saved address", () => {
-    const result = resolveBaseUrl({ search: "", envUrl: "https://vowp.example/vowp/" });
-    expect(result.baseUrl).toBe("https://vowp.example/vowp");
+    const result = resolveBaseUrl({ search: "", envUrl: "https://stackspirit.example/stackspirit/" });
+    expect(result.baseUrl).toBe("https://stackspirit.example/stackspirit");
     expect(result.source).toBe("env");
   });
 
@@ -146,13 +146,13 @@ describe("base URL resolution", () => {
   });
 
   it("keeps a path prefix for a reverse proxy but drops the trailing slash", () => {
-    expect(parseBaseUrl("https://example.test/vowp/").baseUrl).toBe(
-      "https://example.test/vowp",
+    expect(parseBaseUrl("https://example.test/stackspirit/").baseUrl).toBe(
+      "https://example.test/stackspirit",
     );
   });
 
   it("compares origins only, so a path prefix stays same-origin", () => {
-    expect(isSameOrigin("http://web.test/vowp", "http://web.test")).toBe(true);
+    expect(isSameOrigin("http://web.test/stackspirit", "http://web.test")).toBe(true);
     expect(isSameOrigin("http://127.0.0.1:8080", "http://web.test")).toBe(false);
   });
 });
@@ -166,7 +166,7 @@ describe("startup and snapshot", () => {
     expect(snapshot?.host_id).toBe("daemon");
     expect(snapshot?.home).toBe("vps");
     expect(snapshot?.project).toEqual({
-      name: "vowp",
+      name: "stackspirit",
       state: "unknown",
       paused_reason: "",
       jobs_by_state: BOARD.jobs,
@@ -183,7 +183,7 @@ describe("startup and snapshot", () => {
       origin: "http://web.test",
       version: "0.3.0-test",
       node: "vps",
-      project: "vowp",
+      project: "stackspirit",
       schema_version: 7,
     });
 
@@ -207,7 +207,7 @@ describe("startup and snapshot", () => {
     expect(snapshot.running).toHaveLength(3);
     expect(snapshot.running[0]).toMatchObject({
       job_id: "ss-1-run",
-      project: "vowp",
+      project: "stackspirit",
       kind: "build",
       state: "active",
       stalled: false,
@@ -587,7 +587,7 @@ describe("job detail", () => {
 
     expect(detail).toMatchObject({
       id: "ss-4-review",
-      project: "vowp",
+      project: "stackspirit",
       title: "Review the contract",
       kind: "verify",
       role: "verifier",
@@ -595,7 +595,7 @@ describe("job detail", () => {
       priority: 40,
       needs: ["ss-3-ready"],
       attempts: 1,
-      report_path: ".vowp/jobs/ss-4-review/report.md",
+      report_path: ".stackspirit/jobs/ss-4-review/report.md",
       parked_reason: null,
     });
     expect(detail).not.toHaveProperty("worktree");
@@ -927,7 +927,7 @@ describe("security and cleanup", () => {
       origin: "http://web.test",
       version: "0.3.0-test",
       node: "vps",
-      project: "vowp",
+      project: "stackspirit",
       schema_version: 7,
       heartbeat_at: "2026-11-15T11:59:30.000Z",
     });

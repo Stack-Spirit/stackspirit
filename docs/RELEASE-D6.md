@@ -4,8 +4,8 @@
 core, the Tauri commands and bridge, and the Engine UI.
 
 **Release status:** D6 is merged and worker-verified only for the gated paths described here.
-**Live D6 is not enabled and was not smoke-tested.** The installed VOWP CLI reports
-`vowp 0.3.0`; the recorded readiness evidence has no active local-agent node and no recorded
+**Live D6 is not enabled and was not smoke-tested.** The installed StackSpirit CLI reports
+`stackspirit 0.3.0`; the recorded readiness evidence has no active local-agent node and no recorded
 connected local agent. A synthetic `Ready` gate fixture and a MockBridge scenario are not a live
 orchestrator. This job did not create, pair, start, stop, resume, rotate, or revoke any live
 surface or orchestrator, did not start an agent, and did not run a live session turn.
@@ -26,9 +26,9 @@ gate/readiness contract landed in the preceding `ss-20-d6-contract-reconcile` co
 `064f80a` and `7c5e2ae`; the detailed contract is `docs/VOWP-CONTRACT.md` §11.3.
 
 The core work is concentrated in `crates/spirit-core/src/wire/local.rs`,
-`src/vowp/agent.rs`, `src/vowp/local.rs`, `src/vowp/client.rs`, `src/engine/gate.rs`,
+`src/stackspirit/agent.rs`, `src/stackspirit/local.rs`, `src/stackspirit/client.rs`, `src/engine/gate.rs`,
 `src/engine/local.rs`, `src/service.rs`, and `src/view/local.rs`, with fixture documents under
-`crates/spirit-core/fixtures/vowp/`. The desktop side is
+`crates/spirit-core/fixtures/stackspirit/`. The desktop side is
 `apps/spirit-desktop/src-tauri/src/commands/local_orchestrator.rs` plus its handler registration
 in `lib.rs`, and `packages/spirit-ui/src/views/engine/LocalOrchestratorPanel.tsx` with the bridge
 types in `packages/spirit-ui/src/bridge/`.
@@ -41,13 +41,13 @@ types in `packages/spirit-ui/src/bridge/`.
 | `spirit-core` crate | `0.1.0`; workspace MSRV `1.85` | `crates/spirit-core/Cargo.toml`, root `Cargo.toml` |
 | Tauri Rust crate | `2.12.5` | `Cargo.lock` |
 | `@tauri-apps/api` | `2.12.4` (workspace range) | `package-lock.json` |
-| Installed VOWP CLI | `vowp 0.3.0` | `vowp --version` |
-| Merged VOWP CLI source | `v4-local-4f-cli-surface` at `121f319`, follow-up `d523314` | `docs/D6-READINESS.md` §1.3 |
+| Installed StackSpirit CLI | `stackspirit 0.3.0` | `stackspirit --version` |
+| Merged StackSpirit CLI source | `v4-local-4f-cli-surface` at `121f319`, follow-up `d523314` | `docs/D6-READINESS.md` §1.3 |
 | Host re-run toolchain | `cargo 1.99.1`, `node 24.21.0`, `npm 11.19.0` | Commands in §4 |
 
-`vowp 0.3.0` is the CLI version, not a capability claim. The VOWP source still reports `0.3.0`,
+`stackspirit 0.3.0` is the CLI version, not a capability claim. The StackSpirit source still reports `0.3.0`,
 so a build containing the merged Phase 4 surface can look identical to an older binary in
-`vowp --version`. The gate uses command, flag, help, node-card, and agent-status evidence, never
+`stackspirit --version`. The gate uses command, flag, help, node-card, and agent-status evidence, never
 the version string alone.
 
 ### 1.3 Evidence provenance
@@ -73,26 +73,26 @@ features.local_orchestrator_actions
 `SpiritCore::set_gates` derives the published flag from that expression. The desktop command
 boundary overlays the build's capability flags and then re-checks the same expression, so a stale
 renderer cannot enable a D6 action by itself. There is no hidden force switch and no fallback to
-the stale `vowp agent surface start|attach|detach` spelling (it exists in neither the merged CLI
+the stale `stackspirit agent surface start|attach|detach` spelling (it exists in neither the merged CLI
 nor the installed binary).
 
 ### 2.1 Readiness is a two-half capability probe
 
 `LocalOrchestratorGate=Ready` requires both halves; neither half is sufficient alone.
 
-- **Home half (over SSH).** A selected project; `vowp --project <project> node ls --json`;
-  `vowp --project <project> node show <node> --json` with `kind: "agent"`, `status: "active"`,
-  and `presence: "online"`; protocol `vowp-agent/1` and a non-empty agent version;
-  `vowp offload status --json` with the documented `nodes`, `assignments`, and `ready` arrays;
+- **Home half (over SSH).** A selected project; `stackspirit --project <project> node ls --json`;
+  `stackspirit --project <project> node show <node> --json` with `kind: "agent"`, `status: "active"`,
+  and `presence: "online"`; protocol `stackspirit-agent/1` and a non-empty agent version;
+  `stackspirit offload status --json` with the documented `nodes`, `assignments`, and `ready` arrays;
   the `surface pair|ls|revoke|rotate` help surface (including `--replace`, `--wait`, `--grace`,
-  and the command-specific local-node after-help); `vowp mcp --help` with `--surface` and
+  and the command-specific local-node after-help); `stackspirit mcp --help` with `--surface` and
   `--agent-socket`; and the local-node `orchestrator new|ls|stop|resume` surface. Help alone is
   weak evidence and the global `--node` SSH selector is not accepted as proof of local-node
   behavior.
-- **Mac half (local `CommandRunner`, never over SSH).** `vowp agent status --json` must report
-  `connection: "connected"` and protocol `vowp-agent/1`, with `last_heartbeat`, `cache_entries`,
+- **Mac half (local `CommandRunner`, never over SSH).** `stackspirit agent status --json` must report
+  `connection: "connected"` and protocol `stackspirit-agent/1`, with `last_heartbeat`, `cache_entries`,
   and `cache_bytes`; the local `agent pair`, `agent run`, and `agent paths` help surfaces must be
-  present. `vowp agent status` is a Mac-side command and is never run against the home.
+  present. `stackspirit agent status` is a Mac-side command and is never run against the home.
 
 `LocalAgentStatus` is displayed separately so the owner can see why the Mac half fails. A local
 agent that is not installed, not enrolled, connecting, reconnecting, revoked, superseded,
@@ -124,7 +124,7 @@ distinguishes two cases when it names a node other than this Mac's active local-
 
 - **Stale stopped card (eligible for re-home).** The orchestrator is `stopped`. The backend drops
   any stale stored node card, re-checks the guard against the active node, runs
-  `vowp orchestrator move <name> --node <active>` and then `resume`, so the Resume/Start button
+  `stackspirit orchestrator move <name> --node <active>` and then `resume`, so the Resume/Start button
   works in one click instead of refusing with "node X is not the active local-agent node Y".
 - **Active other-node ownership (still refused).** The orchestrator is in any other state
   (running, starting, degraded, ...) on another node. Resume refuses with `node_name` and names
@@ -147,7 +147,7 @@ nodes, are non-writable even if a lease token is still present.
 
 ### 2.4 No version-only readiness, no sticky Ready
 
-`vowp --version`, a `vowp node ls` exit 0, an `orchestrator ls` exit 0, a `gate-phase3-ready`
+`stackspirit --version`, a `stackspirit node ls` exit 0, an `orchestrator ls` exit 0, a `gate-phase3-ready`
 fixture, or a MockBridge `Ready` scenario cannot make the gate `Ready` by themselves. The gate
 cache is per host connection and expires; a disconnect, a later failed probe, or a connection
 change downgrades it immediately. Actions re-check the cached snapshot without a new probe, so a
@@ -159,11 +159,11 @@ cached `Ready` lasts until expiry or invalidation and refreshes on connect or **
 
 | Observation | Result | Meaning |
 |---|---|---|
-| `vowp --version` | `vowp 0.3.0` | The CLI runs; version alone is not evidence. |
+| `stackspirit --version` | `stackspirit 0.3.0` | The CLI runs; version alone is not evidence. |
 | Recorded readiness probe (`docs/D6-READINESS.md` §1.2) | Installed `0.3.0` lacked `surface rotate`, `agent service/doctor`, and the local-node `orchestrator new` after-help | The recorded installed build did not satisfy the Phase 4 surface. |
 | Read-only re-check in this job | Help for `surface rotate`, `surface pair --replace`, `agent service/doctor`, and the local-node `orchestrator new` after-help is present on the job host | The recorded row and this re-check disagree; treat the installed-binary row as stale and re-record it. This is **probe drift, not readiness**; the remaining blockers are the node and agent rows below. |
-| Home node card (`vowp --project <project> node show <node> --json`) | `kind: home`, `status: active`, `presence: offline`, `protocol: null`, `agent_version: null` | There is still no active local-agent node. |
-| `vowp agent status --json` on the job host | Exit `3`, `not_found`: agent is not enrolled | No enrollment on this host. This is a Mac-side command, so this result is not home evidence and is not proof about the owner's Mac. |
+| Home node card (`stackspirit --project <project> node show <node> --json`) | `kind: home`, `status: active`, `presence: offline`, `protocol: null`, `agent_version: null` | There is still no active local-agent node. |
+| `stackspirit agent status --json` on the job host | Exit `3`, `not_found`: agent is not enrolled | No enrollment on this host. This is a Mac-side command, so this result is not home evidence and is not proof about the owner's Mac. |
 | Live surface / orchestrator / agent action | None executed | No live action, no live session, no live MCP proxy, and no live orchestrator. |
 
 The only product claims supported by this state are the honest gated paths: a `Waiting`,
@@ -174,8 +174,8 @@ MockBridge preview proves the enabled/disabled rendering, not a running local or
 installed build is **not** a live orchestrator, and this note does not describe the merged source
 as one.
 
-No `vowp node enroll`, `vowp agent enroll`, `vowp surface pair`, `vowp orchestrator new`,
-`vowp agent paths add`, or `vowp agent run` was executed by this job. No VOWP database was opened
+No `stackspirit node enroll`, `stackspirit agent enroll`, `stackspirit surface pair`, `stackspirit orchestrator new`,
+`stackspirit agent paths add`, or `stackspirit agent run` was executed by this job. No StackSpirit database was opened
 by hand. No owner credential, pairing code, token, or session was read or written.
 
 ## 4. Tests and evidence
@@ -207,13 +207,13 @@ node reads, and the never-version-only/never-home-only rules.
 | D6 Playwright/axe, Ready flow | `apps/spirit-desktop/e2e/local-orchestrator-ready.spec.ts` (honest Ready flow; 3 axe checks) | **committed at `133fd25`/`1f82340`; not re-run here** |
 | Full desktop e2e and Web regression | `npm run test:e2e` | **not re-run here** |
 | Tauri host tests | `cargo test -p spirit-desktop` / `scripts/desktop-build-container.sh check` | **not re-run here** |
-| Live VOWP/agent/desktop smoke | Real home + Mac + enrolled agent + real surface | **owner-run/pending** |
+| Live StackSpirit/agent/desktop smoke | Real home + Mac + enrolled agent + real surface | **owner-run/pending** |
 
 ### 4.3 What these tests do and do not prove
 
 - The core tests use `FakeCommandRunner`, fixture documents, and synthetic node/agent cards. They
   prove argv construction, help parsing, state mapping, guard ordering, path-map refusal, node
-  matching, and view scrubbing. They do not prove a real SSH host, a real `vowp` binary, or a real
+  matching, and view scrubbing. They do not prove a real SSH host, a real `stackspirit` binary, or a real
   Mac agent.
 - The bridge and Engine panel tests use MockBridge scenarios. They prove refusals, reads that stay
   available while waiting, cleanup, create/pair/rotate/revoke/stop/resume requests, and the
@@ -222,7 +222,7 @@ node reads, and the never-version-only/never-home-only rules.
 - The Playwright specs are MockBridge-only preview flows. They include axe checks, which complement
   but do not replace an owner GUI/assistive-technology pass.
 - The fixture secret scan is pattern-based (PEM/key/token shapes). It is not a live secret audit
-  and does not inspect an exported package or a running VOWP home.
+  and does not inspect an exported package or a running StackSpirit home.
 - A `gate-phase3-ready` fixture or a MockBridge `Ready` scenario is synthetic evidence. Neither is
   a live local orchestrator.
 
@@ -231,26 +231,26 @@ node reads, and the never-version-only/never-home-only rules.
 The detailed commands, expected fields, and redaction rules are in
 [`docs/D6-READINESS.md`](D6-READINESS.md) §3. The short sequence is:
 
-1. **Install a VOWP build containing the merged Phase 4 CLI surface on the home and the Mac**,
-   using VOWP's own install path. Verify the installed build with the help/flag probes in
+1. **Install a StackSpirit build containing the merged Phase 4 CLI surface on the home and the Mac**,
+   using StackSpirit's own install path. Verify the installed build with the help/flag probes in
    `D6-READINESS.md` §3.1 (`surface pair --replace`, `surface rotate`, `agent pair|run|paths`,
    `agent service|doctor` optional, `mcp --agent-socket`, and the local-node
    `orchestrator new` after-help). Do not use the source checkout as installed evidence.
 2. **Enroll the local agent.** On the home, create the pending node and one-time code with
-   `vowp --project <project> node enroll <node> --label <label>`; on the Mac, redeem it with
-   `vowp agent enroll --target <home-ssh-target> --code-file <code-file>`. The code is a
+   `stackspirit --project <project> node enroll <node> --label <label>`; on the Mac, redeem it with
+   `stackspirit agent enroll --target <home-ssh-target> --code-file <code-file>`. The code is a
    short-lived secret: keep it in a private file, never in argv, a shell variable, a log, a report,
    or this repository.
-3. **Map project paths on the Mac** with `vowp agent paths add --project
+3. **Map project paths on the Mac** with `stackspirit agent paths add --project
    <absolute-local-checkout> --name <project> --worktree-root <worktree-root>`, then confirm
-   `vowp agent paths ls --json`. Paths stay on the Mac and are never copied into a report or
+   `stackspirit agent paths ls --json`. Paths stay on the Mac and are never copied into a report or
    shared view.
-4. **Run one local agent** with `vowp agent run --foreground --role both` (or a supported service
+4. **Run one local agent** with `stackspirit agent run --foreground --role both` (or a supported service
    mode instead, never both), and leave exactly one agent running. Do not start a second
-   supervisor or a second `vowp agent run`.
-5. **Verify the two halves**: on the home, `vowp --project <project> node show <node> --json`
-   should show an active agent node with `presence: online` and protocol `vowp-agent/1`; on the
-   Mac, `vowp agent status --json` should show `connection: connected` with the cache fields and a
+   supervisor or a second `stackspirit agent run`.
+5. **Verify the two halves**: on the home, `stackspirit --project <project> node show <node> --json`
+   should show an active agent node with `presence: online` and protocol `stackspirit-agent/1`; on the
+   Mac, `stackspirit agent status --json` should show `connection: connected` with the cache fields and a
    heartbeat. Record only exit codes and the documented safe fields.
 6. **Re-run the StackSpirit gate.** Connect the desktop to the home through the normal host
    connect flow, open **Engine**, and use **Re-probe** on the **Local orchestrator** card. Expect
@@ -266,16 +266,16 @@ committed evidence. This job performed none of the write steps above.
 
 ## 6. Safety and limitations
 
-- **One home.** The Mac never opens a VOWP database and never keeps a second session log. Pending
+- **One home.** The Mac never opens a StackSpirit database and never keeps a second session log. Pending
   local events are an outbox, not a log.
 - **One lease.** At most one surface writes a session. A local-surface write needs a valid surface
   token **and** the current lease token; a surface without the lease is read-only.
-- **No second supervisor.** Exactly one `vowp agent run` (foreground or service mode) and one
+- **No second supervisor.** Exactly one `stackspirit agent run` (foreground or service mode) and one
   supervisor. StackSpirit does not implement a parallel supervisor, session writer, or hidden
   retry with an old credential.
 - **No credential copying.** The node key proves the node, the surface token scopes the surface,
   and the lease token authorizes the writer. No home secret, provider key, harness login, or SSH
-  private key crosses the boundary. VOWP receives provider/model names only.
+  private key crosses the boundary. StackSpirit receives provider/model names only.
 - **Pairing codes stay off argv and logs.** The one-time code is returned only by the direct
   pairing call, is not put in a view, event, or log, and is redeemed from a private code file (or
   stdin) on the Mac. The preview fixture uses a placeholder, never a real code.
@@ -300,7 +300,7 @@ committed evidence. This job performed none of the write steps above.
 - [`docs/VOWP-CONTRACT.md`](VOWP-CONTRACT.md) §11.3 — local-orchestrator contract, capability
   labels, probe algorithm, and security invariants; §11.4–§11.6 — gate serialization, cache, and
   UI rules.
-- [`docs/PLAN.md`](PLAN.md) §9.8 — D6 scope and its VOWP Phase 2/3/4 prerequisites.
+- [`docs/PLAN.md`](PLAN.md) §9.8 — D6 scope and its StackSpirit Phase 2/3/4 prerequisites.
 - [`docs/RELEASE-D5-ASIF.md`](RELEASE-D5-ASIF.md) §7 item 1 — D5's statement that D6 remained gated;
   this note records the D6 code landing behind the same gate.
 - [`docs/RELEASE-DESKTOP-MVP.md`](RELEASE-DESKTOP-MVP.md) — the D1–D4 release baseline and the

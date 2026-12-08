@@ -129,7 +129,7 @@ export function HostManager() {
           <EmptyState
             icon="⌁"
             title="Add your VPS"
-            body="StackSpirit connects to an existing VOWP home over SSH. You need SSH key access, VOWP installed, and nothing else."
+            body="StackSpirit connects to an existing StackSpirit home over SSH. You need SSH key access, StackSpirit installed, and nothing else."
             actionLabel="Add your VPS"
             onAction={() => setOverlay("add")}
           />
@@ -138,7 +138,7 @@ export function HostManager() {
               <span aria-hidden="true">○</span> SSH key or agent
             </li>
             <li>
-              <span aria-hidden="true">○</span> VOWP on the host
+              <span aria-hidden="true">○</span> StackSpirit on the host
             </li>
             <li>
               <span aria-hidden="true">○</span> Host key verified

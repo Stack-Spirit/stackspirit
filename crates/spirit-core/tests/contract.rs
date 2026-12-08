@@ -1,7 +1,7 @@
-//! Contract tests over the golden VOWP fixtures.
+//! Contract tests over the golden STACKSPIRIT fixtures.
 //!
-//! The fixtures are complete documents copied from `docs/VOWP-CONTRACT.md`; these tests
-//! are the gate against VOWP drift. They run without the `fixtures` feature.
+//! The fixtures are complete documents copied from `docs/STACKSPIRIT-CONTRACT.md`; these tests
+//! are the gate against STACKSPIRIT drift. They run without the `fixtures` feature.
 
 use serde_json::{Value, json};
 
@@ -13,18 +13,19 @@ use spirit_core::wire::{
     parse_fleet_inbox, parse_fleet_queue, parse_fleet_status, parse_snapshot,
 };
 
-const FRESH: &str = include_str!("../fixtures/vowp/fleet-status-fresh.json");
-const STALE: &str = include_str!("../fixtures/vowp/fleet-status-stale-cache.json");
-const SUPERVISOR_DOWN: &str = include_str!("../fixtures/vowp/fleet-status-supervisor-down.json");
-const CAPACITY_FULL: &str = include_str!("../fixtures/vowp/capacity-report-full.json");
-const CAPACITY_EMPTY: &str = include_str!("../fixtures/vowp/capacity-report-empty.json");
-const QUEUE: &str = include_str!("../fixtures/vowp/fleet-queue.json");
-const QUEUE_CAP: &str = include_str!("../fixtures/vowp/fleet-queue-cap.json");
-const INBOX: &str = include_str!("../fixtures/vowp/fleet-inbox.json");
-const ERROR_NOT_FOUND: &str = include_str!("../fixtures/vowp/error-not-found.json");
-const ERROR_GUARD: &str = include_str!("../fixtures/vowp/error-guard.json");
-const UNKNOWN: &str = include_str!("../fixtures/vowp/snapshot-unknown-enums.json");
-const MULTI: &str = include_str!("../fixtures/vowp/snapshot-multi-project.json");
+const FRESH: &str = include_str!("../fixtures/stackspirit/fleet-status-fresh.json");
+const STALE: &str = include_str!("../fixtures/stackspirit/fleet-status-stale-cache.json");
+const SUPERVISOR_DOWN: &str =
+    include_str!("../fixtures/stackspirit/fleet-status-supervisor-down.json");
+const CAPACITY_FULL: &str = include_str!("../fixtures/stackspirit/capacity-report-full.json");
+const CAPACITY_EMPTY: &str = include_str!("../fixtures/stackspirit/capacity-report-empty.json");
+const QUEUE: &str = include_str!("../fixtures/stackspirit/fleet-queue.json");
+const QUEUE_CAP: &str = include_str!("../fixtures/stackspirit/fleet-queue-cap.json");
+const INBOX: &str = include_str!("../fixtures/stackspirit/fleet-inbox.json");
+const ERROR_NOT_FOUND: &str = include_str!("../fixtures/stackspirit/error-not-found.json");
+const ERROR_GUARD: &str = include_str!("../fixtures/stackspirit/error-guard.json");
+const UNKNOWN: &str = include_str!("../fixtures/stackspirit/snapshot-unknown-enums.json");
+const MULTI: &str = include_str!("../fixtures/stackspirit/snapshot-multi-project.json");
 
 fn fresh() -> FleetStatus {
     parse_fleet_status(FRESH.as_bytes())
@@ -51,7 +52,7 @@ fn fleet_status_fixture_round_trips_documented_fields() {
     assert!(snapshot.supervisor.running);
     assert_eq!(snapshot.projects.len(), 1);
     let project = &snapshot.projects[0];
-    assert_eq!(project.name.as_str(), "vowp");
+    assert_eq!(project.name.as_str(), "stackspirit");
     assert_eq!(project.running.len(), 3);
     assert_eq!(project.queue.len(), 3);
     assert_eq!(project.blocked.len(), 1);
@@ -99,15 +100,15 @@ fn snapshot_schema_and_version_are_exact() {
     snapshot.ensure_compatible().unwrap();
 
     let mut value: Value = serde_json::from_str(FRESH).unwrap();
-    value["snapshot"]["schema"] = json!("vowp-snapshot/2");
+    value["snapshot"]["schema"] = json!("stackspirit-snapshot/2");
     let error = parse_fleet_status(value.to_string().as_bytes()).unwrap_err();
-    assert_eq!(error.code, SpiritErrorCode::VowpIncompatible);
+    assert_eq!(error.code, SpiritErrorCode::StackspiritIncompatible);
     assert!(error.message.contains("snapshot.schema"));
 
     let mut value: Value = serde_json::from_str(FRESH).unwrap();
     value["snapshot"]["version"] = json!(2);
     let error = parse_fleet_status(value.to_string().as_bytes()).unwrap_err();
-    assert_eq!(error.code, SpiritErrorCode::VowpIncompatible);
+    assert_eq!(error.code, SpiritErrorCode::StackspiritIncompatible);
     assert!(error.message.contains("snapshot.version"));
 
     let snapshot: Snapshot =
@@ -121,13 +122,13 @@ fn snapshot_schema_and_version_are_exact() {
 #[test]
 fn changed_schema_wins_over_missing_required_fields() {
     let mut value: Value = serde_json::from_str(FRESH).unwrap();
-    value["snapshot"]["schema"] = json!("vowp-snapshot/2");
+    value["snapshot"]["schema"] = json!("stackspirit-snapshot/2");
     value["snapshot"].as_object_mut().unwrap().remove("home");
     let error = parse_fleet_status(value.to_string().as_bytes()).unwrap_err();
     assert_eq!(
         error.code,
-        SpiritErrorCode::VowpIncompatible,
-        "VOWP-CONTRACT.md §12.3: a changed schema must report incompatible, not parse"
+        SpiritErrorCode::StackspiritIncompatible,
+        "STACKSPIRIT-CONTRACT.md §12.3: a changed schema must report incompatible, not parse"
     );
     assert!(error.message.contains("snapshot.schema"));
 
@@ -136,7 +137,7 @@ fn changed_schema_wins_over_missing_required_fields() {
     value["snapshot"].as_object_mut().unwrap().remove("home");
     let snapshot = value["snapshot"].to_string();
     let error = parse_snapshot(snapshot.as_bytes()).unwrap_err();
-    assert_eq!(error.code, SpiritErrorCode::VowpIncompatible);
+    assert_eq!(error.code, SpiritErrorCode::StackspiritIncompatible);
     assert!(error.message.contains("snapshot.version"));
 }
 
@@ -240,11 +241,11 @@ fn snapshot_orchestrator_card_tolerates_a_missing_or_present_node() {
     assert_eq!(value["app"], "opencode");
     assert_eq!(
         value["join"]["phone"],
-        "Open the VOWP board and join vowp-main"
+        "Open the STACKSPIRIT board and join stackspirit-main"
     );
 
     let cards: Vec<spirit_core::wire::OrchestratorCard> = serde_json::from_str(include_str!(
-        "../fixtures/vowp/orchestrator-list-local.json"
+        "../fixtures/stackspirit/orchestrator-list-local.json"
     ))
     .unwrap();
     assert_eq!(cards[0].node.as_ref().unwrap().as_str(), "mac-studio");
@@ -290,7 +291,7 @@ fn capacity_report_parses_estimates_and_waiting() {
 fn fleet_queue_is_an_array_with_waiting_reason() {
     let rows = parse_fleet_queue(QUEUE.as_bytes()).unwrap().value;
     assert_eq!(rows.len(), 2);
-    assert_eq!(rows[0].project.as_str(), "vowp");
+    assert_eq!(rows[0].project.as_str(), "stackspirit");
     assert_eq!(rows[0].title, "Build the visual fleet canvas");
     assert_eq!(rows[0].waiting_reason.as_deref(), Some("RAM 1.2 GB short"));
     assert_eq!(rows[1].state.as_str(), "pending");
@@ -318,7 +319,7 @@ fn error_document_maps_every_exit_code() {
     assert_eq!(not_found.error.kind.as_str(), "not_found");
     let mapped = not_found.to_spirit_error(3);
     assert_eq!(mapped.code, SpiritErrorCode::NotFound);
-    assert_eq!(mapped.hint.as_deref(), Some("vowp session ls"));
+    assert_eq!(mapped.hint.as_deref(), Some("stackspirit session ls"));
 
     let guard = parse_error_document(ERROR_GUARD.as_bytes()).unwrap();
     let mapped = guard.to_spirit_error(5);
@@ -326,7 +327,7 @@ fn error_document_maps_every_exit_code() {
     assert!(mapped.message.contains("above the advised"));
 
     let expected = [
-        (1, SpiritErrorCode::VowpCommand),
+        (1, SpiritErrorCode::StackspiritCommand),
         (2, SpiritErrorCode::InvalidInput),
         (3, SpiritErrorCode::NotFound),
         (4, SpiritErrorCode::Conflict),
@@ -334,7 +335,7 @@ fn error_document_maps_every_exit_code() {
         (6, SpiritErrorCode::Limit),
         (7, SpiritErrorCode::Remote),
         (75, SpiritErrorCode::Refused),
-        (127, SpiritErrorCode::VowpMissing),
+        (127, SpiritErrorCode::StackspiritMissing),
     ];
     for (exit, code) in expected {
         assert_eq!(spirit_core::error::code_for_exit(exit), code);
@@ -464,7 +465,7 @@ fn missing_required_field_fails_with_document_name() {
 
 #[test]
 fn no_fixture_contains_a_secret_pattern() {
-    let directory = concat!(env!("CARGO_MANIFEST_DIR"), "/fixtures/vowp");
+    let directory = concat!(env!("CARGO_MANIFEST_DIR"), "/fixtures/stackspirit");
     let mut checked = 0;
     for entry in std::fs::read_dir(directory).unwrap() {
         let path = entry.unwrap().path();
@@ -558,7 +559,7 @@ fn every_documented_enum_string_is_accepted() {
     for value in ["active", "paused", "archived"] {
         assert!(ProjectState::parse(value).is_known(), "{value}");
     }
-    for value in ["claude-code", "opencode", "cli", "acp", "vowp"] {
+    for value in ["claude-code", "opencode", "cli", "acp", "stackspirit"] {
         assert!(HarnessKind::parse(value).is_known(), "{value}");
     }
     for value in ["quota", "credits", "rate", "context", "auth", "unavailable"] {

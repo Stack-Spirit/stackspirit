@@ -33,7 +33,7 @@ function runPostinstall(packageDir, env) {
   });
 }
 
-test("postinstall installs both CLIs and both daemons", { skip: noTarget }, async () => {
+test("postinstall installs the CLI and the daemon", { skip: noTarget }, async () => {
   const { root, dir } = makePackage();
   const release = await startServer(buildRelease({ version, targets: [target] }));
   try {
@@ -64,7 +64,7 @@ test("postinstall installs both CLIs and both daemons", { skip: noTarget }, asyn
 test("postinstall rejects an archive missing a daemon and installs nothing", { skip: noTarget }, async () => {
   const { root, dir } = makePackage();
   const release = await startServer(
-    buildRelease({ version, targets: [target], omitMembers: ["vowp-daemon"] }),
+    buildRelease({ version, targets: [target], omitMembers: ["stackspirit-daemon"] }),
   );
   try {
     const result = await runPostinstall(
@@ -72,7 +72,7 @@ test("postinstall rejects an archive missing a daemon and installs nothing", { s
       cleanEnv({ STACKSPIRIT_RELEASE_BASE_URL: release.url }),
     );
     assert.equal(result.status, 1);
-    assert.match(result.stderr, /stackspirit: error: cannot extract .*vowp-daemon/);
+    assert.match(result.stderr, /stackspirit: error: cannot extract .*stackspirit-daemon/);
     assert.equal(fs.existsSync(path.join(dir, "vendor", "stackspirit")), false);
   } finally {
     await release.close();

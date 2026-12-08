@@ -1,4 +1,4 @@
-"""The VOWP explainer, scene by scene.
+"""The StackSpirit explainer, scene by scene.
 
 Each scene is a function draw(cv, t) over its own local time t (seconds). The
 video plays every scene from 0 to its duration; the README diagrams are a single
@@ -21,7 +21,7 @@ def chrome(cv, idx, title, prog=None):
     cv.rect(8, 5, 3, 7, "main")
     cv.rect(12, 7, 3, 5, "light")
     cv.rect(16, 3, 3, 9, "pale")
-    cv.text(24, 5, "VOWP", "light", shadow=None)
+    cv.text(24, 5, "StackSpirit", "light", shadow=None)
     cv.text(56, 5, "a VPS framework for AI agents", "dim2", shadow=None)
     if idx:
         cv.text(W - 8, 5, f"{idx:02d} · {title}", "pale", shadow=None, align="right")
@@ -64,7 +64,7 @@ def s_title(cv, t, still=False):
         x = int((t * (18 + i * 4) + i * 83) % (W + 40)) - 20
         cv.rect(x, y, 3, 3, "deep")
     reveal = clamp01(t / 1.0)
-    word = "VOWP"
+    word = "StackSpirit"
     sc = 8
     tw = len(word) * 6 * sc - sc
     x0 = W // 2 - tw // 2
@@ -128,7 +128,7 @@ def s_why(cv, t, still=False):
         cv.text(319, 136, "move", "amber", align="center", shadow=None)
         cv.text(319, 158, "home", "amber", align="center", shadow=None)
     caption(cv, ["A laptop sleeps. A VPS stays on.",
-                 "VOWP makes the always-on machine the home."], t, t0=0.6, still=still)
+                 "StackSpirit makes the always-on machine the home."], t, t0=0.6, still=still)
 
 
 # ================================================================ 03 the home
@@ -149,7 +149,7 @@ def s_home(cv, t, still=False):
     cv.text(142, 104, "no open port", "amber", shadow=None)
 
     hx, hy, hw, hh = 202, 30, 428, 258
-    panel(cv, hx, hy, hw, hh, title="HOME · one Linux VPS · ~/.vowp", tone="green", fill="panel")
+    panel(cv, hx, hy, hw, hh, title="HOME · one Linux VPS · ~/.stackspirit", tone="green", fill="panel")
 
     # supervisor
     if on(t, 0.3):
@@ -168,7 +168,7 @@ def s_home(cv, t, still=False):
     # databases
     if on(t, 1.2):
         db_cyl(cv, 216, 112, 32, 36)
-        cv.text(256, 112, "global DB  vowp.db", "white")
+        cv.text(256, 112, "global DB  stackspirit.db", "white")
         cv.text(256, 124, "projects · sessions index", "dim")
         cv.text(256, 134, "machines · leases · capacity", "dim")
         cv.text(256, 144, "machine inbox · secret names", "dim")
@@ -279,7 +279,7 @@ def s_sessions(cv, t, still=False):
 
     # surfaces
     cv.text(20, 172, "surfaces", "dim")
-    names = ("opencode desktop", "Claude app", "vowp chat", "phone · SSH", "MCP client")
+    names = ("opencode desktop", "Claude app", "stackspirit chat", "phone · SSH", "MCP client")
     x = 20
     for i, nm in enumerate(names):
         w = text_w(nm) + 14
@@ -392,7 +392,7 @@ def _slot_xy(col, r):
 
 def s_databases(cv, t, still=False):
     grid_bg(cv)
-    panel(cv, 16, 30, 206, 256, title="global · ~/.vowp/vowp.db", tone="green")
+    panel(cv, 16, 30, 206, 256, title="global · ~/.stackspirit/stackspirit.db", tone="green")
     db_cyl(cv, 28, 46, 38, 42)
     cv.text(76, 50, "one per home", "white", shadow=None)
     cv.text(76, 62, "the fleet's", "dim", shadow=None)
@@ -736,11 +736,11 @@ def s_secrets(cv, t, still=False):
     grid_bg(cv)
     ph = int(t * 22)
     panel(cv, 16, 30, 196, 112, title="you set it", tone="grey", fill="bg2")
-    cv.text(24, 44, "$ vowp secret set STRIPE_KEY", "light", shadow=None)
+    cv.text(24, 44, "$ stackspirit secret set STRIPE_KEY", "light", shadow=None)
     n = 10 ** 6 if still else int(max(0, t - 0.5) * 8)
     cv.text(24, 56, "value (hidden): " + "*" * min(10, n), "dim", shadow=None)
     cv.text(24, 74, "or a one-time page:", "pale", shadow=None)
-    cv.text(24, 86, "$ vowp secret request NAME", "light", shadow=None)
+    cv.text(24, 86, "$ stackspirit secret request NAME", "light", shadow=None)
     cv.text(24, 98, "→ http://127.0.0.1/…", "dim", shadow=None)
     cv.text(24, 110, "  expires in 10 min, used once", "dim", shadow=None)
     cv.text(24, 126, "never paste a secret in a chat", "red", shadow=None)
@@ -751,7 +751,7 @@ def s_secrets(cv, t, still=False):
     panel(cv, 254, 30, 132, 112, title="vault", tone="amber", fill="panel")
     db_cyl(cv, 264, 46, 30, 34, tone="amber")
     lock(cv, 274, 60, "black")
-    cv.text(302, 48, "vowp-vault", "white", shadow=None)
+    cv.text(302, 48, "stackspirit-vault", "white", shadow=None)
     cv.text(302, 58, "user, or", "dim", shadow=None)
     cv.text(302, 68, "0600 files", "dim", shadow=None)
     cv.text(264, 92, "DB keeps the name", "pale", shadow=None)
@@ -816,7 +816,7 @@ def s_delivery(cv, t, still=False):
     cv.text(28, 110, "Done means gates passed with recorded evidence, not an agent saying so.", "pale",
             shadow=None)
 
-    panel(cv, 16, 148, 608, 120, title="Work → Production · vowp promote <change> --to prod",
+    panel(cv, 16, 148, 608, 120, title="Work → Production · stackspirit promote <change> --to prod",
           tone="amber", fill="bg2")
     pipe = [("guards", "checks"), ("bank", "snap live"), ("diff", "intended"),
             ("your yes", "approval"), ("deploy", "commands"), ("probe", "must pass"), ("record", "+rollback")]
@@ -833,7 +833,7 @@ def s_delivery(cv, t, still=False):
         cv.hline(560, 560, 210, "red")
         arrow(cv, 563, 206, 563, 226, "red", dash=2, phase=-ph, head=False)
         arrow(cv, 563, 226, 80, 226, "red", dash=2, phase=ph)
-        cv.text(320, 232, "probe fails? vowp rollback redeploys the banked snapshot", "red", align="center",
+        cv.text(320, 232, "probe fails? stackspirit rollback redeploys the banked snapshot", "red", align="center",
                 shadow=None)
     cv.text(320, 250, "Production, truth, open work and secrets are never auto-deleted.", "dim",
             align="center", shadow=None)
@@ -951,8 +951,8 @@ def s_outro(cv, t, still=False):
     tw = 4 * 6 * sc - sc
     x0 = W // 2 - tw // 2
     cv.dither(x0 + 5, 60, tw, 49, "outline", 0.5)
-    cv.text(x0, 54, "VOWP", "light", scale=sc, shadow="deep")
-    cv.text(W // 2, 128, "github.com/syver777/vowp", "white", scale=2, align="center")
+    cv.text(x0, 54, "StackSpirit", "light", scale=sc, shadow="deep")
+    cv.text(W // 2, 128, "github.com/syver777/stackspirit", "white", scale=2, align="center")
     cv.text(W // 2, 156, "Paste one setup prompt into Claude Code or opencode.", "pale", align="center")
     cv.text(W // 2, 168, "It asks five questions, shows the whole plan once, then runs it.", "dim",
             align="center")

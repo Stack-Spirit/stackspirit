@@ -1,0 +1,19 @@
+[Unit]
+Description=StackSpirit node supervisor
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# One supervisor for every active project on this home. It runs in the foreground
+# under systemd and restarts on failure. `stackspirit down` stops it through ~/.stackspirit/stop.
+# Spec: docs/design/v0.2/home-and-surfaces.md §4.1; heartbeat: docs/design/loops.md §10.
+Environment=STACKSPIRIT_HOME=%h/.stackspirit
+ExecStart=%h/.local/bin/stackspirit up --foreground
+Restart=on-failure
+RestartSec=5
+KillMode=mixed
+WorkingDirectory=%h/.stackspirit
+
+[Install]
+WantedBy=default.target

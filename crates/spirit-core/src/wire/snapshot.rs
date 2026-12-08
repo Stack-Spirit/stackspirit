@@ -14,9 +14,23 @@ use crate::wire::session::SessionSurfaceCard;
 use crate::wire::surface::OrchestratorCard;
 
 /// Format marker written into every snapshot.
-pub const SNAPSHOT_FORMAT: &str = "vowp-snapshot/1";
+pub const SNAPSHOT_FORMAT: &str = "stackspirit-snapshot/1";
 /// Version of the snapshot document this build supports.
 pub const SNAPSHOT_VERSION: u32 = 1;
+
+/// Why a queued job is held, as typed by the runtime. `kind` stays a string so a newer
+/// runtime's kinds pass through to the UI unchanged.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WaitReasonView {
+    /// `slots`, `owns`, `deps`, `provider`, `profile`, `limit` or `capacity`.
+    pub kind: String,
+    /// Jobs or providers involved.
+    #[serde(default)]
+    pub with: Vec<String>,
+    /// Optional safe text, such as overlapping globs.
+    #[serde(default)]
+    pub detail: Option<String>,
+}
 
 /// The supervisor card of the snapshot.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -58,13 +72,13 @@ pub struct RunningJobCard {
     pub last_event_age_secs: Option<u64>,
     /// Session the job runs in, when any.
     pub session_id: Option<SessionId>,
-    /// Input tokens spent so far. Absent in older VOWP builds.
+    /// Input tokens spent so far. Absent in older StackSpirit builds.
     #[serde(default)]
     pub tokens_input: Option<u64>,
-    /// Output tokens spent so far. Absent in older VOWP builds.
+    /// Output tokens spent so far. Absent in older StackSpirit builds.
     #[serde(default)]
     pub tokens_output: Option<u64>,
-    /// Cache-read tokens served so far. Absent in older VOWP builds.
+    /// Cache-read tokens served so far. Absent in older StackSpirit builds.
     #[serde(default)]
     pub tokens_cache_read: Option<u64>,
     /// Context window size of the model in tokens, when known.
@@ -112,12 +126,15 @@ pub struct QueueJobCard {
     pub age_secs: u64,
     /// Last admission or brake reason.
     pub waiting_reason: Option<String>,
-    /// Upstream jobs this job waits on. Absent in older VOWP builds.
+    /// Upstream jobs this job waits on. Absent in older StackSpirit builds.
     #[serde(default)]
     pub needs: Vec<JobId>,
-    /// Executor string the job will run on once dispatched. Absent in older VOWP builds.
+    /// Executor string the job will run on once dispatched. Absent in older StackSpirit builds.
     #[serde(default)]
     pub planned_executor: Option<String>,
+    /// Typed reason the dispatcher holds this job. Absent in older StackSpirit builds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wait_reason: Option<WaitReasonView>,
 }
 
 /// The newest merge recorded for a project.
@@ -184,7 +201,7 @@ pub struct ProjectSnapshot {
     pub running: Vec<RunningJobCard>,
     /// Blocked jobs.
     pub blocked: Vec<BlockedJobCard>,
-    /// Queued jobs, capped at 200 by VOWP.
+    /// Queued jobs, capped at 200 by StackSpirit.
     pub queue: Vec<QueueJobCard>,
     /// Newest merge, when any.
     pub last_merge: Option<MergeCard>,
@@ -226,17 +243,17 @@ pub struct Snapshot {
 impl Snapshot {
     /// Enforces the exact schema and version markers.
     ///
-    /// A different marker is `vowp_incompatible`; StackSpirit never parses it
+    /// A different marker is `stackspirit_incompatible`; StackSpirit never parses it
     /// heuristically.
     pub fn ensure_compatible(&self) -> Result<(), SpiritError> {
         if self.schema != SNAPSHOT_FORMAT {
-            return Err(SpiritError::vowp_incompatible(
+            return Err(SpiritError::stackspirit_incompatible(
                 "snapshot.schema",
                 format!("expected {SNAPSHOT_FORMAT}, got {:?}", self.schema),
             ));
         }
         if self.version != SNAPSHOT_VERSION {
-            return Err(SpiritError::vowp_incompatible(
+            return Err(SpiritError::stackspirit_incompatible(
                 "snapshot.version",
                 format!("expected {SNAPSHOT_VERSION}, got {}", self.version),
             ));
@@ -291,14 +308,14 @@ impl Snapshot {
     }
 }
 
-/// The `vowp --json fleet status` wrapper document.
+/// The `stackspirit --json fleet status` wrapper document.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FleetStatus {
     /// The full snapshot.
     pub snapshot: Snapshot,
-    /// Where VOWP got the answer: `local`, `remote` or `cache`.
+    /// Where StackSpirit got the answer: `local`, `remote` or `cache`.
     pub source: FleetSource,
-    /// When VOWP produced or fetched this answer.
+    /// When StackSpirit produced or fetched this answer.
     pub fetched_at: Timestamp,
     /// True when the answer is older than three ticks.
     pub stale: bool,

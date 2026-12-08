@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { SpiritBridge } from "../../bridge/SpiritBridge";
 import type { ChatModelView, ChatUsageView } from "../../bridge/wire";
+import { openModelList } from "./seat";
 import { MockBridge } from "../../bridge/MockBridge";
 import { ComposerBar, groupChatModels } from "../../next/ComposerBar";
 import { ContextMeter } from "../../next/ContextMeter";
@@ -62,7 +63,7 @@ describe("Meadow composer", () => {
     expect(screen.getByRole("textbox", { name: "Message" })).toBeEnabled();
 
     const model = await screen.findByTestId("composer-model");
-    expect(model).toHaveTextContent("OpenCode free · DeepSeek V4.1 Flash Free");
+    expect(model).toHaveTextContent("DeepSeek V4.1 Flash Free");
 
     await user.click(screen.getByTestId("composer-connect-server"));
     expect(
@@ -111,16 +112,15 @@ describe("Meadow composer", () => {
   it("keeps the included free OpenCode model active and switches it inline", async () => {
     const { user, bridge } = await openSetup();
     const model = await screen.findByTestId("composer-model");
-    expect(model).toHaveTextContent("OpenCode free · DeepSeek V4.1 Flash Free");
+    expect(model).toHaveTextContent("DeepSeek V4.1 Flash Free");
     expect(useConversationsView()?.model?.tier).toBe("included");
 
     const setModel = vi.spyOn(bridge.chat!, "setModel");
-    await user.click(model);
-    await user.click(screen.getByTestId("composer-model-row"));
+    await openModelList(user);
     const popover = screen.getByTestId("model-picker-popover");
     expect(popover).toHaveAttribute("role", "dialog");
-    expect(screen.getByTestId("composer-model-search")).toHaveFocus();
     const list = within(popover).getByRole("listbox");
+    expect(list).toHaveFocus();
     expect(within(list).getByRole("option", { name: /Big Pickle/ })).toBeInTheDocument();
     expect(within(list).getByRole("option", { name: /DeepSeek V4.1 Flash(?! Free)/ })).toBeInTheDocument();
 
@@ -131,18 +131,19 @@ describe("Meadow composer", () => {
     expect(screen.queryByTestId("model-picker-popover")).not.toBeInTheDocument();
     await waitFor(() =>
       expect(screen.getByTestId("composer-model")).toHaveTextContent(
-        "OpenCode free · Big Pickle",
+        "Big Pickle",
       ),
     );
   });
 
   it("groups the picker by OpenCode Free and named provider sections", async () => {
     const { user } = await openSetup();
-    await user.click(await screen.findByTestId("composer-model"));
-    await user.click(screen.getByTestId("composer-model-row"));
+    await openModelList(user);
     const popover = screen.getByTestId("model-picker-popover");
     const groups = within(popover).getAllByRole("group");
-    expect(groups.map((group) => group.getAttribute("aria-label"))).toEqual([
+    expect(
+      groups.map((group) => group.querySelector(".ui-menu-group__heading")?.textContent),
+    ).toEqual([
       "OpenCode Free",
       "DeepSeek",
     ]);
@@ -155,8 +156,7 @@ describe("Meadow composer", () => {
 
   it("Manage models opens Engine & Models in place and closes the picker", async () => {
     const { user } = await openSetup();
-    await user.click(await screen.findByTestId("composer-model"));
-    await user.click(screen.getByTestId("composer-model-row"));
+    await openModelList(user);
     await user.click(screen.getByTestId("composer-manage-models"));
     expect(screen.queryByTestId("model-picker-popover")).not.toBeInTheDocument();
     const dialog = await screen.findByRole("dialog", { name: "Engine & Models" });
@@ -165,8 +165,7 @@ describe("Meadow composer", () => {
 
   it("Connect another provider opens Engine & Models", async () => {
     const { user } = await openSetup();
-    await user.click(await screen.findByTestId("composer-model"));
-    await user.click(screen.getByTestId("composer-model-row"));
+    await openModelList(user);
     await user.click(screen.getByTestId("composer-connect-provider"));
     const dialog = await screen.findByRole("dialog", { name: "Engine & Models" });
     expect(within(dialog).getByTestId("engine-models-settings")).toBeInTheDocument();
@@ -179,15 +178,16 @@ describe("Meadow composer", () => {
     expect(meter).toHaveTextContent("18%");
     expect(meter).toHaveAttribute("aria-label", "Context 18% used");
     expect(screen.getByTestId("usage-pill-turns")).toHaveTextContent("3 turns");
-    expect(screen.getByTestId("usage-pill-tokens")).toHaveTextContent("23.6K tok · Cache hit 40%");
+    expect(screen.getByTestId("usage-pill-tokens")).toHaveTextContent("23.6K tok");
+    expect(screen.getByTestId("usage-pill-cache")).toHaveTextContent("Cache hit 40%");
 
     await user.click(meter);
     const popover = screen.getByTestId("context-popover");
-    expect(popover).toHaveTextContent("23,600 / 128,000 tokens");
-    expect(popover).toHaveTextContent("12,800 tokens");
-    expect(popover).toHaveTextContent("2,400 tokens");
-    expect(popover).toHaveTextContent("8,400 tokens");
-    expect(screen.getByRole("group", { name: "Context usage" })).toBeInTheDocument();
+    expect(popover).toHaveTextContent("Used23,600");
+    expect(popover).toHaveTextContent("Limit128,000");
+    expect(popover).toHaveTextContent("Remaining104,400");
+    expect(popover).toHaveTextContent("Usage18%");
+    expect(screen.getByRole("dialog", { name: "Context window" })).toBeInTheDocument();
 
     await user.keyboard("{Escape}");
     expect(screen.queryByTestId("context-popover")).not.toBeInTheDocument();
@@ -229,7 +229,8 @@ describe("Meadow composer", () => {
 
     const setup = await screen.findByTestId("composer-setup-model");
     expect(setup).toHaveTextContent("Set up a model");
-    expect(screen.queryByTestId("composer-model")).not.toBeInTheDocument();
+    // The seat stays for the Harness row; its Model row is inert with no models.
+    expect(screen.getByTestId("composer-model")).toHaveTextContent("No model");
     expect(screen.getByRole("textbox", { name: "Message" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
 
@@ -292,8 +293,7 @@ describe("Searchable model picker", () => {
 
   it("shows provider sections with badges, counts, clean names and secondary ids", async () => {
     const { user } = renderPicker();
-    await user.click(screen.getByTestId("composer-model"));
-    await user.click(screen.getByTestId("composer-model-row"));
+    await openModelList(user);
     const router = screen.getByRole("group", { name: "OpenRouter" });
     expect(router).toHaveTextContent("Connected");
     expect(router).toHaveTextContent("2");
@@ -307,8 +307,7 @@ describe("Searchable model picker", () => {
 
   it("filters by model name, model id and provider name", async () => {
     const { user } = renderPicker();
-    await user.click(screen.getByTestId("composer-model"));
-    await user.click(screen.getByTestId("composer-model-row"));
+    await openModelList(user);
     const search = screen.getByTestId("composer-model-search");
     expect(search).toHaveAttribute("type", "search");
     expect(search).toHaveAttribute("placeholder", "Search models…");
@@ -338,8 +337,7 @@ describe("Searchable model picker", () => {
 
   it("navigates with ArrowDown/ArrowUp, selects with Enter and closes with Escape", async () => {
     const { user, onSelect } = renderPicker();
-    await user.click(screen.getByTestId("composer-model"));
-    await user.click(screen.getByTestId("composer-model-row"));
+    await openModelList(user);
     const search = screen.getByTestId("composer-model-search");
     expect(search).toHaveFocus();
     // Highlight starts on the active model (Big Pickle), then moves across groups.
@@ -357,12 +355,8 @@ describe("Searchable model picker", () => {
     expect(onSelect).toHaveBeenCalledWith("anthropic/claude-sonnet-4");
     expect(screen.queryByTestId("model-picker-popover")).not.toBeInTheDocument();
 
-    await user.click(screen.getByTestId("composer-model"));
+    await openModelList(user);
 
-    await user.click(screen.getByTestId("composer-model-row"));
-    // First Escape steps back to the two-row menu, the second closes it.
-    await user.keyboard("{Escape}");
-    expect(screen.getByTestId("composer-model-row")).toBeInTheDocument();
     await user.keyboard("{Escape}");
     expect(screen.queryByTestId("model-picker-popover")).not.toBeInTheDocument();
     expect(screen.getByTestId("composer-model")).toHaveFocus();
@@ -370,8 +364,7 @@ describe("Searchable model picker", () => {
 
   it("exposes a focusable, labelled scroll region that owns the listbox", async () => {
     const { user } = renderPicker();
-    await user.click(screen.getByTestId("composer-model"));
-    await user.click(screen.getByTestId("composer-model-row"));
+    await openModelList(user);
     const scroller = screen.getByRole("region", { name: "Models" });
     expect(scroller).toHaveAttribute("tabindex", "0");
     expect(within(scroller).getByRole("listbox")).toBeInTheDocument();
@@ -382,15 +375,14 @@ describe("Searchable model picker", () => {
 
   it("keeps the search header outside the scroll region so it cannot cover the first heading", async () => {
     const { user } = renderPicker();
-    await user.click(screen.getByTestId("composer-model"));
-    await user.click(screen.getByTestId("composer-model-row"));
+    await openModelList(user);
     const scroller = screen.getByRole("region", { name: "Models" });
     const header = screen
       .getByTestId("composer-model-search")
       .closest(".nx-model-menu__search")!;
     expect(header).not.toBeNull();
     expect(scroller.contains(header)).toBe(false);
-    const first = scroller.querySelector(".nx-model-menu__heading")!;
+    const first = scroller.querySelector(".ui-menu-group__heading")!;
     expect(first).toHaveTextContent("OpenCode Free");
     expect(scroller.firstElementChild).toContainElement(first as HTMLElement);
     // Header precedes the scroller as a sibling (flex column), not a sticky overlay.
@@ -399,8 +391,7 @@ describe("Searchable model picker", () => {
 
   it("still navigates with the keyboard and selects with the mouse", async () => {
     const { user, onSelect } = renderPicker();
-    await user.click(screen.getByTestId("composer-model"));
-    await user.click(screen.getByTestId("composer-model-row"));
+    await openModelList(user);
     const search = screen.getByTestId("composer-model-search");
     await user.keyboard("{ArrowDown}");
     expect(
@@ -412,8 +403,7 @@ describe("Searchable model picker", () => {
 
   it("Manage models opens Engine & Models in place (not onOpenEngineSettings)", async () => {
     const { user, onOpenEngineSettings } = renderPicker();
-    await user.click(screen.getByTestId("composer-model"));
-    await user.click(screen.getByTestId("composer-model-row"));
+    await openModelList(user);
     await user.click(screen.getByTestId("composer-manage-models"));
     expect(screen.queryByTestId("model-picker-popover")).not.toBeInTheDocument();
     expect(await screen.findByRole("dialog", { name: "Engine & Models" })).toBeInTheDocument();

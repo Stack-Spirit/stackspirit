@@ -1,7 +1,8 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import type { FleetView, JobCardView } from "../../bridge/wire";
+import type { FleetView } from "../../bridge/wire";
+import type { JobWithWait } from "../../next/summary";
 import { JobRows } from "../../next/JobRows";
 import {
   historyJobs,
@@ -12,7 +13,7 @@ import {
   waitReason,
 } from "../../next/summary";
 
-function card(overrides: Partial<JobCardView> = {}): JobCardView {
+function card(overrides: Partial<JobWithWait> = {}): JobWithWait {
   return {
     job_id: "ss-1",
     project: "demo",
@@ -82,8 +83,44 @@ describe("active versus history", () => {
     expect(providerModel(card())).toBeNull();
     expect(jobPhase(projectJobs(view, "demo")[2]!)).toBe("reviewing");
     expect(waitReason(card({ reason: "capacity brake" }))).toBe("capacity brake");
-    expect(waitReason(card({ state: "pending" }))).toMatch(/dependencies/);
+    expect(waitReason(card({ state: "pending" }))).toBe("Queued behind its dependencies");
     expect(waitReason(card())).toMatch(/worker slot/);
+  });
+
+  it("names the real wait reason and never claims a slot shortage when slots are free", () => {
+    const owns = card({
+      wait_reason: { kind: "owns", with: ["ss-250-harness-provider-browser"], detail: "crates/spirit-core/**" },
+    });
+    expect(waitReason(owns, 2)).toBe("Held for shared files in use by ss-250-harness-provider-browser");
+    expect(waitReason(card({ wait_reason: { kind: "deps", with: ["ss-248-takeover-continuity"] } }))).toBe(
+      "Queued behind ss-248-takeover-continuity",
+    );
+    expect(waitReason(card({ wait_reason: { kind: "slots" } }))).toBe("No free worker slot yet");
+    expect(waitReason(card({ wait_reason: { kind: "limit", with: ["anthropic"] } }))).toBe(
+      "The anthropic limit has to reset first",
+    );
+    expect(waitReason(card({ wait_reason: { kind: "capacity" } }))).toBe("No free capacity yet");
+    expect(waitReason(card(), 3)).not.toMatch(/free worker slot/);
+    // The typed reason beats StackSpirit's free text.
+    expect(waitReason(card({ reason: "stale", wait_reason: owns.wait_reason }), 2)).toMatch(/ss-250/);
+  });
+
+  it("rows render an owns conflict by job name", () => {
+    const job = card({
+      job_id: "ss-249",
+      state: "ready",
+      wait_reason: { kind: "owns", with: ["ss-250-harness-provider-browser"] },
+    });
+    render(
+      <JobRows
+        jobs={[{ job, lane: "ready" }]}
+        selectedId={null}
+        onSelect={() => {}}
+        showProject={false}
+      />,
+    );
+    expect(screen.getByTestId("job-wait-reason").textContent).toContain("ss-250-harness-provider-browser");
+    expect(screen.getByTestId("job-wait-reason").textContent).not.toMatch(/free worker slot/);
   });
 
   it("rows render badges and hide the empty Needs attention filter", () => {

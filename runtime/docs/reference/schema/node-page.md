@@ -11,7 +11,7 @@ Exported by `stackspirit schema NodePage` and generated from the protocol types 
 {
   "$defs": {
     "Node": {
-      "description": "One node of the VOWP network.",
+      "description": "One node of the StackSpirit network.",
       "properties": {
         "capabilities": {
           "description": "Advertised capabilities."

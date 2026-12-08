@@ -1,12 +1,12 @@
 //! Cluster command adapters: form, health, promote, backup policy and worker removal.
 //!
-//! Every remote rule, SSH command and VOWP argv lives in `spirit-core::cluster`. This
+//! Every remote rule, SSH command and StackSpirit argv lives in `spirit-core::cluster`. This
 //! module only:
 //!
 //! - keeps the **safe** saved cluster shape (Home, worker host ids and node names, the
 //!   backup policy and the latest promotion) under the app-data directory,
 //! - maps renderer inputs to core requests,
-//! - re-checks the owner's explicit confirmation and VOWP's 60-second schedule floor,
+//! - re-checks the owner's explicit confirmation and StackSpirit's 60-second schedule floor,
 //!   and
 //! - projects core health and outcomes into path-free view models.
 //!
@@ -143,7 +143,7 @@ pub struct ClusterWorkerInput {
     pub role: ClusterWorkerRole,
 }
 
-/// The Home project whose `vowp.toml` receives the `[offload]` settings.
+/// The Home project whose `stackspirit.toml` receives the `[offload]` settings.
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ClusterProjectInput {
@@ -221,7 +221,7 @@ impl std::fmt::Debug for ClusterPromoteInput {
     }
 }
 
-/// A safe backup policy plus VOWP's schedule specification.
+/// A safe backup policy plus StackSpirit's schedule specification.
 #[derive(Debug, Clone, Serialize)]
 pub struct BackupPolicyView {
     pub every_secs: u64,
@@ -383,7 +383,7 @@ fn host_role(role: ClusterHostRole) -> &'static str {
 
 fn totals_source(source: ClusterTotalsSource) -> &'static str {
     match source {
-        ClusterTotalsSource::VowpCluster => "vowp_cluster",
+        ClusterTotalsSource::StackspiritCluster => "stackspirit_cluster",
         ClusterTotalsSource::Computed => "computed",
     }
 }
@@ -433,7 +433,7 @@ fn promotion_view(promotion: &PromotionRecord) -> ClusterPromotionView {
 
 /// Validates the one remote destination the form supplies, before core stores or runs it.
 ///
-/// Core accepts any argv-safe target because VOWP does; this adapter also refuses a
+/// Core accepts any argv-safe target because StackSpirit does; this adapter also refuses a
 /// credential-shaped target so a password or token can never enter the request, the
 /// saved record or a log.
 fn validate_backup_target(target: &str) -> Result<(), SpiritError> {
@@ -474,7 +474,7 @@ fn build_config(input: &ClusterFormInput) -> Result<ClusterConfig, SpiritError> 
     if input.backup.every_secs < MIN_BACKUP_EVERY_SECS {
         return Err(SpiritError::invalid_input(
             "backup.every",
-            "VOWP's shortest backup schedule is 60 seconds",
+            "StackSpirit's shortest backup schedule is 60 seconds",
         ));
     }
     if input.home.trim().is_empty() {
@@ -492,7 +492,10 @@ fn build_config(input: &ClusterFormInput) -> Result<ClusterConfig, SpiritError> 
     let mut workers = Vec::with_capacity(input.workers.len());
     for worker in &input.workers {
         NodeName::parse(&worker.node_name).map_err(|_| {
-            SpiritError::invalid_input("worker.node_name", "must be a lowercase VOWP node slug")
+            SpiritError::invalid_input(
+                "worker.node_name",
+                "must be a lowercase StackSpirit node slug",
+            )
         })?;
         workers.push(ClusterWorker {
             host: HostId(worker.host.clone()),
@@ -518,7 +521,10 @@ fn build_form_request(input: ClusterFormInput) -> Result<ClusterFormRequest, Spi
     let config = build_config(&input)?;
     validate_backup_target(&input.backup_target)?;
     let name = ProjectName::parse(input.home_project.name.trim()).map_err(|_| {
-        SpiritError::invalid_input("home_project.name", "must be the project slug VOWP stores")
+        SpiritError::invalid_input(
+            "home_project.name",
+            "must be the project slug StackSpirit stores",
+        )
     })?;
     let mut worker_projects = Vec::with_capacity(input.worker_projects.len());
     for mapping in &input.worker_projects {
@@ -527,7 +533,7 @@ fn build_form_request(input: ClusterFormInput) -> Result<ClusterFormRequest, Spi
             project: ProjectName::parse(&mapping.project).map_err(|_| {
                 SpiritError::invalid_input(
                     "worker_project.project",
-                    "must be the project slug VOWP stores",
+                    "must be the project slug StackSpirit stores",
                 )
             })?,
             root: mapping.root.trim().to_owned(),
@@ -571,7 +577,7 @@ fn remove_worker(mut config: ClusterConfig, host_id: &str) -> Result<ClusterConf
             "a cluster needs at least one worker",
         )
         .with_hint(
-            "Re-form the cluster with another worker; Home's VOWP enrollment is not dissolved.",
+            "Re-form the cluster with another worker; Home's StackSpirit enrollment is not dissolved.",
         ));
     }
     config.validate()?;
@@ -611,7 +617,7 @@ pub async fn cluster_form(
     // the owner knows to inspect Home instead of blindly re-forming.
     store.save(&record).map_err(|error| {
         error.with_hint(
-            "VOWP changes already ran; inspect the servers before re-forming the cluster.",
+            "StackSpirit changes already ran; inspect the servers before re-forming the cluster.",
         )
     })?;
     Ok(formed_view(&formed))
@@ -683,7 +689,9 @@ pub async fn cluster_promote(
         promotion: Some(promotion),
     };
     store.save(&updated).map_err(|error| {
-        error.with_hint("VOWP promoted the backup, but StackSpirit could not record it locally.")
+        error.with_hint(
+            "StackSpirit promoted the backup, but StackSpirit could not record it locally.",
+        )
     })?;
     Ok(ClusterPromoteOutcomeView {
         new_home: outcome.new_home.0,
@@ -703,7 +711,7 @@ pub fn cluster_backup_policy(app: tauri::AppHandle) -> CommandResult<Option<Back
 }
 
 /// Removes one worker from the saved cluster. This is local-only and never revokes that
-/// worker's VOWP agent credentials or Home's backup schedule.
+/// worker's StackSpirit agent credentials or Home's backup schedule.
 #[tauri::command]
 pub fn cluster_remove_worker(
     app: tauri::AppHandle,
@@ -770,21 +778,22 @@ mod tests {
                 root: "/srv/code/stackspirit".to_owned(),
             },
             worker_projects: Vec::new(),
-            backup_target: "backup-host:/srv/vowp-backups".to_owned(),
+            backup_target: "backup-host:/srv/stackspirit-backups".to_owned(),
             confirmed: true,
         }
     }
 
     #[test]
     fn backup_target_accepts_a_path_or_an_rsync_target() {
-        assert!(validate_backup_target("/srv/vowp-backups").is_ok());
-        assert!(validate_backup_target("backup-host:/srv/vowp-backups").is_ok());
-        assert!(validate_backup_target("backup@backup-host:/srv/vowp-backups").is_ok());
+        assert!(validate_backup_target("/srv/stackspirit-backups").is_ok());
+        assert!(validate_backup_target("backup-host:/srv/stackspirit-backups").is_ok());
+        assert!(validate_backup_target("backup@backup-host:/srv/stackspirit-backups").is_ok());
     }
 
     #[test]
     fn backup_target_refuses_a_password_or_token() {
-        let error = validate_backup_target("backup:pw@backup-host:/srv/vowp-backups").unwrap_err();
+        let error =
+            validate_backup_target("backup:pw@backup-host:/srv/stackspirit-backups").unwrap_err();
         assert_eq!(error.code, SpiritErrorCode::InvalidInput);
         assert!(error.message.contains("password or token"));
         assert!(validate_backup_target("https://example.invalid/backup").is_err());
@@ -810,7 +819,7 @@ mod tests {
         let request = build_form_request(form_input()).expect("valid request");
         assert_eq!(
             request.backup_target.as_deref(),
-            Some("backup-host:/srv/vowp-backups")
+            Some("backup-host:/srv/stackspirit-backups")
         );
         assert_eq!(request.home_project.root, "/srv/code/stackspirit");
     }
@@ -877,7 +886,7 @@ mod tests {
     }
 
     #[test]
-    fn policy_view_uses_the_vowp_schedule_spec() {
+    fn policy_view_uses_the_stackspirit_schedule_spec() {
         let view = policy_view(&config().backup);
         assert_eq!(view.every_secs, 86_400);
         assert_eq!(view.keep, 7);

@@ -35,7 +35,7 @@ const MAX_PROJECT_NAME_CHARS: usize = 64;
 /// A shell chat routing key.
 ///
 /// The wire form is `setup`, `local`, `global`, or `project:<PROJECT_NAME>`. It is not an
-/// OpenCode native session id and not a VOWP session id.
+/// OpenCode native session id and not a StackSpirit session id.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub enum ChatSessionId {
@@ -117,7 +117,7 @@ impl TryFrom<String> for ChatSessionId {
     }
 }
 
-/// Validates a VOWP-style project slug. The renderer only ever sends a name.
+/// Validates a StackSpirit-style project slug. The renderer only ever sends a name.
 pub fn validate_project_name(name: &str) -> Result<(), SpiritError> {
     if name.is_empty() || name.chars().count() > MAX_PROJECT_NAME_CHARS {
         return Err(SpiritError::invalid_input(
@@ -159,7 +159,7 @@ pub fn validate_project_name(name: &str) -> Result<(), SpiritError> {
 pub enum ChatSessionLocation {
     /// The bundled StackSpirit Engine on this Mac.
     Local,
-    /// A VOWP-reported orchestrator reached through the server path.
+    /// A StackSpirit-reported orchestrator reached through the server path.
     Server,
 }
 
@@ -177,14 +177,14 @@ pub enum ChatAccess {
     ReadOnly,
 }
 
-/// Display-only cooperative ownership reported by VOWP.
+/// Display-only cooperative ownership reported by StackSpirit.
 ///
 /// The values describe another writer so the UI can name it and make the previous writer
 /// read-only. They are cooperative metadata, not an enforcement mechanism, and never
 /// include a surface id, a session/log id, an epoch, a lease timestamp or a token.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ChatOwnershipView {
-    /// Surface kind such as `opencode`, or a newer safe kind string from VOWP.
+    /// Surface kind such as `opencode`, or a newer safe kind string from StackSpirit.
     pub kind: String,
     /// Human label for the holder, when reported.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -208,7 +208,7 @@ pub struct ChatOwnershipView {
 
 /// The writer state machine from `docs/SESSION-TAKEOVER.md` §2.7.
 ///
-/// It describes whether *this app* holds the cooperative writer lease for a VOWP
+/// It describes whether *this app* holds the cooperative writer lease for a StackSpirit
 /// orchestrator session. It is not the chat session state and it is not derived from
 /// `ChatAccess`: a document can say `access: "owner"` while no lease is held here.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -231,27 +231,29 @@ pub enum ChatWriterState {
 
 /// Safe, display-only reasons for a writer state.
 ///
-/// Every value is a fixed string chosen by core. Raw VOWP text, paths, holder names and
+/// Every value is a fixed string chosen by core. Raw StackSpirit text, paths, holder names and
 /// command output never become a reason.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ChatWriterReason {
-    /// VOWP reports a node-hosted orchestrator; a home cannot attach it.
+    /// StackSpirit reports a node-hosted orchestrator; a home cannot attach it.
     NodeHosted,
-    /// The installed VOWP has no usable `orchestrator attach` command.
-    VowpTooOld,
-    /// There is no co-located VOWP home endpoint for this orchestrator.
+    /// The installed StackSpirit has no usable `orchestrator attach` command.
+    StackspiritTooOld,
+    /// There is no co-located StackSpirit home endpoint for this orchestrator.
     NotHome,
     /// The orchestrator is stopped or has no live loopback endpoint.
     OrchestratorStopped,
-    /// VOWP refused the attach (for example a node-only or stopped record).
+    /// StackSpirit refused the attach (for example a node-only or stopped record).
     AttachRefused,
     /// The attach child failed, timed out or returned an unusable grant.
     AttachFailed,
     /// The lease was replaced, disappeared or could not be verified.
     LeaseLost,
-    /// The grant named another VOWP session or native OpenCode session.
+    /// The grant named another StackSpirit session or native OpenCode session.
     SessionMismatch,
+    /// This install held the session before it quit; the app is taking it back.
+    Restoring,
 }
 
 /// The display-safe writer view from `docs/SESSION-TAKEOVER.md` §2.8.
@@ -270,6 +272,50 @@ pub struct ChatWriterView {
     /// A fixed safe reason, when the state is not usable.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<ChatWriterReason>,
+}
+
+/// What the writer is doing, stored on the home with the lease heartbeat.
+///
+/// It is independent of ownership: an idle owner and a working owner both hold the session.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ChatActivity {
+    /// No turn is running.
+    #[default]
+    Idle,
+    /// A turn is running (the model is working).
+    Working,
+    /// A permission or limit wait blocks the turn.
+    Waiting,
+}
+
+impl ChatActivity {
+    /// The stable wire word the attach child reads.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Idle => "idle",
+            Self::Working => "working",
+            Self::Waiting => "waiting",
+        }
+    }
+
+    /// Derives the activity from one session view: a permission or retry wait is `waiting`,
+    /// an in-flight turn is `working`, anything else is `idle`.
+    #[must_use]
+    pub fn of_view(view: &ChatSessionView) -> Self {
+        let waiting = view.retry.is_some()
+            || view
+                .pending_permissions
+                .as_ref()
+                .is_some_and(|prompts| !prompts.is_empty());
+        if waiting {
+            Self::Waiting
+        } else if view.state == ChatSessionState::Streaming {
+            Self::Working
+        } else {
+            Self::Idle
+        }
+    }
 }
 
 /// The chat state machine from §4.5.
@@ -322,7 +368,7 @@ pub enum ChatModelTier {
     Included,
     /// Requires a provider key already stored in the OS keychain.
     Byok,
-    /// Chosen by the VOWP orchestrator, not by this app.
+    /// Chosen by the StackSpirit orchestrator, not by this app.
     Orchestrator,
 }
 
@@ -349,22 +395,68 @@ pub struct ChatModelView {
 /// Token and context usage reported by the OpenCode session.
 ///
 /// Every counter is optional: `null` means the engine did not report it, never zero.
+/// Formulas follow the DeepSeek Harness stats bar: total tokens are
+/// `input + output + reasoning + cache_read + cache_write`; the cache hit share is
+/// `cache_read / (input + cache_read + cache_write)`; speed is generated tokens over decode
+/// wall time summed across steps; a step is one assistant model request.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ChatUsageView {
     /// Context window occupancy of the latest assistant turn, when reported.
     pub context_tokens_used: Option<u64>,
-    /// The selected model's context window, when known.
+    /// The model's context window, when known.
     pub context_limit: Option<u64>,
-    /// Input tokens reported across assistant messages.
+    /// Context fill as a percentage (one decimal, capped at 100), when used and limit are known.
+    #[serde(default)]
+    pub context_percent: Option<f64>,
+    /// Tokens left in the context window, when used and limit are known.
+    #[serde(default)]
+    pub context_remaining: Option<u64>,
+    /// Uncached input tokens reported across assistant messages.
     pub input_tokens: Option<u64>,
     /// Output tokens reported across assistant messages.
     pub output_tokens: Option<u64>,
+    /// Reasoning tokens reported across assistant messages.
+    #[serde(default)]
+    pub reasoning_tokens: Option<u64>,
     /// Prompt-cache read tokens reported across assistant messages.
     pub cache_read_tokens: Option<u64>,
+    /// Prompt-cache write tokens reported across assistant messages.
+    #[serde(default)]
+    pub cache_write_tokens: Option<u64>,
+    /// Sum of every token bucket, when any was reported.
+    #[serde(default)]
+    pub total_tokens: Option<u64>,
+    /// Share of prompt-side tokens served from cache (0-100, one decimal), when known.
+    #[serde(default)]
+    pub cache_hit_percent: Option<f64>,
     /// User turns in the conversation.
     pub turns: u64,
+    /// Assistant model steps (one per request) that reported usage.
+    #[serde(default)]
+    pub steps: u64,
+    /// Output generation speed in tokens per second, when timing was reported.
+    #[serde(default)]
+    pub tokens_per_second: Option<f64>,
+    /// Summed assistant message wall time in milliseconds, when timing was reported.
+    #[serde(default)]
+    pub duration_ms: Option<u64>,
     /// Provider-reported cost in USD, when at least one assistant message reported one.
     pub cost_usd: Option<f64>,
+}
+
+impl ChatUsageView {
+    /// Fills the context-derived fields from a resolved model limit.
+    pub fn with_context_limit(mut self, limit: Option<u64>) -> Self {
+        if self.context_limit.is_none() {
+            self.context_limit = limit.filter(|limit| *limit > 0);
+        }
+        if let (Some(used), Some(limit)) = (self.context_tokens_used, self.context_limit) {
+            let percent = (used as f64 / limit as f64 * 100.0).min(100.0);
+            self.context_percent = Some((percent * 10.0).round() / 10.0);
+            self.context_remaining = Some(limit.saturating_sub(used));
+        }
+        self
+    }
 }
 
 /// One safe chat message.
@@ -387,6 +479,33 @@ pub struct ChatMessage {
     /// erases tool rows an earlier update delivered.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tools: Option<Vec<ChatToolActivity>>,
+    /// The typed failure of an assistant turn that finished with an error (for example
+    /// `provider.quota`). The transcript renders it as an error card, never as an empty
+    /// reply. Raw provider text is not carried.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<ChatTurnError>,
+    /// Set on a `model-switched` history item: the model the session switched to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_switch: Option<ChatTurnModel>,
+}
+
+/// A provider and model pair named on a turn error or a model switch.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChatTurnModel {
+    /// Provider id (for example `openrouter`).
+    pub provider: String,
+    /// Provider-native model id (for example `google/gemini-4-neon`).
+    pub id: String,
+}
+
+/// A typed assistant-turn failure.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChatTurnError {
+    /// The engine's typed reason, for example `provider.quota` or `provider.auth`.
+    pub kind: String,
+    /// The model that failed, when the item names one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<ChatTurnModel>,
 }
 
 /// Lifecycle of one tool call.
@@ -522,6 +641,8 @@ impl ChatMessage {
             origin,
             streaming: false,
             tools: None,
+            error: None,
+            model_switch: None,
         }
     }
 
@@ -625,15 +746,19 @@ pub struct ChatSessionView {
     /// An active `session.status` retry, when OpenCode is sleeping before another try.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retry: Option<ChatRetryStatus>,
-    /// Display-only cooperative owner, when VOWP reports one.
+    /// Display-only cooperative owner, when StackSpirit reports one.
     ///
     /// The bundled engine is the app's own writer and reports `None` here.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ownership: Option<ChatOwnershipView>,
-    /// Whether this caller may write; VOWP orchestrators default to `read_only`.
+    /// Whether this caller may write; StackSpirit orchestrators default to `read_only`.
     #[serde(default)]
     pub access: ChatAccess,
-    /// Whether this app holds the writer lease for a VOWP orchestrator.
+    /// The harness app an orchestrator runs (for example `opencode`), from its endpoint
+    /// document. Absent for the setup/Local chats and for an older core.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub harness: Option<String>,
+    /// Whether this app holds the writer lease for a StackSpirit orchestrator.
     ///
     /// Absent for the bundled setup/engine-backed chat, for an older bridge and for a
     /// provider that does not install the writer manager. The writer view carries only
@@ -1047,6 +1172,7 @@ mod tests {
                 cache_read_tokens: Some(800),
                 turns: 1,
                 cost_usd: None,
+                ..ChatUsageView::default()
             }),
             started_at: None,
             last_event_at: None,
@@ -1056,6 +1182,7 @@ mod tests {
             ownership: None,
             access: ChatAccess::ReadOnly,
             writer: None,
+            harness: None,
         };
         let json = serde_json::to_string(&view).unwrap();
         assert!(!json.contains("\"url\""));

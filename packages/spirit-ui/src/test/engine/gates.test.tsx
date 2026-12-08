@@ -23,7 +23,7 @@ async function wcagViolations(container: HTMLElement) {
   return results.violations;
 }
 
-describe("VOWP capability gate cards", () => {
+describe("StackSpirit capability gate cards", () => {
   it("engine_view_probes_automatically_on_a_live_connection", async () => {
     const bridge = new MockBridge({ scenario: "engine-ready" });
     const probe = vi.spyOn(bridge.gates, "probe");
@@ -71,7 +71,7 @@ describe("VOWP capability gate cards", () => {
     expect(within(drawer).queryByText("backfill")).not.toBeInTheDocument();
     expect(within(drawer).queryByText("local cache")).not.toBeInTheDocument();
     expect(
-      within(drawer).getByText("vowp agent surface start --help: exit 2"),
+      within(drawer).getByText("stackspirit agent surface start --help: exit 2"),
     ).toBeInTheDocument();
     expect(
       within(drawer).getByText(/never contains a provider key/),
@@ -82,13 +82,13 @@ describe("VOWP capability gate cards", () => {
     const user = userEvent.setup();
     const gates = waitingGates();
     gates.local_orchestrator = {
-      state: "waiting_for_vowp_phase3",
+      state: "waiting_for_stackspirit_phase3",
       missing: ["local cache"],
       detected_version: "0.4.0",
-      evidence: ["vowp agent surface start --help: exit 2"],
+      evidence: ["stackspirit agent surface start --help: exit 2"],
     };
     gates.asif = {
-      state: "waiting_for_vowp_asif",
+      state: "waiting_for_stackspirit_asif",
       missing: ["v4-asif-cli"],
       detected_version: "0.4.0",
       evidence: ["session export --format asif: exit 2"],
@@ -115,7 +115,7 @@ describe("VOWP capability gate cards", () => {
     // and the local agent are healthy. A disconnected agent has its own prerequisite.
     gates.local_agent.state = "connected";
     gates.local_agent.node = "mac-studio";
-    gates.local_agent.protocol = "vowp-agent/1";
+    gates.local_agent.protocol = "stackspirit-agent/1";
     renderEngine(engineWith(), { gates });
     const local = screen.getByTestId("gate-card-local");
     expect(within(local).getByText("Ready")).toBeInTheDocument();

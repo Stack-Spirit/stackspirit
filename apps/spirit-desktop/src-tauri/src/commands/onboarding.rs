@@ -152,7 +152,7 @@ fn save_host_profile(
             label: Some(draft.label.clone()),
             ssh: Some(draft.ssh.clone()),
             identity_file: Some(draft.identity_file.clone()),
-            vowp_home: Some(draft.vowp_home.clone()),
+            stackspirit_home: Some(draft.stackspirit_home.clone()),
             default_project: Some(draft.default_project.clone()),
         },
     )

@@ -37,7 +37,7 @@ export interface SeedOptions {
 
 /**
  * Seeds the store with a deterministic fleet view. This is how the D3 scenario suite
- * exercises view models without teaching components to parse raw VOWP JSON.
+ * exercises view models without teaching components to parse raw StackSpirit JSON.
  */
 export function seedStore(fleet: FleetView, options: SeedOptions = {}) {
   const bridge = options.bridge ?? new MockBridge("fresh");

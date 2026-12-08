@@ -1,7 +1,7 @@
 //! ASIF wire contract, remote-file transfer, client argv/limits and facade behavior.
 //!
 //! Every test is hermetic: it uses the golden fixtures and `FakeCommandRunner`, never a
-//! real VOWP home, a network connection or a real SSH key.
+//! real STACKSPIRIT home, a network connection or a real SSH key.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -13,23 +13,23 @@ use spirit_core::host::{HostDraft, HostKeyPin, InMemoryHostStore, NewHostProfile
 use spirit_core::service::SpiritCore;
 use spirit_core::ssh::command::{CommandOutput, CommandSpec};
 use spirit_core::ssh::{FakeCommandRunner, SshOptions, SshTarget};
-use spirit_core::time::Timestamp;
-use spirit_core::vowp::{
-    AsifExportOptions, AsifImportOptions, AsifLossPolicy, MockVowpClient, SshVowpClient,
-    VowpClient, ensure_package_size,
+use spirit_core::stackspirit::{
+    AsifExportOptions, AsifImportOptions, AsifLossPolicy, MockStackspiritClient,
+    SshStackspiritClient, StackspiritClient, ensure_package_size,
 };
+use spirit_core::time::Timestamp;
 use spirit_core::wire::{
     ASIF_ARCHIVE_CAP_BYTES, ASIF_JSON_CAP_BYTES, AsifImportResponse, SessionState, WireWarningCode,
     parse_asif_export_summary, parse_asif_import_response, parse_capacity_report,
     parse_error_document, parse_fleet_status,
 };
 
-const EXPORT_FIXTURE: &str = include_str!("../fixtures/vowp/asif-export-summary.json");
-const IMPORT_FIXTURE: &str = include_str!("../fixtures/vowp/asif-import-response.json");
-const STRICT_REFUSAL: &str = include_str!("../fixtures/vowp/asif-strict-refusal.json");
-const IMPORT_CONFLICT: &str = include_str!("../fixtures/vowp/asif-import-conflict.json");
-const FRESH: &str = include_str!("../fixtures/vowp/fleet-status-fresh.json");
-const CAPACITY: &str = include_str!("../fixtures/vowp/capacity-report-full.json");
+const EXPORT_FIXTURE: &str = include_str!("../fixtures/stackspirit/asif-export-summary.json");
+const IMPORT_FIXTURE: &str = include_str!("../fixtures/stackspirit/asif-import-response.json");
+const STRICT_REFUSAL: &str = include_str!("../fixtures/stackspirit/asif-strict-refusal.json");
+const IMPORT_CONFLICT: &str = include_str!("../fixtures/stackspirit/asif-import-conflict.json");
+const FRESH: &str = include_str!("../fixtures/stackspirit/fleet-status-fresh.json");
+const CAPACITY: &str = include_str!("../fixtures/stackspirit/capacity-report-full.json");
 
 const SESSION: &str = "01JCF5WQ8ZK3M2V7N4P6R8T0AB";
 const IMPORTED: &str = "01JCF5WQ8ZK3M2V7N4P6R8T0AF";
@@ -52,9 +52,9 @@ fn local_package() -> Vec<u8> {
     b"PK\x03\x04fake-asif-package-bytes".to_vec()
 }
 
-fn client_with(responses: Vec<CommandOutput>) -> (Arc<FakeCommandRunner>, SshVowpClient) {
+fn client_with(responses: Vec<CommandOutput>) -> (Arc<FakeCommandRunner>, SshStackspiritClient) {
     let fake = Arc::new(FakeCommandRunner::new(responses));
-    let client = SshVowpClient::new(fake.clone(), target(), ssh_options(), None);
+    let client = SshStackspiritClient::new(fake.clone(), target(), ssh_options(), None);
     (fake, client)
 }
 
@@ -146,10 +146,10 @@ fn asif_export_wire_fixture_covers_every_ui_field() {
     assert_eq!(
         report.unsupported,
         vec![
-            "vowp.jobs".to_owned(),
-            "vowp.gates".to_owned(),
-            "vowp.leases".to_owned(),
-            "vowp.project-db".to_owned()
+            "stackspirit.jobs".to_owned(),
+            "stackspirit.gates".to_owned(),
+            "stackspirit.leases".to_owned(),
+            "stackspirit.project-db".to_owned()
         ]
     );
 }
@@ -181,7 +181,10 @@ fn asif_import_wire_fixture_covers_every_ui_field_and_hides_cwd() {
 
     let session = &response.session;
     assert_eq!(session.id.as_str(), IMPORTED);
-    assert_eq!(session.project.as_ref().map(|p| p.as_str()), Some("vowp"));
+    assert_eq!(
+        session.project.as_ref().map(|p| p.as_str()),
+        Some("stackspirit")
+    );
     assert_eq!(session.job_id, None);
     assert_eq!(session.role, None);
     assert_eq!(session.title, "Imported session");
@@ -210,7 +213,7 @@ fn asif_import_wire_fixture_covers_every_ui_field_and_hides_cwd() {
 
     let serialized = serde_json::to_string(&response).unwrap();
     assert!(!serialized.contains("\"cwd\""), "{serialized}");
-    assert!(!serialized.contains("/srv/vowp"), "{serialized}");
+    assert!(!serialized.contains("/srv/stackspirit"), "{serialized}");
     assert!(!serialized.contains("path"), "{serialized}");
 }
 
@@ -270,7 +273,7 @@ fn asif_wrong_format_and_missing_fields_are_typed_errors() {
     let mut export: Value = serde_json::from_str(EXPORT_FIXTURE).unwrap();
     export["format"] = json!("bundle");
     let error = parse_asif_export_summary(&serde_json::to_vec(&export).unwrap()).unwrap_err();
-    assert_eq!(error.code, SpiritErrorCode::VowpIncompatible);
+    assert_eq!(error.code, SpiritErrorCode::StackspiritIncompatible);
     assert!(error.message.contains("asif export summary.format"));
 
     let mut export: Value = serde_json::from_str(EXPORT_FIXTURE).unwrap();
@@ -291,7 +294,7 @@ fn asif_target_mismatch_is_incompatible() {
     let mut import: Value = serde_json::from_str(IMPORT_FIXTURE).unwrap();
     import["report"]["target_session"] = json!(SESSION);
     let error = parse_asif_import_response(&serde_json::to_vec(&import).unwrap()).unwrap_err();
-    assert_eq!(error.code, SpiritErrorCode::VowpIncompatible);
+    assert_eq!(error.code, SpiritErrorCode::StackspiritIncompatible);
     assert!(error.message.contains("target_session"));
 }
 
@@ -323,7 +326,7 @@ fn asif_unknown_session_state_and_executor_stay_unknown() {
     assert!(!parsed.value.is_idle());
     assert_eq!(
         parsed.value.ensure_idle().unwrap_err().code,
-        SpiritErrorCode::VowpIncompatible
+        SpiritErrorCode::StackspiritIncompatible
     );
     assert!(parsed.warnings.iter().any(|warning| {
         warning.path == "session.state" && warning.code == WireWarningCode::UnknownEnum
@@ -380,7 +383,7 @@ fn asif_options_reject_allow_unsupported() {
 async fn asif_export_uses_the_documented_two_step_argv() {
     let (fake, client) = client_with(ok_export_responses());
     let export = client
-        .asif_export("vowp", SESSION, AsifExportOptions::default())
+        .asif_export("stackspirit", SESSION, AsifExportOptions::default())
         .await
         .unwrap();
 
@@ -398,7 +401,7 @@ async fn asif_export_uses_the_documented_two_step_argv() {
     let export_command = remote(&calls[2]);
     assert!(
         export_command.contains(&format!(
-            "'--project' 'vowp' '--json' 'session' 'export' '{SESSION}' '--format' 'asif' '--out' '{TEMP}/{SESSION}.asif.zip'"
+            "'--project' 'stackspirit' '--json' 'session' 'export' '{SESSION}' '--format' 'asif' '--out' '{TEMP}/{SESSION}.asif.zip'"
         )),
         "{export_command}"
     );
@@ -441,7 +444,7 @@ async fn asif_export_loss_policy_never_sends_both_flags() {
     ] {
         let (fake, client) = client_with(ok_export_responses());
         client
-            .asif_export("vowp", SESSION, AsifExportOptions::new(policy))
+            .asif_export("stackspirit", SESSION, AsifExportOptions::new(policy))
             .await
             .unwrap();
         let command = remote(&fake.calls()[2]);
@@ -473,7 +476,7 @@ async fn asif_export_removes_the_temp_dir_on_every_failure_path() {
         CommandOutput::ok(""),
     ]);
     let error = client
-        .asif_export("vowp", SESSION, AsifExportOptions::default())
+        .asif_export("stackspirit", SESSION, AsifExportOptions::default())
         .await
         .unwrap_err();
     assert_eq!(error.code, SpiritErrorCode::Remote);
@@ -481,7 +484,7 @@ async fn asif_export_removes_the_temp_dir_on_every_failure_path() {
     assert_eq!(fake.call_count(), 3);
     assert_last_call_removed(&fake);
 
-    // VOWP export refusal (exit 5) preserves its message and still cleans up.
+    // STACKSPIRIT export refusal (exit 5) preserves its message and still cleans up.
     let (fake, client) = client_with(vec![
         CommandOutput::ok(format!("{TEMP}\n")),
         CommandOutput::ok(""),
@@ -489,7 +492,7 @@ async fn asif_export_removes_the_temp_dir_on_every_failure_path() {
         CommandOutput::ok(""),
     ]);
     let error = client
-        .asif_export("vowp", SESSION, AsifExportOptions::default())
+        .asif_export("stackspirit", SESSION, AsifExportOptions::default())
         .await
         .unwrap_err();
     assert_eq!(error.code, SpiritErrorCode::Refused);
@@ -510,10 +513,10 @@ async fn asif_export_removes_the_temp_dir_on_every_failure_path() {
         CommandOutput::ok(""),
     ]);
     let error = client
-        .asif_export("vowp", SESSION, AsifExportOptions::default())
+        .asif_export("stackspirit", SESSION, AsifExportOptions::default())
         .await
         .unwrap_err();
-    assert_eq!(error.code, SpiritErrorCode::VowpIncompatible);
+    assert_eq!(error.code, SpiritErrorCode::StackspiritIncompatible);
     assert_eq!(fake.call_count(), 4);
     assert_last_call_removed(&fake);
 }
@@ -530,7 +533,7 @@ async fn asif_export_enforces_the_archive_cap_before_the_read() {
         CommandOutput::ok(""),
     ]);
     let error = client
-        .asif_export("vowp", SESSION, AsifExportOptions::default())
+        .asif_export("stackspirit", SESSION, AsifExportOptions::default())
         .await
         .unwrap_err();
     assert_eq!(error.code, SpiritErrorCode::InvalidInput);
@@ -547,7 +550,7 @@ async fn asif_export_enforces_the_archive_cap_before_the_read() {
         CommandOutput::ok(""),
     ]);
     let error = client
-        .asif_export("vowp", SESSION, AsifExportOptions::default())
+        .asif_export("stackspirit", SESSION, AsifExportOptions::default())
         .await
         .unwrap_err();
     assert_eq!(error.code, SpiritErrorCode::InvalidInput);
@@ -567,7 +570,7 @@ async fn asif_export_verifies_the_package_byte_count() {
         CommandOutput::ok(""),
     ]);
     let error = client
-        .asif_export("vowp", SESSION, AsifExportOptions::default())
+        .asif_export("stackspirit", SESSION, AsifExportOptions::default())
         .await
         .unwrap_err();
     assert_eq!(error.code, SpiritErrorCode::Remote);
@@ -586,7 +589,7 @@ async fn asif_export_verifies_the_package_byte_count() {
         CommandOutput::ok(""),
     ]);
     let error = client
-        .asif_export("vowp", SESSION, AsifExportOptions::default())
+        .asif_export("stackspirit", SESSION, AsifExportOptions::default())
         .await
         .unwrap_err();
     assert_eq!(error.code, SpiritErrorCode::Remote);
@@ -606,7 +609,7 @@ async fn asif_export_rejects_a_temp_path_it_did_not_create() {
     ] {
         let (fake, client) = client_with(vec![CommandOutput::ok(format!("{path}\n"))]);
         let error = client
-            .asif_export("vowp", SESSION, AsifExportOptions::default())
+            .asif_export("stackspirit", SESSION, AsifExportOptions::default())
             .await
             .unwrap_err();
         assert_eq!(
@@ -630,7 +633,7 @@ async fn asif_export_reports_cleanup_failure_and_returns_no_package() {
         CommandOutput::fail(1, "cannot remove"),
     ]);
     let error = client
-        .asif_export("vowp", SESSION, AsifExportOptions::default())
+        .asif_export("stackspirit", SESSION, AsifExportOptions::default())
         .await
         .unwrap_err();
     assert_eq!(error.code, SpiritErrorCode::Remote);
@@ -642,7 +645,7 @@ async fn asif_export_reports_cleanup_failure_and_returns_no_package() {
 }
 
 #[tokio::test]
-async fn asif_export_scrubs_the_remote_path_from_vowp_errors() {
+async fn asif_export_scrubs_the_remote_path_from_stackspirit_errors() {
     let body = json!({
         "error": {
             "kind": "conflict",
@@ -657,7 +660,7 @@ async fn asif_export_scrubs_the_remote_path_from_vowp_errors() {
         CommandOutput::ok(""),
     ]);
     let error = client
-        .asif_export("vowp", SESSION, AsifExportOptions::default())
+        .asif_export("stackspirit", SESSION, AsifExportOptions::default())
         .await
         .unwrap_err();
     assert_eq!(error.code, SpiritErrorCode::Conflict);
@@ -681,7 +684,10 @@ async fn asif_import_streams_the_package_and_parses_every_field() {
         cwd: Some("/srv/example-work".to_owned()),
         loss: AsifLossPolicy::Strict,
     };
-    let response = client.asif_import("vowp", &package, options).await.unwrap();
+    let response = client
+        .asif_import("stackspirit", &package, options)
+        .await
+        .unwrap();
 
     assert!(response.is_idle());
     assert_eq!(response.session.id.as_str(), IMPORTED);
@@ -698,7 +704,7 @@ async fn asif_import_streams_the_package_and_parses_every_field() {
     let command = remote(&calls[0]);
     assert!(
         command.contains(
-            "'--project' 'vowp' '--json' 'session' 'import' '-' '--format' 'asif' '--branch' 'branch-1' '--cwd' '/srv/example-work' '--strict'"
+            "'--project' 'stackspirit' '--json' 'session' 'import' '-' '--format' 'asif' '--branch' 'branch-1' '--cwd' '/srv/example-work' '--strict'"
         ),
         "{command}"
     );
@@ -732,7 +738,7 @@ async fn asif_import_loss_policy_never_sends_both_flags() {
         let (fake, client) = client_with(vec![CommandOutput::ok(IMPORT_FIXTURE)]);
         client
             .asif_import(
-                "vowp",
+                "stackspirit",
                 &local_package(),
                 AsifImportOptions {
                     loss: policy,
@@ -813,10 +819,10 @@ async fn asif_import_exit_codes_map_without_retry_or_mutation() {
             None => failure(exit, b"", "remote transport failure"),
         };
         let fake = Arc::new(FakeCommandRunner::new(vec![output]));
-        let client = SshVowpClient::new(fake.clone(), target(), ssh_options(), None);
+        let client = SshStackspiritClient::new(fake.clone(), target(), ssh_options(), None);
         let package = local_package();
         let error = client
-            .asif_import("vowp", &package, AsifImportOptions::default())
+            .asif_import("stackspirit", &package, AsifImportOptions::default())
             .await
             .unwrap_err();
 
@@ -847,10 +853,10 @@ async fn asif_import_scrubs_the_remote_cwd_from_errors() {
         &serde_json::to_vec(&body).unwrap(),
         "",
     )]));
-    let client = SshVowpClient::new(fake, target(), ssh_options(), None);
+    let client = SshStackspiritClient::new(fake, target(), ssh_options(), None);
     let error = client
         .asif_import(
-            "vowp",
+            "stackspirit",
             &local_package(),
             AsifImportOptions {
                 cwd: Some("/srv/example-private".to_owned()),
@@ -871,12 +877,16 @@ async fn asif_import_rejects_non_idle_and_oversized_inputs() {
     let fake = Arc::new(FakeCommandRunner::new(vec![CommandOutput::ok(
         serde_json::to_vec(&import).unwrap(),
     )]));
-    let client = SshVowpClient::new(fake.clone(), target(), ssh_options(), None);
+    let client = SshStackspiritClient::new(fake.clone(), target(), ssh_options(), None);
     let error = client
-        .asif_import("vowp", &local_package(), AsifImportOptions::default())
+        .asif_import(
+            "stackspirit",
+            &local_package(),
+            AsifImportOptions::default(),
+        )
         .await
         .unwrap_err();
-    assert_eq!(error.code, SpiritErrorCode::VowpIncompatible);
+    assert_eq!(error.code, SpiritErrorCode::StackspiritIncompatible);
     assert!(error.message.contains("must be idle"));
     assert_eq!(fake.call_count(), 1);
 
@@ -890,7 +900,7 @@ async fn asif_import_rejects_non_idle_and_oversized_inputs() {
 #[tokio::test]
 async fn asif_import_validates_branch_and_cwd_before_the_command() {
     let fake = Arc::new(FakeCommandRunner::new(vec![]));
-    let client = SshVowpClient::new(fake.clone(), target(), ssh_options(), None);
+    let client = SshStackspiritClient::new(fake.clone(), target(), ssh_options(), None);
     for options in [
         AsifImportOptions {
             branch: Some("-oProxyCommand=evil".to_owned()),
@@ -914,7 +924,7 @@ async fn asif_import_validates_branch_and_cwd_before_the_command() {
         },
     ] {
         let error = client
-            .asif_import("vowp", &local_package(), options)
+            .asif_import("stackspirit", &local_package(), options)
             .await
             .unwrap_err();
         assert_eq!(error.code, SpiritErrorCode::InvalidInput);
@@ -944,8 +954,8 @@ fn host_input() -> NewHostProfile {
             label: "primary-vps".to_owned(),
             ssh: target(),
             identity_file: None,
-            vowp_home: None,
-            default_project: Some("vowp".to_owned()),
+            stackspirit_home: None,
+            default_project: Some("stackspirit".to_owned()),
         },
         host_key: HostKeyPin {
             algorithm: "ssh-ed25519".to_owned(),
@@ -955,7 +965,7 @@ fn host_input() -> NewHostProfile {
     }
 }
 
-fn mock_client() -> MockVowpClient {
+fn mock_client() -> MockStackspiritClient {
     // The golden snapshot is fixed at 2026-11-14. Move the freshness markers to "now"
     // so the connection is live; a stale view intentionally refuses imports.
     let now = Timestamp::now().as_rfc3339();
@@ -973,7 +983,7 @@ fn mock_client() -> MockVowpClient {
     let response = parse_asif_import_response(IMPORT_FIXTURE.as_bytes())
         .unwrap()
         .value;
-    MockVowpClient::new(status, capacity)
+    MockStackspiritClient::new(status, capacity)
         .with_asif_export(summary, package())
         .with_asif_import(response)
 }
@@ -986,7 +996,7 @@ async fn spirit_core_asif_uses_the_active_project_and_import_stays_idle() {
     let client = mock_client();
     core.connect(host.id, &client).await.unwrap();
 
-    assert_eq!(core.active_project().as_deref(), Some("vowp"));
+    assert_eq!(core.active_project().as_deref(), Some("stackspirit"));
 
     let export = core
         .export_asif(&client, None, SESSION, AsifExportOptions::default())
@@ -996,7 +1006,7 @@ async fn spirit_core_asif_uses_the_active_project_and_import_stays_idle() {
     assert_eq!(export.package.len(), EXPORT_BYTES);
     let exports = client.asif_exports();
     assert_eq!(exports.len(), 1);
-    assert_eq!(exports[0].0, "vowp");
+    assert_eq!(exports[0].0, "stackspirit");
     assert_eq!(exports[0].1, SESSION);
 
     let package = local_package();
@@ -1008,7 +1018,7 @@ async fn spirit_core_asif_uses_the_active_project_and_import_stays_idle() {
     assert_eq!(response.session.id.as_str(), IMPORTED);
     let imports = client.asif_imports();
     assert_eq!(imports.len(), 1);
-    assert_eq!(imports[0].0, "vowp");
+    assert_eq!(imports[0].0, "stackspirit");
     assert_eq!(imports[0].1, package.len());
 
     // No job action, lease, target write or extra poll follows an import.
@@ -1027,7 +1037,7 @@ async fn spirit_core_asif_import_refuses_without_a_live_snapshot() {
     let error = core
         .import_asif(
             &client,
-            Some("vowp"),
+            Some("stackspirit"),
             &local_package(),
             AsifImportOptions::default(),
         )
@@ -1072,13 +1082,13 @@ async fn spirit_core_asif_rejects_an_invalid_project_and_a_non_idle_import() {
     let error = core
         .import_asif(
             &client,
-            Some("vowp"),
+            Some("stackspirit"),
             &local_package(),
             AsifImportOptions::default(),
         )
         .await
         .unwrap_err();
-    assert_eq!(error.code, SpiritErrorCode::VowpIncompatible);
+    assert_eq!(error.code, SpiritErrorCode::StackspiritIncompatible);
     assert!(error.message.contains("must be idle"));
     assert_eq!(client.asif_imports().len(), 1);
 }

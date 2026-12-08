@@ -2,7 +2,7 @@ import { renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { CapacityView, HostSampleView } from "../../bridge/wire";
-import { cpuDisplay, useServerHealth } from "../../next/health";
+import { coresUsedDisplay, useServerHealth } from "../../next/health";
 import { resetFleetStore, useFleetStore } from "../../state/fleetStore";
 
 const GIB = 1024 ** 3;
@@ -54,42 +54,37 @@ function health(host: HostSampleView | null) {
 
 afterEach(() => resetFleetStore());
 
-describe("CPU load display", () => {
-  it("shows a dash, not 0%, before any host sample arrives", () => {
+describe("CPU cores used display", () => {
+  it("shows nothing, not 0 cores, before any host sample arrives", () => {
     const result = health(null);
-    expect(result.cpuRatio).toBeNull();
-    expect(result.cpuText).toBe("—");
+    expect(result.coresUsedText).toBeNull();
     expect(result.ramText).toBe("—");
     expect(result.diskText).toBe("unknown");
     expect(result.diskShort).toBe("disk unknown");
-    expect(result.cpuOver).toBe(false);
     expect(result.load).toBeNull();
   });
 
-  it("shows load / cores plus RAM and disk for a normal sample", () => {
+  it("shows cores used under RAM for a normal sample, with RAM as the only load", () => {
     const result = health(sample());
-    expect(result.cpuText).toBe("load 2.1 / 8 cores");
-    expect(result.cpuRatio).toBeCloseTo(2.1 / 8);
-    expect(result.cpuOver).toBe(false);
+    expect(result.coresUsedText).toBe("2.1 / 8 cores used");
     expect(result.ramText).toContain("of");
     expect(result.diskText).toContain("free");
+    expect(result.load?.source).toBe("RAM");
+    expect(result).not.toHaveProperty("cpuRatio");
   });
 
-  it("appends CPU pressure when reported", () => {
-    expect(cpuDisplay(sample({ pressure_cpu_avg10: 12.4 })).text).toBe(
-      "12% pressure · load 2.1 / 8 cores",
-    );
+  it("never shows a CPU percentage or pressure, even above the core count", () => {
+    const text = health(sample({ load1: 10.3, pressure_cpu_avg10: 60 })).coresUsedText;
+    expect(text).toBe("10.3 / 8 cores used");
+    expect(text).not.toMatch(/%|pressure/);
   });
 
-  it("keeps the real load when load1 exceeds cpu_count; only the bar clamps", () => {
-    const result = health(sample({ load1: 10.3 }));
-    expect(result.cpuText).toBe("load 10.3 / 8 cores");
-    expect(result.cpuRatio).toBe(1);
-    expect(result.cpuOver).toBe(true);
-    expect(cpuDisplay(sample({ load1: 10.3 })).over).toBe(true);
+  it("prefers the quota over the core count and the running estimate over load", () => {
+    expect(coresUsedDisplay(sample({ cpu_quota_cores: 4 }))).toBe("2.1 / 4 cores used");
+    expect(coresUsedDisplay(sample(), 3.2)).toBe("3.2 / 8 cores used");
   });
 
   it("treats a zero core count as unknown", () => {
-    expect(cpuDisplay(sample({ cpu_count: 0 })).ratio).toBeNull();
+    expect(coresUsedDisplay(sample({ cpu_count: 0 }))).toBeNull();
   });
 });

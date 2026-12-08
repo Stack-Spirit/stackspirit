@@ -1,6 +1,6 @@
-//! Session ownership (VOWP 0.5.1 `SessionSurfaceCard.owner`) and the takeover command.
+//! Session ownership (STACKSPIRIT 0.5.1 `SessionSurfaceCard.owner`) and the takeover command.
 //!
-//! Hermetic: golden fixture plus `FakeCommandRunner`; no VOWP home, network or SSH key.
+//! Hermetic: golden fixture plus `FakeCommandRunner`; no STACKSPIRIT home, network or SSH key.
 
 use std::sync::Arc;
 
@@ -10,13 +10,13 @@ use spirit_core::error::SpiritErrorCode;
 use spirit_core::host::profile::HostId;
 use spirit_core::ssh::command::CommandOutput;
 use spirit_core::ssh::{FakeCommandRunner, SshOptions, SshTarget};
+use spirit_core::stackspirit::client::SessionTakeoverRequest;
+use spirit_core::stackspirit::{SshStackspiritClient, StackspiritClient};
 use spirit_core::time::Timestamp;
 use spirit_core::view::FleetView;
-use spirit_core::vowp::client::SessionTakeoverRequest;
-use spirit_core::vowp::{SshVowpClient, VowpClient};
 use spirit_core::wire::parse_fleet_status;
 
-const FRESH: &str = include_str!("../fixtures/vowp/fleet-status-fresh.json");
+const FRESH: &str = include_str!("../fixtures/stackspirit/fleet-status-fresh.json");
 const SESSION: &str = "01JCF5WQ8ZK3M2V7N4P6R8T0AB";
 
 fn status_with_owner(owner: Option<Value>) -> Vec<u8> {
@@ -129,8 +129,11 @@ fn session_projects_come_from_the_view_and_use_node_when_absent() {
     let view = fleet(&serde_json::to_vec(&doc).unwrap());
 
     // A project session card keeps its project.
-    assert_eq!(view.project_for_session(SESSION).as_deref(), Some("vowp"));
-    // The project-less global orchestrator lives in VOWP's reserved `_node` project.
+    assert_eq!(
+        view.project_for_session(SESSION).as_deref(),
+        Some("stackspirit")
+    );
+    // The project-less global orchestrator lives in STACKSPIRIT's reserved `_node` project.
     assert_eq!(
         view.project_for_session(&orchestrator_session).as_deref(),
         Some("_node")
@@ -149,10 +152,10 @@ fn a_projectless_session_card_resolves_to_the_node_project() {
     assert_eq!(view.project_for_session(SESSION).as_deref(), Some("_node"));
 }
 
-fn client(responses: Vec<CommandOutput>) -> (Arc<FakeCommandRunner>, SshVowpClient) {
+fn client(responses: Vec<CommandOutput>) -> (Arc<FakeCommandRunner>, SshStackspiritClient) {
     let fake = Arc::new(FakeCommandRunner::new(responses));
     let target = SshTarget::new("owner", "192.0.2.10", 2222).unwrap();
-    let client = SshVowpClient::new(
+    let client = SshStackspiritClient::new(
         fake.clone(),
         target,
         SshOptions::new("/tmp/opencode/known_hosts"),
@@ -221,9 +224,10 @@ async fn takeover_sends_the_node_project_for_the_global_orchestrator() {
 async fn takeover_maps_a_missing_command_to_not_supported() {
     for output in [
         failure(2, "error: unrecognized subcommand 'takeover'"),
-        failure(127, "vowp: command not found"),
+        failure(127, "stackspirit: command not found"),
     ] {
-        let (_, client) = client(vec![output]);
+        // An engine exit 127 is retried once with the user-bin PATH, so script both attempts.
+        let (_, client) = client(vec![output.clone(), output]);
         let error = client.session_takeover(request()).await.unwrap_err();
         assert_eq!(error.code, SpiritErrorCode::Gate);
         assert!(
@@ -263,14 +267,14 @@ async fn takeover_validates_argv_values_before_running() {
 
 #[tokio::test]
 async fn the_default_client_never_fakes_ownership() {
-    use spirit_core::vowp::MockVowpClient;
+    use spirit_core::stackspirit::MockStackspiritClient;
     let status = parse_fleet_status(FRESH.as_bytes()).unwrap().value;
     let capacity = spirit_core::wire::parse_capacity_report(include_bytes!(
-        "../fixtures/vowp/capacity-report-full.json"
+        "../fixtures/stackspirit/capacity-report-full.json"
     ))
     .unwrap()
     .value;
-    let mock = MockVowpClient::new(status, capacity);
+    let mock = MockStackspiritClient::new(status, capacity);
     let error = mock.session_takeover(request()).await.unwrap_err();
     assert!(error.message.starts_with("not_supported"));
 }

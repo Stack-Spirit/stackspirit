@@ -34,7 +34,7 @@ Exported by `stackspirit schema Release` and generated from the protocol types i
       "type": "object"
     },
     "ProjectName": {
-      "description": "Project name slug, for example `vowp`.\n\n`_node` is the reserved project that owns project-less session runs.",
+      "description": "Project name slug, for example `stackspirit`.\n\n`_node` is the reserved project that owns project-less session runs.",
       "type": "string"
     },
     "ReleaseId": {

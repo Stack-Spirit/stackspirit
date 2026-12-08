@@ -9,7 +9,7 @@ const { spawnSync } = require("node:child_process");
 const NPM_DIR = path.resolve(__dirname, "..", "..");
 const ROOT = path.resolve(NPM_DIR, "..", "..");
 const BUILD = path.join(ROOT, "scripts", "release", "build-npm-packages.sh");
-const BINARIES = ["stackspirit", "vowp", "stackspirit-daemon", "vowp-daemon"];
+const BINARIES = ["stackspirit", "stackspirit-daemon"];
 const KEYS = ["linux-x64", "linux-arm64", "darwin-x64", "darwin-arm64"];
 const VERSION = require(path.join(NPM_DIR, "stackspirit", "package.json")).version;
 const HOST_KEY = `${process.platform}-${process.arch}`;
@@ -35,7 +35,7 @@ function cleanEnv(extra = {}) {
   };
 }
 
-/** Writes four fake binaries into `dir`; each prints its name and arguments. */
+/** Writes two fake binaries into `dir`; each prints its name and arguments. */
 function writeFakeBinaries(dir, { label = "fake" } = {}) {
   fs.mkdirSync(dir, { recursive: true });
   for (const name of BINARIES) {

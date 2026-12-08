@@ -71,12 +71,12 @@ function fleet(): FleetView {
 afterEach(() => resetFleetStore());
 
 describe("Needs attention", () => {
-  it("hides failed fix/verify children of replanned or done parents only", () => {
+  it("hides failed fix/verify children unless their parent is still active", () => {
     const view = fleet();
     const ids = projectJobs(view, "demo").map((item) => item.job.job_id);
-    // ss-2 has no known parent and ss-3 is a genuine failure: both stay visible.
-    expect(ids).toEqual(["ss-2-fix-1", "ss-3"]);
-    expect(projectSummaries(view)[0]?.blocked).toBe(2);
+    // ss-2-fix-1's parent is gone (retired); ss-3 is a non-child genuine failure and stays.
+    expect(ids).toEqual(["ss-3"]);
+    expect(projectSummaries(view)[0]?.blocked).toBe(1);
   });
 
   it("keeps a failed child visible while its parent is still live", () => {
@@ -381,7 +381,7 @@ describe("HistoryBrowser outcomes", () => {
     const load = vi
       .fn<NonNullable<SpiritBridge["history"]>["load"]>()
       .mockRejectedValueOnce({
-        code: "vowp_command",
+        code: "stackspirit_command",
         message: "stackspirit exited 2",
         hint: "Install StackSpirit on the host, then retry.",
         retryable: true,
@@ -392,7 +392,7 @@ describe("HistoryBrowser outcomes", () => {
 
     await user.click(screen.getByRole("button", { name: "Load history" }));
     const alert = await screen.findByTestId("history-error");
-    expect(alert.getAttribute("data-code")).toBe("vowp_command");
+    expect(alert.getAttribute("data-code")).toBe("stackspirit_command");
     expect(alert.textContent).toContain("Could not load history.");
     expect(alert.textContent).toContain("stackspirit exited 2");
     expect(alert.textContent).toContain("Install StackSpirit on the host, then retry.");
@@ -427,7 +427,7 @@ describe("HistoryBrowser outcomes", () => {
     const gcApply = vi
       .fn<NonNullable<SpiritBridge["history"]>["gcApply"]>()
       .mockRejectedValueOnce({
-        code: "vowp_command",
+        code: "stackspirit_command",
         message: "stackspirit exited 1",
         hint: null,
         retryable: false,
@@ -440,7 +440,7 @@ describe("HistoryBrowser outcomes", () => {
     await user.click(screen.getByTestId("cleanup-confirm"));
 
     const alert = await screen.findByTestId("cleanup-error");
-    expect(alert.getAttribute("data-code")).toBe("vowp_command");
+    expect(alert.getAttribute("data-code")).toBe("stackspirit_command");
     expect(alert.textContent).toContain("Could not clean up.");
     expect(alert.textContent).toContain("stackspirit exited 1");
     expect(screen.getByTestId("cleanup-preview")).toBeTruthy();

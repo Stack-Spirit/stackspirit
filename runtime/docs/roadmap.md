@@ -32,17 +32,17 @@ to it.
 | Capability | What shipped in one line | Proof |
 |---|---|---|
 | One home | A global DB plus one DB per project, one node supervisor for every active project, project registry, migration from v0.1 with row-count checks and rollback. | [`docs/concepts/home-and-surfaces.md`](concepts/home-and-surfaces.md), [`docs/design/v0.2/home-and-surfaces.md`](design/v0.2/home-and-surfaces.md) |
-| Fleet read model | `snapshot.json` every tick, `vowp fleet status\|queue\|inbox\|capacity`, `vowp schema snapshot`, a board that shows every project. | [`docs/concepts/home-and-surfaces.md`](concepts/home-and-surfaces.md#the-read-model) |
+| Fleet read model | `snapshot.json` every tick, `stackspirit fleet status\|queue\|inbox\|capacity`, `stackspirit schema snapshot`, a board that shows every project. | [`docs/concepts/home-and-surfaces.md`](concepts/home-and-surfaces.md#the-read-model) |
 | Measured capacity | Host sampler, per-run measurement, p50/p90 estimates, admission with waiting reasons, brakes that never kill, owner targets and override, AI advice through the inbox. | [`docs/concepts/capacity.md`](concepts/capacity.md) |
-| Sessions on surfaces | One append-only log on the home; leases with heartbeat and takeover; read-only follow mode; `vowp chat`. | [`docs/concepts/sessions-and-switching.md`](concepts/sessions-and-switching.md), [`docs/design/sessions.md`](design/sessions.md) |
+| Sessions on surfaces | One append-only log on the home; leases with heartbeat and takeover; read-only follow mode; `stackspirit chat`. | [`docs/concepts/sessions-and-switching.md`](concepts/sessions-and-switching.md), [`docs/design/sessions.md`](design/sessions.md) |
 | Remote execution | The harness can run on the laptop while the session stays on the home; durable spool, idempotent ingest, replay after an SSH drop or a killed client. | [`docs/concepts/home-and-surfaces.md`](concepts/home-and-surfaces.md#remote-execution) |
 | App surfaces | opencode server on the home joined through an SSH tunnel and `opencode pair`; Claude Code Remote Control where a claude.ai login exists; transcript mirror at create/resume/startup. | [`docs/concepts/home-and-surfaces.md`](concepts/home-and-surfaces.md#app-surfaces-and-orchestrators) |
 | Orchestrators | The `orchestrator` session role, project-local app config, join instructions for desktop/phone/chat, automatic resume after a restart. | [`docs/guides/sessions.md`](guides/sessions.md) |
-| MCP | `vowp mcp`: typed fleet, inbox, job, capacity, tunnel, secret and session tools; every write checks the lease and records the actor. | [`docs/concepts/home-and-surfaces.md`](concepts/home-and-surfaces.md#mcp-tools) |
-| Control machine | `vowp control init`, routing to the home, snapshot cache with an `as of` time, managed SSH tunnels, phone over SSH. | [`docs/concepts/home-and-surfaces.md`](concepts/home-and-surfaces.md#the-control-machine) |
+| MCP | `stackspirit mcp`: typed fleet, inbox, job, capacity, tunnel, secret and session tools; every write checks the lease and records the actor. | [`docs/concepts/home-and-surfaces.md`](concepts/home-and-surfaces.md#mcp-tools) |
+| Control machine | `stackspirit control init`, routing to the home, snapshot cache with an `as of` time, managed SSH tunnels, phone over SSH. | [`docs/concepts/home-and-surfaces.md`](concepts/home-and-surfaces.md#the-control-machine) |
 | Secrets | Basic and vault-user modes, hidden prompt and one-time paste page, injection by name, exact-value redaction, never in a backup. | [`docs/security.md`](security.md), [`docs/concepts/home-and-surfaces.md`](concepts/home-and-surfaces.md#secrets-briefly) |
-| Lifecycle and backup | Classes, `vowp gc` dry run and `--apply`, closed-session compaction, run-output rotation, 7 daily + 4 weekly backups, offsite and `age`, restore drill. | [`docs/concepts/data-lifecycle.md`](concepts/data-lifecycle.md) |
-| AI-first setup | `vowp setup plan\|home\|control\|verify`, one printed plan, no-sudo path, stops at every human hand-off. | [`docs/setup/agent-setup.md`](setup/agent-setup.md) |
+| Lifecycle and backup | Classes, `stackspirit gc` dry run and `--apply`, closed-session compaction, run-output rotation, 7 daily + 4 weekly backups, offsite and `age`, restore drill. | [`docs/concepts/data-lifecycle.md`](concepts/data-lifecycle.md) |
+| AI-first setup | `stackspirit setup plan\|home\|control\|verify`, one printed plan, no-sudo path, stops at every human hand-off. | [`docs/setup/agent-setup.md`](setup/agent-setup.md) |
 | Reference | Regenerated CLI and JSON Schema pages for the v0.1 and v0.2 command surface. | [`docs/reference/cli.md`](reference/cli.md), [`docs/reference/schema/README.md`](reference/schema/README.md) |
 | Verification | The Cargo test suite and the documentation link and command checks. | [`CHANGELOG.md`](../CHANGELOG.md), [`docs/tests/README.md`](tests/README.md) |
 
@@ -71,8 +71,8 @@ These were the v0.2 limits at that release. Later releases address some of them;
 - **No continuous app-transcript watcher.** The mirror runs at orchestrator create/resume/startup;
   between those calls the app owns its transcript.
 - **No promise that every app exposes MCP tools.** opencode 2.0.28 can load the server and report it
-  `connected` without exposing its tools to the model; `vowp chat` is the tool-free fallback.
-- **`session watch` started a new VOWP session on each pass with new lines in v0.2.** 0.3.0 keeps a
+  `connected` without exposing its tools to the model; `stackspirit chat` is the tool-free fallback.
+- **`session watch` started a new StackSpirit session on each pass with new lines in v0.2.** 0.3.0 keeps a
   byte cursor and reuses the canonical session for a Claude native uuid.
 
 The detailed list of known v0.2 limitations lives in the concepts pages where the behaviour is
@@ -99,7 +99,7 @@ The shipped inventory is in [`CHANGELOG.md`](../CHANGELOG.md) and the
 These five slices are on `main` and in the 0.4.0 archives and release notes. They are not in the
 0.3.0 archives.
 
-- **Session push.** `vowp session push <node> <session>` exports one `vowp-bundle-v1` in memory and
+- **Session push.** `stackspirit session push <node> <session>` exports one `stackspirit-bundle-v1` in memory and
   streams it to the remote importer. The default creates a child; `--same-id` keeps the origin id only
   when it is absent remotely and reports the same `session_divergence` conflict as pull, writing
   nothing on either side, when it is present. The remaining gap is a full-directory push (the `--full`
@@ -127,7 +127,7 @@ Shipped in **0.4.0** on 2026-11-18. The v0.4 design is accepted:
 [`design/v0.4/local-orchestrator.md`](design/v0.4/local-orchestrator.md)
 records the decision. In one sentence: the Mac runs a local surface and an outbound-only local node,
 the home stays the only writer and the only home, the MVP transport is SSH stdio, results return by
-the node pushing `job/<id>` with its own git credentials, the local `vowp chat` path is proved first,
+the node pushing `job/<id>` with its own git credentials, the local `stackspirit chat` path is proved first,
 and offload is opt-in with home-only secret values staying home.
 
 The accepted phases and their state in this tree:
@@ -135,46 +135,46 @@ The accepted phases and their state in this tree:
 | Phase | Scope | Status |
 |---|---|---|
 | 0 | Protocol frames, node identity, enrollment, SSH gateway and presence | shipped |
-| 1 | Local `vowp chat`: surface pairing, leases, turn ingest, spool replay and takeover | shipped |
+| 1 | Local `stackspirit chat`: surface pairing, leases, turn ingest, spool replay and takeover | shipped |
 | 2 | Offload executor: placement policy, path map, isolated worktree, events, result push and home verification | shipped; offload is opt-in and off by default |
 | 3 | Local opencode surface: app frames, agent socket, opencode bridge, MCP proxy, orchestrator materialization and local cache | shipped |
 | 4 | Hardening: WSS ingress, launchd, token rotation UX, bundle result, separate user, metrics and docs | shipped in 0.4.0; security checklist, owner live Mac smoke test and rollback drill [recorded](releases/v0.4-hardening.md) |
 
 Phase 0 is proved by the wire types in
-[`crates/vowp-protocol/src/agent.rs`](../crates/vowp-protocol/src/agent.rs), the enrollment, key
+[`crates/stackspirit-protocol/src/agent.rs`](../crates/stackspirit-protocol/src/agent.rs), the enrollment, key
 authentication and gateway in
-[`crates/vowp-core/src/agent/gateway.rs`](../crates/vowp-core/src/agent/gateway.rs), the node and
-enrollment records in [`crates/vowp-store/src/agent.rs`](../crates/vowp-store/src/agent.rs) and the
-gateway tests in [`crates/vowp-core/tests/agent.rs`](../crates/vowp-core/tests/agent.rs).
+[`crates/stackspirit-core/src/agent/gateway.rs`](../crates/stackspirit-core/src/agent/gateway.rs), the node and
+enrollment records in [`crates/stackspirit-store/src/agent.rs`](../crates/stackspirit-store/src/agent.rs) and the
+gateway tests in [`crates/stackspirit-core/tests/agent.rs`](../crates/stackspirit-core/tests/agent.rs).
 
 Phase 1 is proved by the surface lease implementation in
-[`crates/vowp-core/src/surface/lease.rs`](../crates/vowp-core/src/surface/lease.rs), the local chat
-path in [`crates/vowp-cli/src/chat/mod.rs`](../crates/vowp-cli/src/chat/mod.rs), the pairing test
-[`crates/vowp-agent/tests/surface_pair.rs`](../crates/vowp-agent/tests/surface_pair.rs) and the lease
-tests in [`crates/vowp-core/tests/surface_lease.rs`](../crates/vowp-core/tests/surface_lease.rs).
+[`crates/stackspirit-core/src/surface/lease.rs`](../crates/stackspirit-core/src/surface/lease.rs), the local chat
+path in [`crates/stackspirit-cli/src/chat/mod.rs`](../crates/stackspirit-cli/src/chat/mod.rs), the pairing test
+[`crates/stackspirit-agent/tests/surface_pair.rs`](../crates/stackspirit-agent/tests/surface_pair.rs) and the lease
+tests in [`crates/stackspirit-core/tests/surface_lease.rs`](../crates/stackspirit-core/tests/surface_lease.rs).
 
-Phase 2 is proved by [`crates/vowp-core/src/offload/mod.rs`](../crates/vowp-core/src/offload/mod.rs)
-and [`crates/vowp-core/src/offload/policy.rs`](../crates/vowp-core/src/offload/policy.rs), the
-executor and worktree in [`crates/vowp-agent/src/executor.rs`](../crates/vowp-agent/src/executor.rs)
-and [`crates/vowp-agent/src/worktree.rs`](../crates/vowp-agent/src/worktree.rs), and the Phase 2 exit
-test [`crates/vowp-core/tests/offload_e2e.rs`](../crates/vowp-core/tests/offload_e2e.rs). Offload is
+Phase 2 is proved by [`crates/stackspirit-core/src/offload/mod.rs`](../crates/stackspirit-core/src/offload/mod.rs)
+and [`crates/stackspirit-core/src/offload/policy.rs`](../crates/stackspirit-core/src/offload/policy.rs), the
+executor and worktree in [`crates/stackspirit-agent/src/executor.rs`](../crates/stackspirit-agent/src/executor.rs)
+and [`crates/stackspirit-agent/src/worktree.rs`](../crates/stackspirit-agent/src/worktree.rs), and the Phase 2 exit
+test [`crates/stackspirit-core/tests/offload_e2e.rs`](../crates/stackspirit-core/tests/offload_e2e.rs). Offload is
 off by default: the `[offload]` table in
-[`crates/vowp-protocol/src/config.rs`](../crates/vowp-protocol/src/config.rs) defaults `enabled` to
+[`crates/stackspirit-protocol/src/config.rs`](../crates/stackspirit-protocol/src/config.rs) defaults `enabled` to
 false, every job stays on the home until the owner enables offload and a project opts in, and
-[`crates/vowp-protocol/tests/config.rs`](../crates/vowp-protocol/tests/config.rs) pins that default.
+[`crates/stackspirit-protocol/tests/config.rs`](../crates/stackspirit-protocol/tests/config.rs) pins that default.
 
 Phase 3 is shipped. These slices are merged in this tree:
 
 | Slice | What is in the tree | Proof |
 |---|---|---|
-| App frames | Attach/detach, native event, turn and MCP tool frames; the home assigns the sequence and deduplicates native ids. | [`crates/vowp-protocol/src/agent.rs`](../crates/vowp-protocol/src/agent.rs), [`crates/vowp-protocol/tests/surface.rs`](../crates/vowp-protocol/tests/surface.rs) |
-| Agent socket | A mode-0600 `agent.sock` forwards attach/detach and tool calls over the one outbound connection and correlates results by request id. | [`crates/vowp-agent/src/socket.rs`](../crates/vowp-agent/src/socket.rs), [`crates/vowp-agent/tests/socket.rs`](../crates/vowp-agent/tests/socket.rs) |
-| opencode bridge | Follows the local opencode event stream, maps completed events, backfills from a cursor, normalizes paths and redacts injected values before spooling. | [`crates/vowp-agent/src/bridge.rs`](../crates/vowp-agent/src/bridge.rs), [`crates/vowp-agent/tests/bridge.rs`](../crates/vowp-agent/tests/bridge.rs) |
-| MCP proxy | A local stdio MCP server answers initialize, list and ping locally and forwards tool calls through the agent socket; home-only tools are refused. | [`crates/vowp-cli/src/mcp/proxy.rs`](../crates/vowp-cli/src/mcp/proxy.rs), [`crates/vowp-cli/tests/mcp.rs`](../crates/vowp-cli/tests/mcp.rs) |
-| Home orchestrator record and command drain | The home records a node-bound orchestrator, queues typed start, resume and stop commands durably, and the live gateway drains them and applies correlated results; disconnect and reconnect update the record. | [`crates/vowp-core/src/surface/orchestrator.rs`](../crates/vowp-core/src/surface/orchestrator.rs), [`crates/vowp-core/src/agent/gateway.rs`](../crates/vowp-core/src/agent/gateway.rs), [`crates/vowp-cli/tests/orchestrator.rs`](../crates/vowp-cli/tests/orchestrator.rs) |
-| Agent-side orchestrator host | The agent materializes a private per-orchestrator config, starts the app in its own process group, attaches the paired surface, and keeps the host across a home disconnect; stop signals only that host group. | [`crates/vowp-agent/src/orchestrator.rs`](../crates/vowp-agent/src/orchestrator.rs), [`crates/vowp-agent/tests/orchestrator.rs`](../crates/vowp-agent/tests/orchestrator.rs) |
-| Offline read cache | A bounded private cache under `<state_dir>/cache` answers the six read-only MCP tools with an `as of` line when the home is offline or the reply times out; writes never use it and a revoked surface clears its entries. | [`crates/vowp-agent/src/cache.rs`](../crates/vowp-agent/src/cache.rs), [`crates/vowp-agent/tests/cache.rs`](../crates/vowp-agent/tests/cache.rs) |
-| Job detail page | The daemon serves a read-only job detail API with runs and gates, and the `/jobs/{id}` page renders them. | [`crates/vowp-daemon/src/app.rs`](../crates/vowp-daemon/src/app.rs), [`crates/vowp-daemon/tests/job_detail.rs`](../crates/vowp-daemon/tests/job_detail.rs) |
+| App frames | Attach/detach, native event, turn and MCP tool frames; the home assigns the sequence and deduplicates native ids. | [`crates/stackspirit-protocol/src/agent.rs`](../crates/stackspirit-protocol/src/agent.rs), [`crates/stackspirit-protocol/tests/surface.rs`](../crates/stackspirit-protocol/tests/surface.rs) |
+| Agent socket | A mode-0600 `agent.sock` forwards attach/detach and tool calls over the one outbound connection and correlates results by request id. | [`crates/stackspirit-agent/src/socket.rs`](../crates/stackspirit-agent/src/socket.rs), [`crates/stackspirit-agent/tests/socket.rs`](../crates/stackspirit-agent/tests/socket.rs) |
+| opencode bridge | Follows the local opencode event stream, maps completed events, backfills from a cursor, normalizes paths and redacts injected values before spooling. | [`crates/stackspirit-agent/src/bridge.rs`](../crates/stackspirit-agent/src/bridge.rs), [`crates/stackspirit-agent/tests/bridge.rs`](../crates/stackspirit-agent/tests/bridge.rs) |
+| MCP proxy | A local stdio MCP server answers initialize, list and ping locally and forwards tool calls through the agent socket; home-only tools are refused. | [`crates/stackspirit-cli/src/mcp/proxy.rs`](../crates/stackspirit-cli/src/mcp/proxy.rs), [`crates/stackspirit-cli/tests/mcp.rs`](../crates/stackspirit-cli/tests/mcp.rs) |
+| Home orchestrator record and command drain | The home records a node-bound orchestrator, queues typed start, resume and stop commands durably, and the live gateway drains them and applies correlated results; disconnect and reconnect update the record. | [`crates/stackspirit-core/src/surface/orchestrator.rs`](../crates/stackspirit-core/src/surface/orchestrator.rs), [`crates/stackspirit-core/src/agent/gateway.rs`](../crates/stackspirit-core/src/agent/gateway.rs), [`crates/stackspirit-cli/tests/orchestrator.rs`](../crates/stackspirit-cli/tests/orchestrator.rs) |
+| Agent-side orchestrator host | The agent materializes a private per-orchestrator config, starts the app in its own process group, attaches the paired surface, and keeps the host across a home disconnect; stop signals only that host group. | [`crates/stackspirit-agent/src/orchestrator.rs`](../crates/stackspirit-agent/src/orchestrator.rs), [`crates/stackspirit-agent/tests/orchestrator.rs`](../crates/stackspirit-agent/tests/orchestrator.rs) |
+| Offline read cache | A bounded private cache under `<state_dir>/cache` answers the six read-only MCP tools with an `as of` line when the home is offline or the reply times out; writes never use it and a revoked surface clears its entries. | [`crates/stackspirit-agent/src/cache.rs`](../crates/stackspirit-agent/src/cache.rs), [`crates/stackspirit-agent/tests/cache.rs`](../crates/stackspirit-agent/tests/cache.rs) |
+| Job detail page | The daemon serves a read-only job detail API with runs and gates, and the `/jobs/{id}` page renders them. | [`crates/stackspirit-daemon/src/app.rs`](../crates/stackspirit-daemon/src/app.rs), [`crates/stackspirit-daemon/tests/job_detail.rs`](../crates/stackspirit-daemon/tests/job_detail.rs) |
 
 Phase 3 is shipped in 0.4.0.
 
@@ -201,16 +201,16 @@ remains the latest release. The accepted scope and the per-slice job ids are in
 |---|---|---|---|
 | 1a | Jobs list and job-detail snapshot streams, changed-only frames and keeper-action refresh, with the polling fallback and service-worker bypass. | `v5-1a-jobs-sse` | [`design/v0.5/live-streams.md`](design/v0.5/live-streams.md) |
 | 1b | Cost, inbox and nodes snapshot streams and page reconnection, so no window page relies only on five-second polling. | `v5-1b-live-pages` | [`design/v0.5/live-streams.md`](design/v0.5/live-streams.md) |
-| 2 | `vowp orchestrator move` between home and an online agent node with the same `SessionId` and home log; the agent consumes the move as a `Start`; the session row's node and cwd follow the move. | `v5-2-orchestrator-move`, `v5-2b-agent-orchestrator-move`, `v5-2c-session-location` | [`design/v0.4/local-orchestrator.md`](design/v0.4/local-orchestrator.md) §5.7 |
-| 3 | `vowp orchestrator endpoint` and `vowp agent orchestrator endpoint` return the typed discovery document; credentials stay in the explicit local command only. | `v5-3-orchestrator-endpoint`, `v5-3b-endpoint-exit-class` | [`design/v0.5/orchestrator-endpoint.md`](design/v0.5/orchestrator-endpoint.md) |
-| 4 | One-step `vowp project add` with `--git`, `--init` and `--orchestrator` and one JSON summary; clone, init and register stay ordered and credential-free. | `v5-4-project-bootstrap` | [`design/v0.5/project-bootstrap.md`](design/v0.5/project-bootstrap.md) |
+| 2 | `stackspirit orchestrator move` between home and an online agent node with the same `SessionId` and home log; the agent consumes the move as a `Start`; the session row's node and cwd follow the move. | `v5-2-orchestrator-move`, `v5-2b-agent-orchestrator-move`, `v5-2c-session-location` | [`design/v0.4/local-orchestrator.md`](design/v0.4/local-orchestrator.md) §5.7 |
+| 3 | `stackspirit orchestrator endpoint` and `stackspirit agent orchestrator endpoint` return the typed discovery document; credentials stay in the explicit local command only. | `v5-3-orchestrator-endpoint`, `v5-3b-endpoint-exit-class` | [`design/v0.5/orchestrator-endpoint.md`](design/v0.5/orchestrator-endpoint.md) |
+| 4 | One-step `stackspirit project add` with `--git`, `--init` and `--orchestrator` and one JSON summary; clone, init and register stay ordered and credential-free. | `v5-4-project-bootstrap` | [`design/v0.5/project-bootstrap.md`](design/v0.5/project-bootstrap.md) |
 | 5 | Encrypted-at-rest vault mode with an age keyfile, `secret set --stdin` over SSH pipes, `secret ls --json` mode and `upgrade --encrypted`; `systemd-creds` is not implemented. | `v5-5a-vault-encrypted` | [`design/v0.5/vault-encrypted.md`](design/v0.5/vault-encrypted.md) |
 | 6 | Per-host admission against home or an online worker node, plus additive `cluster` totals in `capacity report`, `fleet status` and the snapshot. | `v5-6b-cluster-capacity` | [`concepts/capacity.md`](concepts/capacity.md#cluster-capacity) |
 
 ### v0.5.1 — session ownership status (in the tree, not released)
 
 Session ownership is recorded and visible: `owner` on the session card and endpoint document, an
-`owners:` block in `vowp fleet status`, `vowp orchestrator attach` and `endpoint --surface`, and job
+`owners:` block in `stackspirit fleet status`, `stackspirit orchestrator attach` and `endpoint --surface`, and job
 ownership with an expiry and takeover. The **loopback engine proxy is deferred** and node-side
 enforcement does not exist, so ownership is cooperative for a UI that calls the app's HTTP API
 directly. No version, tag or date is promised. See [`design/v0.5.1/scope.md`](design/v0.5.1/scope.md)
@@ -219,7 +219,7 @@ and [`concepts/home-and-surfaces.md`](concepts/home-and-surfaces.md#who-owns-a-s
 ## v6 — StackSpirit names (implemented in the tree, not released)
 
 The CLI, daemon, home, agent, MCP key for new orchestrators, installer and documentation use the
-StackSpirit names; `vowp` and every legacy path remain supported for all of v6. There is no schema
+StackSpirit names; `stackspirit` and every legacy path remain supported for all of v6. There is no schema
 or wire change. See the [migration guide](guides/stackspirit-migration.md) and the
 [deprecation policy](deprecation-policy.md). Removing a legacy name is a v7 decision and is not
 planned here.
@@ -248,7 +248,7 @@ not commitments, no release is promised, and a design note is linked only where 
 | VPS metrics history and alerts | history shipped; alerts open | [`design/v0.4/hardening.md`](design/v0.4/hardening.md) §7 |
 | Parallel fan-out with a bounded budget | open | — |
 | A hosted relay without SSH | open | — |
-| Shell completions for `vowp` | candidate | — |
+| Shell completions for `stackspirit` | candidate | — |
 | IANA time zones for schedules and limit resets | candidate | — |
 
 ## How to help

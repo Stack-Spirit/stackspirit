@@ -22,8 +22,7 @@ Requires Node.js 18 or newer. The package works with `npm ci --ignore-scripts`.
 
 ## Commands
 
-The package installs four commands: `stackspirit`, `stackspirit-daemon`, and the legacy names
-`vowp` and `vowp-daemon`. The binary chooses its product identity from the name it is started as.
+The package installs two commands: `stackspirit` and `stackspirit-daemon`.
 
 ## Supported platforms
 
@@ -39,18 +38,6 @@ Windows use WSL 2; on Alpine build from source. The launcher prints that message
 
 If you installed with `--omit=optional`, the launcher reports the missing platform package; run
 `npm install` again without that flag.
-
-## Migrating from the `vowp` npm package
-
-The old `vowp` package is frozen. Replace it:
-
-```sh
-npm uninstall -g vowp
-npm install -g stackspirit
-```
-
-`vowp` and `vowp-daemon` keep working: this package provides them. Your `~/.vowp` data is not
-touched.
 
 ## License
 

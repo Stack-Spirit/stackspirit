@@ -1,13 +1,13 @@
 //! Local-orchestrator (D6) wire types: home surfaces, the Mac agent, path refs,
 //! node cards and orchestrator requests.
 //!
-//! The types mirror the public VOWP v0.4 CLI/JSON surface in `docs/VOWP-CONTRACT.md`
+//! The types mirror the public StackSpirit v0.4 CLI/JSON surface in `docs/STACKSPIRIT-CONTRACT.md`
 //! §11.3. Absolute Mac paths NEVER cross this boundary: [`AgentPathMap`] is a
 //! Mac-local input that is deliberately `Deserialize`-only, and shared state uses
 //! [`PathRef`] (`project:`, `worktree:`, `subdir:`) instead.
 //!
 //! A surface pairing code and an agent surface token are credentials. Their wire
-//! outputs are parsed here but only the `vowp` module can wrap them in a secret type;
+//! outputs are parsed here but only the `stackspirit` module can wrap them in a secret type;
 //! these document types intentionally do not implement `Serialize`.
 
 use std::fmt;
@@ -23,19 +23,19 @@ use crate::wire::enums::{
 use crate::wire::ids::{JobId, NodeName, ProjectName, SessionId};
 
 /// The only agent protocol this build negotiates.
-pub const AGENT_PROTOCOL: &str = "vowp-agent/1";
+pub const AGENT_PROTOCOL: &str = "stackspirit-agent/1";
 
 /// A surface id is a 26-character ULID encoded as ASCII alphanumerics.
 pub const SURFACE_ID_LEN: usize = 26;
 
-/// The longest accepted `PathRef` wire string, mirroring VOWP's 1024-byte cap.
+/// The longest accepted `PathRef` wire string, mirroring StackSpirit's 1024-byte cap.
 pub const MAX_PATH_REF_LEN: usize = 1024;
 
 /// A project-relative path that may cross the home/Mac boundary.
 ///
 /// Absolute Mac paths, `..`, backslashes and NUL are rejected by construction. The
-/// wire form is one short string: `project:vowp`, `worktree:vowp/ss-1-core` or
-/// `subdir:vowp/src`.
+/// wire form is one short string: `project:stackspirit`, `worktree:stackspirit/ss-1-core` or
+/// `subdir:stackspirit/src`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub struct PathRef(String);
@@ -236,7 +236,7 @@ fn ensure_orchestrator_name(name: &str) -> Result<(), SpiritError> {
     Ok(())
 }
 
-/// One row from `vowp surface ls --json`.
+/// One row from `stackspirit surface ls --json`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SurfaceEntry {
     /// Surface id.
@@ -259,7 +259,7 @@ pub struct SurfaceEntry {
     /// Latest expiry among older tokens while a rotation overlaps.
     #[serde(default)]
     pub overlap_until: Option<Timestamp>,
-    /// Whether VOWP reports the stored token as expired.
+    /// Whether StackSpirit reports the stored token as expired.
     #[serde(default)]
     pub expired: bool,
     /// Whether a rotation frame is still queued for the node.
@@ -334,10 +334,10 @@ impl SurfacePairRequest {
     }
 }
 
-/// The raw `vowp surface pair --json` output.
+/// The raw `stackspirit surface pair --json` output.
 ///
 /// The one-time `code` is a credential. The type is `Deserialize`-only and its `Debug`
-/// redacts the code; only [`crate::vowp::SurfacePairing`] may hold it.
+/// redacts the code; only [`crate::stackspirit::SurfacePairing`] may hold it.
 #[derive(Clone, PartialEq, Eq, Deserialize)]
 pub struct SurfacePairOutput {
     /// Surface id.
@@ -355,7 +355,7 @@ pub struct SurfacePairOutput {
     pub code: String,
     /// Pairing-code expiry.
     pub expires_at: Timestamp,
-    /// Exact Mac-side `vowp agent pair` command (never contains the code).
+    /// Exact Mac-side `stackspirit agent pair` command (never contains the code).
     pub command: String,
     /// Surface revoked by `--replace`, when one was named.
     #[serde(default)]
@@ -411,7 +411,7 @@ impl SurfaceRotateRequest {
     }
 }
 
-/// The `vowp surface rotate --json` result. The token itself is never on the wire.
+/// The `stackspirit surface rotate --json` result. The token itself is never on the wire.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SurfaceRotateResult {
     /// Surface id.
@@ -432,7 +432,7 @@ pub struct SurfaceRotateResult {
     pub queued_at: Option<Timestamp>,
 }
 
-/// The `vowp surface revoke --json` result.
+/// The `stackspirit surface revoke --json` result.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SurfaceRevokeResult {
     /// Surface id.
@@ -444,7 +444,7 @@ pub struct SurfaceRevokeResult {
     pub tokens_revoked: u64,
 }
 
-/// One local surface on the Mac, as reported by `vowp agent status --json`.
+/// One local surface on the Mac, as reported by `stackspirit agent status --json`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AgentSurfaceStatus {
     /// Surface id.
@@ -459,7 +459,7 @@ pub struct AgentSurfaceStatus {
     pub state: AgentSurfaceState,
 }
 
-/// The Mac-side `vowp agent status --json` document.
+/// The Mac-side `stackspirit agent status --json` document.
 ///
 /// The CLI also prints owner-only `paths`; that field is deliberately ignored so an
 /// absolute Mac path can never reach a view or a log. The node key fingerprint is not
@@ -540,7 +540,7 @@ impl AgentStatusDocument {
     }
 }
 
-/// One Mac-local path-map row from `vowp agent paths ls --json`.
+/// One Mac-local path-map row from `stackspirit agent paths ls --json`.
 ///
 /// This is a Mac-local value: it is `Deserialize`-only, and its `Debug` output redacts
 /// both absolute roots. Shared state must use [`PathRef`] instead.
@@ -575,7 +575,7 @@ impl fmt::Debug for AgentPathMap {
 impl AgentPathMap {
     /// Validates the local shape before it is used for a D6 action.
     ///
-    /// The Mac-side VOWP command performs the authoritative filesystem checks. This
+    /// The Mac-side StackSpirit command performs the authoritative filesystem checks. This
     /// guard rejects an absolute/traversing shape that could never be valid and keeps a
     /// generic reason that names no local path.
     pub fn validate(&self) -> Result<(), SpiritError> {
@@ -619,7 +619,7 @@ fn is_absolute_local_path(path: &str) -> bool {
     path.starts_with('/') && path.len() > 1 && !path.contains('\0')
 }
 
-/// The raw `vowp agent pair --json` result. The token itself is never printed and the
+/// The raw `stackspirit agent pair --json` result. The token itself is never printed and the
 /// mode-0600 `token_path` is ignored.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AgentPairOutput {
@@ -632,12 +632,12 @@ pub struct AgentPairOutput {
     pub expires_at: Timestamp,
 }
 
-/// A requested `vowp agent paths add`.
+/// A requested `stackspirit agent paths add`.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AgentPathAddRequest {
     /// Absolute local checkout path. It stays on the Mac.
     pub project_root: String,
-    /// Project name override, when the checkout has no `vowp.toml`.
+    /// Project name override, when the checkout has no `stackspirit.toml`.
     #[serde(default)]
     pub name: Option<String>,
     /// Absolute local worktree root, when separate.
@@ -695,13 +695,13 @@ impl AgentPathAddRequest {
             Some(name) => ProjectName::parse(name),
             None => Err(SpiritError::invalid_input(
                 "project name",
-                "is required when the Mac checkout has no vowp.toml",
+                "is required when the Mac checkout has no stackspirit.toml",
             )),
         }
     }
 }
 
-/// A requested `vowp orchestrator new`.
+/// A requested `stackspirit orchestrator new`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OrchestratorNewRequest {
     /// Node that runs the app; this is the local-node meaning of `--node`.
@@ -711,7 +711,7 @@ pub struct OrchestratorNewRequest {
     /// Project to bind, when any.
     #[serde(default)]
     pub project: Option<String>,
-    /// Orchestrator name; VOWP defaults it from the project.
+    /// Orchestrator name; StackSpirit defaults it from the project.
     #[serde(default)]
     pub name: Option<String>,
     /// Replace an orchestrator with the same name.
@@ -739,8 +739,8 @@ impl OrchestratorNewRequest {
     }
 }
 
-/// One redacted `vowp node show --json` card. Capacity is not modelled because the D6
-/// view does not invent a node capacity panel (`VOWP-CONTRACT.md` §11.3.3).
+/// One redacted `stackspirit node show --json` card. Capacity is not modelled because the D6
+/// view does not invent a node capacity panel (`STACKSPIRIT-CONTRACT.md` §11.3.3).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NodeCard {
     /// Node name.

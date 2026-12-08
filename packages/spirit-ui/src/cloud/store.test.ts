@@ -24,7 +24,7 @@ const MACHINE_ONLINE: CloudMachine = {
   id: "mch_online",
   name: "contabo-1",
   status: "online",
-  project: "vowp",
+  project: "stackspirit",
   last_seen_at: "2026-11-26T10:00:00.000Z",
   provisioning: null,
 };
@@ -117,7 +117,7 @@ class FakeClient implements CloudAccountApi {
         name: "contabo-1",
         key_id: "ed25519:ab",
         public_key: "ab",
-        project: "vowp",
+        project: "stackspirit",
       },
     };
   }

@@ -18,7 +18,7 @@ export function RawDocumentDrawer({
   return (
     <Drawer
       open={open}
-      title="Raw VOWP document"
+      title="Raw StackSpirit document"
       onClose={onClose}
       footer={
         <div className="inline-actions">
@@ -65,7 +65,7 @@ export function RawDocumentDrawer({
           {warnings.length === 0 ? (
             <p className="muted small">
               No parse warnings were produced by the last parse. This is not a promise
-              that VOWP will not add fields later.
+              that StackSpirit will not add fields later.
             </p>
           ) : (
             <ul className="warning-list">

@@ -21,7 +21,7 @@ function host(overrides: Partial<HostProfile> = {}): HostProfile {
     label: "production-vps",
     ssh: { user: "root", host: "203.0.113.60", port: 22 },
     identity_file: "/app-data/ssh-keys/stackspirit-onboarding",
-    vowp_home: null,
+    stackspirit_home: null,
     default_project: null,
     host_key: {
       algorithm: "ssh-ed25519",

@@ -11,7 +11,6 @@ import {
   useProjectFilter,
 } from "../../state/fleetStore";
 import { BrakeBanner } from "./BrakeBanner";
-import { CpuPanel } from "./CpuPanel";
 import { DiskPanel } from "./DiskPanel";
 import { LimitsPanel } from "./LimitsPanel";
 import { RamPanel } from "./RamPanel";
@@ -55,7 +54,7 @@ export function CapacityRail({ onOpenHosts }: { onOpenHosts?: () => void }) {
           <EmptyState
             icon="▥"
             title="Capacity unavailable"
-            body="Connect a verified VOWP host to read disk, RAM and CPU headroom."
+            body="Connect a verified StackSpirit host to read disk and RAM headroom."
             actionLabel={onOpenHosts ? "Open Hosts" : undefined}
             onAction={onOpenHosts}
           />
@@ -79,7 +78,7 @@ export function CapacityRail({ onOpenHosts }: { onOpenHosts?: () => void }) {
           <span className="eyebrow">Capacity &amp; VPS Storage</span>
           <p className="muted small">
             {capacity.report_loaded
-              ? "Node-wide capacity from VOWP."
+              ? "Node-wide capacity from StackSpirit."
               : "Snapshot capacity; the detailed report is not loaded."}
           </p>
         </div>
@@ -90,7 +89,6 @@ export function CapacityRail({ onOpenHosts }: { onOpenHosts?: () => void }) {
       <TargetAdvisor />
       <DiskPanel capacity={capacity} />
       <RamPanel capacity={capacity} running={fleet.running} />
-      <CpuPanel capacity={capacity} />
       <WaitingPanel capacity={capacity} />
       <LimitsPanel capacity={capacity} />
 
@@ -102,7 +100,7 @@ export function CapacityRail({ onOpenHosts }: { onOpenHosts?: () => void }) {
         aria-label="Open raw capacity document"
       >
         <span>
-          Capacity data from VOWP · {formatClock(capacity.generated_at)} · {freshness}
+          Capacity data from StackSpirit · {formatClock(capacity.generated_at)} · {freshness}
         </span>
         {stale && nextRetryAt !== null ? <RetryCountdown retryAt={nextRetryAt} /> : null}
         {!capacity.report_loaded ? (

@@ -9,6 +9,11 @@ import type {
   ToolsListView,
   ToolsProbeReport,
   ToolsTarget,
+  TerminalBridge,
+  TerminalHandoffView,
+  TerminalInfoView,
+  TerminalMode,
+  TerminalOpenResult,
   TerminalSnapshotView,
 } from "./SpiritBridge";
 import type {
@@ -61,7 +66,16 @@ import type {
   HarnessConnectStarted,
   HarnessListView,
   HarnessManifest,
+  CliScanReport,
   HarnessProbeReport,
+  ConnectionScope,
+  HarnessConnectionEntry,
+  UnifiedCliReport,
+  UnifiedCliEntry,
+  CliScanEntry,
+  McpInventory,
+  McpServerView,
+  ToggleHarnessMcpInput,
   HarnessTarget,
   HostDraft,
   HostKeyPin,
@@ -95,6 +109,14 @@ import type {
   OrchestratorView,
   ProjectAddInput,
   GcReportView,
+  BrainGraphView,
+  BrainModelView,
+  BrainRecallView,
+  BrainReflectView,
+  BrainSidecarView,
+  BrainSnapshotView,
+  BrainStatusView,
+  HeadroomStatusView,
   HistoryJobView,
   ProjectAddOutcome,
   ProjectView,
@@ -211,6 +233,56 @@ function errorDto(
   retryable = false,
 ): SpiritErrorDto {
   return { code, message, hint, retryable };
+}
+
+function cliSide(installed: boolean, version: string | null, signedIn: boolean | null): CliScanEntry & { id: string } {
+  return {
+    id: "",
+    installed,
+    version: installed ? version : null,
+    auth: !installed ? "not_installed" : signedIn === null ? "unknown" : signedIn ? "signed_in" : "not_signed_in",
+  };
+}
+
+/** Deterministic, secret-free CLI seed. `refreshed` flips `supabase` remote to signed in. */
+function seedCliReport(refreshed: boolean): UnifiedCliReport {
+  const row = (
+    id: string,
+    local: [boolean, string | null, boolean | null],
+    remote: [boolean, string | null, boolean | null],
+  ): UnifiedCliEntry => {
+    const mk = ([i, v, a]: [boolean, string | null, boolean | null]): CliScanEntry => {
+      const { id: _drop, ...rest } = cliSide(i, v, a);
+      void _drop;
+      return { id, ...rest };
+    };
+    return { id, local: mk(local), remote: mk(remote) };
+  };
+  return {
+    clis: [
+      row("opencode", [true, "1.0.0", null], [true, "1.0.0", null]),
+      row("claude-code", [true, "2.1.0", true], [true, "2.1.0", true]),
+      row("codex", [true, "0.42.0", false], [true, "0.42.0", true]),
+      row("gemini-cli", [false, null, null], [false, null, null]),
+      row("gh", [true, "2.60.0", true], [true, "2.60.0", false]),
+      row("docker", [true, "27.3.1", null], [true, "27.3.1", null]),
+      row(
+        "supabase",
+        [false, null, null],
+        refreshed ? [true, "1.200.0", true] : [false, null, null],
+      ),
+    ],
+    timed_out: false,
+  };
+}
+
+function seedHarnessEntries(): HarnessConnectionEntry[] {
+  return [
+    { id: "opencode", connection: "both", pinned: true },
+    { id: "claude-code", connection: "both", pinned: false },
+    { id: "codex", connection: "local", pinned: false },
+    { id: "cursor", connection: "disconnected", pinned: false },
+  ];
 }
 
 const MOCK_HOME = "/home/owner";
@@ -354,7 +426,7 @@ interface MockNode {
   image?: string;
 }
 
-/** Same classification as `spirit_core::vowp::files`; the mock enforces the real rules. */
+/** Same classification as `spirit_core::stackspirit::files`; the mock enforces the real rules. */
 function mockSecretLike(name: string): boolean {
   const lower = name.toLowerCase();
   if (lower.endsWith(".pub")) return false;
@@ -369,7 +441,7 @@ function mockSecretLike(name: string): boolean {
 }
 
 function mockProtectedName(name: string): boolean {
-  return name.startsWith("vowp.db") || name === "vowp.toml" || name === "stackspirit.toml" || name === ".ssh";
+  return name.startsWith("stackspirit.db") || name === "stackspirit.toml" || name === ".ssh";
 }
 
 function mockProtectedPath(path: string): boolean {
@@ -379,7 +451,7 @@ function mockProtectedPath(path: string): boolean {
 
 /**
  * Preview-only virtual server filesystem behind `MockBridge.files`: `~`, `~/stackspirit`,
- * `~/vowp`, `~/.vowp/{vowp.db, vowp.toml, logs, backups, worktrees}`, one folder per fleet
+ * `~/stackspirit`, `~/.stackspirit/{stackspirit.db, stackspirit.toml, logs, backups, worktrees}`, one folder per fleet
  * project and `/`. Nothing here touches a host; the rules mirror `spirit-core`.
  */
 class MockRemoteFs {
@@ -393,21 +465,20 @@ class MockRemoteFs {
     file("/etc/hostname", "staging-vps\n");
     file("/var/log/syslog", "Nov 24 09:00:01 staging-vps systemd[1]: Started Daily apt download activities.\n");
     const home = (rest: string) => `${MOCK_HOME}/${rest}`;
-    for (const path of ["stackspirit", "stackspirit/src", "vowp", ".vowp", ".vowp/logs", ".vowp/backups", ".vowp/worktrees", ".vowp/worktrees/ss-101-example", ".ssh"]) {
+    for (const path of ["stackspirit", "stackspirit/src", ".stackspirit", ".stackspirit/logs", ".stackspirit/backups", ".stackspirit/worktrees", ".stackspirit/worktrees/ss-101-example", ".ssh"]) {
       dir(home(path), path === ".ssh" ? "0700" : "0755");
     }
-    file(home("notes.md"), "# Server notes\n\n- Backups run nightly.\n- `vowp.db` is the **live database**; do not move it.\n");
+    file(home("notes.md"), "# Server notes\n\n- Backups run nightly.\n- `stackspirit.db` is the **live database**; do not move it.\n");
     this.nodes.set(home("logo.png"), { kind: "file", mode: "0644", modified: now, image: MOCK_PNG });
-    file(home("stackspirit/README.md"), "# StackSpirit\n\nDesktop control room for VOWP.\n");
+    file(home("stackspirit/README.md"), "# StackSpirit\n\nDesktop control room for StackSpirit.\n");
     file(home("stackspirit/src/main.rs"), "fn main() {\n    println!(\"hello\");\n}\n");
     file(home("stackspirit/.env"), "EXAMPLE_VALUE=preview-only-not-a-real-secret\n", "0600");
-    file(home("vowp/README.md"), "# VOWP\n\nThe agent-work framework.\n");
-    file(home("vowp/Cargo.toml"), "[workspace]\nmembers = []\n");
-    file(home(".vowp/vowp.toml"), "[supervisor]\ntarget_workers = 2\n", "0600");
-    this.nodes.set(home(".vowp/vowp.db"), { kind: "file", mode: "0600", modified: now, text: "\u0000" });
-    file(home(".vowp/logs/supervisor.log"), "2026-11-24T09:00:00Z supervisor started\n2026-11-24T09:00:05Z 2 workers running\n");
-    file(home(".vowp/backups/vowp-2026-11-23.db.zst"), "\u0000");
-    file(home(".vowp/worktrees/ss-101-example/README.md"), "# Worker checkout\n");
+    file(home("stackspirit/Cargo.toml"), "[workspace]\nmembers = []\n");
+    file(home(".stackspirit/stackspirit.toml"), "[supervisor]\ntarget_workers = 2\n", "0600");
+    this.nodes.set(home(".stackspirit/stackspirit.db"), { kind: "file", mode: "0600", modified: now, text: "\u0000" });
+    file(home(".stackspirit/logs/supervisor.log"), "2026-11-24T09:00:00Z supervisor started\n2026-11-24T09:00:05Z 2 workers running\n");
+    file(home(".stackspirit/backups/stackspirit-2026-11-23.db.zst"), "\u0000");
+    file(home(".stackspirit/worktrees/ss-101-example/README.md"), "# Worker checkout\n");
     file(home(".ssh/authorized_keys"), "ssh-ed25519 AAAA-preview-key owner@laptop\n", "0600");
     file(home(".ssh/id_ed25519"), "preview-private-key-placeholder\n", "0600");
     file(home(".ssh/id_ed25519.pub"), "ssh-ed25519 AAAA-preview-key owner@staging-vps\n");
@@ -607,14 +678,14 @@ function previewHarnessesUnavailable(): SpiritErrorDto {
 }
 
 /**
- * Preview mode has no VOWP home and no attach child, so it must never claim that this
+ * Preview mode has no StackSpirit home and no attach child, so it must never claim that this
  * app holds a writer lease. Takeover fails honestly; release can only read the same
  * preview view back, which is an idempotent no-op.
  */
 function previewChatWriterUnavailable(): SpiritErrorDto {
   return errorDto(
     "preview_unavailable",
-    "Session takeover needs the desktop host and a co-located VOWP home; preview mode never holds a writer lease.",
+    "Session takeover needs the desktop host and a co-located StackSpirit home; preview mode never holds a writer lease.",
     "Run the desktop app without VITE_SPIRIT_MOCK to take over or release a session.",
   );
 }
@@ -631,11 +702,11 @@ function previewChatSettingsUnavailable(): SpiritErrorDto {
   );
 }
 
-/** The setup assistant is app-owned and has no VOWP writer lease. */
+/** The setup assistant is app-owned and has no StackSpirit writer lease. */
 function chatWriterNotWired(): SpiritErrorDto {
   return errorDto(
     "gate",
-    "harness_not_wired: this chat is app-owned and has no VOWP writer harness",
+    "harness_not_wired: this chat is app-owned and has no StackSpirit writer harness",
     "Use the bundled chat for setup and engine-backed projects.",
   );
 }
@@ -968,7 +1039,7 @@ export class MockBridge implements SpiritBridge {
         ...(patch.label === undefined ? {} : { label: patch.label.trim() }),
         ...(patch.ssh === undefined ? {} : { ssh: patch.ssh }),
         ...(patch.identity_file === undefined ? {} : { identity_file: patch.identity_file }),
-        ...(patch.vowp_home === undefined ? {} : { vowp_home: patch.vowp_home }),
+        ...(patch.stackspirit_home === undefined ? {} : { stackspirit_home: patch.stackspirit_home }),
         ...(patch.default_project === undefined
           ? {}
           : { default_project: patch.default_project }),
@@ -1027,9 +1098,9 @@ export class MockBridge implements SpiritBridge {
           detail: failing ? "SSH authentication failed: Permission denied (publickey)." : "SSH reachable",
         },
         {
-          stage: "vowp",
+          stage: "stackspirit",
           ok: !failing,
-          detail: failing ? "not checked: SSH failed first" : "vowp 0.4.0-mock",
+          detail: failing ? "not checked: SSH failed first" : "stackspirit 0.4.0-mock",
         },
         {
           stage: "snapshot",
@@ -1050,7 +1121,7 @@ export class MockBridge implements SpiritBridge {
         reachable: !failing,
         auth_ok: !failing,
         host_key_ok: Boolean(pin),
-        vowp_version: failing ? null : "0.4.0-mock",
+        stackspirit_version: failing ? null : "0.4.0-mock",
         latency_ms: 42,
         stages,
       };
@@ -1124,6 +1195,136 @@ export class MockBridge implements SpiritBridge {
       void input;
       throw previewHarnessesUnavailable();
     },
+  };
+
+  /** Preview MCP state: server name -> enabled harness ids, per target. */
+  private readonly mockMcpEnabled: Record<HarnessTarget, Map<string, Set<string>>> = {
+    local: new Map([
+      ["filesystem", new Set(["claude-code", "codex"])],
+      ["docs-search", new Set(["claude-code"])],
+    ]),
+    home_vps: new Map([["filesystem", new Set(["claude-code"])]]),
+  };
+
+  scanClis = async (target: HarnessTarget): Promise<CliScanReport> => {
+    const local = target === "local";
+    return {
+      target,
+      clis: [
+        { id: "claude-code", installed: true, version: "2.1.0", auth: "signed_in" },
+        { id: "codex", installed: true, version: "0.42.0", auth: local ? "not_signed_in" : "signed_in" },
+        { id: "opencode", installed: true, version: null, auth: "unknown" },
+        { id: "gemini-cli", installed: false, version: null, auth: "not_installed" },
+      ],
+      timed_out: false,
+    };
+  };
+
+  /** Preview CLI report; `rescanClis` replaces it so `loadCachedClis` sees the refresh. */
+  private mockCliReport: UnifiedCliReport = seedCliReport(false);
+  private mockHarnessEntries: HarnessConnectionEntry[] = seedHarnessEntries();
+
+  // Prototype methods, not arrow fields: tests that spread a MockBridge into a bridge
+  // double (`{ ...mock }`) must keep the "no persisted-settings surface" fallback path.
+  async loadCachedClis(): Promise<UnifiedCliReport | null> {
+    return clone(this.mockCliReport);
+  }
+
+  async rescanClis(): Promise<UnifiedCliReport> {
+    this.mockCliReport = seedCliReport(true);
+    return clone(this.mockCliReport);
+  }
+
+  async loadCachedHarnesses(): Promise<HarnessConnectionEntry[]> {
+    return clone(this.mockHarnessEntries);
+  }
+
+  async probeHarnesses(): Promise<HarnessConnectionEntry[]> {
+    return clone(this.mockHarnessEntries);
+  }
+
+  async disconnectHarness(input: {
+    id: string;
+    target: ConnectionScope;
+  }): Promise<HarnessConnectionEntry[]> {
+    if (input.id === "opencode") {
+      throw errorDto(
+        "invalid_input",
+        "OpenCode is bundled and cannot be disconnected.",
+        "Pick another harness.",
+      );
+    }
+    const entry = this.mockHarnessEntries.find((e) => e.id === input.id);
+    if (!entry) {
+      throw errorDto("not_found", "That harness is not in the list.", "Refresh the list.");
+    }
+    const c = entry.connection;
+    const hasLocal = c === "local" || c === "both";
+    const hasRemote = c === "remote" || c === "both";
+    const keepLocal = hasLocal && input.target === "remote";
+    const keepRemote = hasRemote && input.target === "local";
+    entry.connection =
+      keepLocal && keepRemote ? "both" : keepLocal ? "local" : keepRemote ? "remote" : "disconnected";
+    return clone(this.mockHarnessEntries);
+  }
+
+  private mockMcpInventory(target: HarnessTarget): McpInventory {
+    const state = this.mockMcpEnabled[target];
+    const defs: Omit<McpServerView, "enabled_harnesses">[] = [
+      {
+        name: "filesystem",
+        transport: "stdio",
+        command: "mcp-filesystem",
+        args: ["--readonly"],
+        url: null,
+        env_keys: [],
+        header_keys: [],
+      },
+      {
+        name: "docs-search",
+        transport: "http",
+        command: null,
+        args: [],
+        url: "https://docs.example.com/mcp",
+        env_keys: [],
+        header_keys: ["Authorization"],
+      },
+    ];
+    const harnessDefs = [
+      { harness_id: "claude-code", label: "Claude Code" },
+      { harness_id: "codex", label: "Codex" },
+    ];
+    const servers = defs
+      .filter((d) => target === "local" || d.name === "filesystem")
+      .map((d) => ({ ...d, enabled_harnesses: [...(state.get(d.name) ?? [])].sort() }));
+    return {
+      target,
+      servers,
+      harnesses: harnessDefs.map((h) => ({
+        ...h,
+        config_present: true,
+        servers: servers.filter((s) => s.enabled_harnesses.includes(h.harness_id)).map((s) => s.name),
+      })),
+      warnings: [],
+    };
+  }
+
+  listHarnessMcps = async (target: HarnessTarget): Promise<McpInventory> =>
+    this.mockMcpInventory(target);
+
+  toggleHarnessMcp = async (input: ToggleHarnessMcpInput): Promise<McpInventory> => {
+    const state = this.mockMcpEnabled[input.target];
+    const known = this.mockMcpInventory(input.target).servers.some(
+      (s) => s.name === input.server_name,
+    );
+    if (!known) {
+      throw errorDto("not_found", "That MCP server is not in the inventory.", "Refresh the list.");
+    }
+    const set = state.get(input.server_name) ?? new Set<string>();
+    if (input.enabled) set.add(input.harness_id);
+    else set.delete(input.harness_id);
+    state.set(input.server_name, set);
+    return this.mockMcpInventory(input.target);
   };
 
   private remoteFs: MockRemoteFs | null = null;
@@ -1749,7 +1950,7 @@ export class MockBridge implements SpiritBridge {
         bytes: 18342,
         loss_count: losses.length,
         losses: clone(losses),
-        unsupported: ["vowp.jobs", "vowp.gates", "vowp.leases", "vowp.project-db"],
+        unsupported: ["stackspirit.jobs", "stackspirit.gates", "stackspirit.leases", "stackspirit.project-db"],
       };
     },
     importAsif: async (options: AsifImportOptions = {}): Promise<AsifImportResult | null> => {
@@ -1833,7 +2034,7 @@ export class MockBridge implements SpiritBridge {
         ...this.localState.agent.surfaces.filter((row) => row.surface !== input.surface),
         {
           surface: input.surface,
-          prefix: "vowp_surf_ab",
+          prefix: "stackspirit_surf_ab",
           expires_at: iso(this.nowMs + 30 * 24 * 3_600_000),
           state: "paired",
         },
@@ -1885,7 +2086,7 @@ export class MockBridge implements SpiritBridge {
       const surface: LocalSurfaceView = {
         surface_id: surfaceId,
         node: input.node,
-        protocol: "vowp-agent/1",
+        protocol: "stackspirit-agent/1",
         agent_status: this.localState.agent.state,
         lease_holder: null,
         session_state: "pending",
@@ -1901,7 +2102,7 @@ export class MockBridge implements SpiritBridge {
         surfaces: [...this.localState.surfaces, surface],
       };
       const command = [
-        "vowp agent pair --code-file -",
+        "stackspirit agent pair --code-file -",
         `--surface ${surfaceId}`,
         `--session ${input.session}`,
         input.app ? `--app ${input.app}` : "",
@@ -1951,7 +2152,7 @@ export class MockBridge implements SpiritBridge {
       return {
         surface: input.surface,
         node: surface.node,
-        prefix: "vowp_surf_cd",
+        prefix: "stackspirit_surf_cd",
         expires_at: iso(this.nowMs + 30 * 24 * 3_600_000),
         old_expires_at: iso(this.nowMs + 10 * 60_000),
         pending: true,
@@ -1998,7 +2199,7 @@ export class MockBridge implements SpiritBridge {
         app: input.app,
         state: "running",
         node: input.node,
-        protocol: "vowp-agent/1",
+        protocol: "stackspirit-agent/1",
         agent_status: this.localState.agent.state,
         lease_holder: "StackSpirit Desktop",
         session_state: "running",
@@ -2387,6 +2588,34 @@ export class MockBridge implements SpiritBridge {
       }
       return clone(this.updateChatView(session, { model: clone(model), error: null }));
     },
+    compact: async (session: SessionId): Promise<ChatSessionView> => {
+      this.validateChatSession(session);
+      const view = this.chatSessions.get(session);
+      if (!view) {
+        throw errorDto(
+          "chat_not_started",
+          "No session has been started in this app run.",
+          "Call chat.start first.",
+        );
+      }
+      const usage = view.usage;
+      return clone(
+        this.updateChatView(
+          session,
+          usage
+            ? {
+                usage: {
+                  ...usage,
+                  context_tokens_used:
+                    usage.context_tokens_used === null
+                      ? null
+                      : Math.floor(usage.context_tokens_used / 10),
+                },
+              }
+            : {},
+        ),
+      );
+    },
     log: async (
       session: SessionId,
       query: ChatLogQuery = {},
@@ -2551,6 +2780,122 @@ export class MockBridge implements SpiritBridge {
   gates = this.gatesApi;
   chat = this.chatApi;
   sessions = this.sessionsApi;
+
+  /** Test hook: terminals opened, with the bytes the UI wrote to each. */
+  readonly terminalLog: { terminalId: string; sessionId: string; mode: TerminalMode; cols: number; rows: number; writes: string[]; closed: boolean }[] = [];
+  /** Test hook: session ids whose terminal info reports a finished, reused slot. */
+  readonly finishedTerminalSessions = new Set<string>();
+  /** Test hook: sessions a human currently holds interactively. */
+  readonly interactiveTerminalSessions = new Set<string>();
+  /** Test hook: when true, `resume` reports an `N+1…` overflow window. */
+  terminalSlotsFull = false;
+  /** Test hook: per-session handoff calls in order. */
+  readonly terminalHandoffs: { sessionId: string; action: "take_over" | "resume" | "release" }[] = [];
+  private terminalSeq = 0;
+  private readonly terminalTimers = new Set<ReturnType<typeof setTimeout>>();
+  private readonly terminalDataListeners = new Set<(id: string, bytes: Uint8Array) => void>();
+  private readonly terminalExitListeners = new Set<(id: string, code: number | null) => void>();
+
+  /** Test hook: pushes raw output to the UI as if the PTY produced it. */
+  emitTerminalData(terminalId: string, text: string): void {
+    const bytes = new TextEncoder().encode(text);
+    for (const listener of this.terminalDataListeners) listener(terminalId, bytes);
+  }
+
+  /** Test hook: ends a terminal as if the attach process exited. */
+  emitTerminalExit(terminalId: string, code: number | null = 0): void {
+    for (const listener of this.terminalExitListeners) listener(terminalId, code);
+  }
+
+  terminal: TerminalBridge = {
+    info: async (sessionId: string): Promise<TerminalInfoView> => {
+      const finished = this.finishedTerminalSessions.has(sessionId);
+      const interactive = this.interactiveTerminalSessions.has(sessionId);
+      return {
+        session_id: sessionId,
+        node: "preview-node",
+        slot_index: this.terminalSlotsFull && interactive ? null : 3,
+        window_index: this.terminalSlotsFull && interactive ? 5 : 3,
+        mode: interactive ? "interactive" : "watch",
+        alive: interactive || !finished,
+        can_takeover: !finished && !interactive,
+        can_resume: finished && !interactive,
+        attach_hint: finished && !interactive
+          ? `stackspirit session chat ${sessionId}`
+          : `stackspirit terminal attach ${sessionId} ${interactive ? "--interactive" : "--readonly"}`,
+      };
+    },
+    takeOver: async (sessionId): Promise<TerminalHandoffView> => {
+      this.terminalHandoffs.push({ sessionId, action: "take_over" });
+      this.interactiveTerminalSessions.add(sessionId);
+      this.terminalSlotsFull = false;
+      return { session_id: sessionId, slot_index: 3, window_index: 3, overflow: false, ingested: 0, note: null };
+    },
+    resume: async (sessionId): Promise<TerminalHandoffView> => {
+      this.terminalHandoffs.push({ sessionId, action: "resume" });
+      this.interactiveTerminalSessions.add(sessionId);
+      const overflow = this.terminalSlotsFull;
+      return {
+        session_id: sessionId,
+        slot_index: overflow ? null : 3,
+        window_index: overflow ? 5 : 3,
+        overflow,
+        ingested: 0,
+        note: null,
+      };
+    },
+    release: async (sessionId): Promise<TerminalHandoffView> => {
+      this.terminalHandoffs.push({ sessionId, action: "release" });
+      this.interactiveTerminalSessions.delete(sessionId);
+      this.finishedTerminalSessions.add(sessionId);
+      return { session_id: sessionId, slot_index: null, window_index: null, overflow: false, ingested: 2, note: null };
+    },
+    open: async (sessionId, mode, cols, rows): Promise<TerminalOpenResult> => {
+      const info = await this.terminal.info(sessionId);
+      if (!info.alive) throw { code: "conflict", message: "the session's terminal window is no longer running" };
+      this.terminalSeq += 1;
+      const terminalId = `preview-term-${this.terminalSeq}`;
+      this.terminalLog.push({ terminalId, sessionId, mode, cols, rows, writes: [], closed: false });
+      const timer = setTimeout(() => {
+        this.terminalTimers.delete(timer);
+        this.emitTerminalData(
+          terminalId,
+          "\u001b[32m●\u001b[0m Claude Code · preview worker session\r\n\u001b[2m> reading crates/spirit-core/src/lib.rs\u001b[0m\r\n",
+        );
+      }, 0);
+      this.terminalTimers.add(timer);
+      return { terminal_id: terminalId, slot_index: info.slot_index, window_index: info.window_index, mode };
+    },
+    write: async (terminalId, data) => {
+      const entry = this.terminalLog.find((item) => item.terminalId === terminalId);
+      if (!entry || entry.closed) throw { code: "not_found", message: "terminal not found" };
+      if (entry.mode === "read_only") throw { code: "refused", message: "this terminal is read-only" };
+      entry.writes.push(new TextDecoder().decode(data));
+      this.emitTerminalData(terminalId, new TextDecoder().decode(data));
+    },
+    resize: async (terminalId, cols, rows) => {
+      const entry = this.terminalLog.find((item) => item.terminalId === terminalId);
+      if (!entry || entry.closed) throw { code: "not_found", message: "terminal not found" };
+      entry.cols = cols;
+      entry.rows = rows;
+    },
+    close: async (terminalId) => {
+      const entry = this.terminalLog.find((item) => item.terminalId === terminalId);
+      if (entry) entry.closed = true;
+    },
+    onData: (listener) => {
+      this.terminalDataListeners.add(listener);
+      return () => {
+        this.terminalDataListeners.delete(listener);
+      };
+    },
+    onExit: (listener) => {
+      this.terminalExitListeners.add(listener);
+      return () => {
+        this.terminalExitListeners.delete(listener);
+      };
+    },
+  };
   localOrchestrators = this.localOrchestratorsApi;
 
   /** Releases preview chat timers and listeners. Safe to call more than once. */
@@ -2560,6 +2905,10 @@ export class MockBridge implements SpiritBridge {
     }
     this.chatTimers.clear();
     this.chatListeners.clear();
+    for (const timer of this.terminalTimers) clearTimeout(timer);
+    this.terminalTimers.clear();
+    this.terminalDataListeners.clear();
+    this.terminalExitListeners.clear();
   }
 
   /** Test hook: recorded job actions. */
@@ -3053,7 +3402,7 @@ export class MockBridge implements SpiritBridge {
       app: "opencode",
       state: "running",
       node: this.localState.node?.name ?? null,
-      protocol: "vowp-agent/1",
+      protocol: "stackspirit-agent/1",
       agent_status: this.localState.agent.state,
       lease_holder: "StackSpirit Desktop",
       session_state: "running",
@@ -3164,6 +3513,133 @@ export class MockBridge implements SpiritBridge {
   recordedLocalCalls(): MockLocalCall[] {
     return clone(this.localCalls);
   }
+
+  /** Recorded Brain calls, for tests. */
+  brainCalls: Array<{ call: string; scope: string; query?: string }> = [];
+  private brainInstalled = false;
+  private brainReflected = false;
+  private brainModel: BrainModelView = { mode: "unset", model: null, layer: null };
+
+  private headroomInstalled = false;
+  private headroomEnabled = false;
+
+  private headroomView(): HeadroomStatusView {
+    const live = this.headroomInstalled && this.headroomEnabled;
+    return {
+      enabled: this.headroomEnabled,
+      installed: this.headroomInstalled,
+      healthy: live,
+      mode: "cache",
+      // Preview only: no real proxy runs, so no real savings are reported.
+      tokens_saved: 0,
+      compression_ratio: null,
+      compressors: ["SmartCrusher", "CodeCompressor"],
+      routing: false,
+    };
+  }
+
+  headroomStatus = async (): Promise<HeadroomStatusView> => this.headroomView();
+  headroomToggle = async (enabled: boolean): Promise<HeadroomStatusView> => {
+    this.headroomEnabled = enabled;
+    return this.headroomView();
+  };
+  headroomInstall = async (): Promise<HeadroomStatusView> => {
+    this.headroomInstalled = true;
+    return this.headroomView();
+  };
+
+  brain = {
+    status: async (scope: string): Promise<BrainStatusView> => {
+      this.brainCalls.push({ call: "status", scope });
+      return {
+        scope,
+        mode: this.brainInstalled ? "hindsight" : "fail_open_local",
+        hindsight: { installed: this.brainInstalled, version: this.brainInstalled ? "0.4.1" : null },
+        bank: `stackspirit-${scope}`,
+        memory_bytes: 96,
+        decisions_bytes: 64,
+        retained_entries: 3,
+        unsynced_entries: this.brainInstalled ? 0 : 3,
+      };
+    },
+    snapshot: async (scope: string): Promise<BrainSnapshotView> => {
+      this.brainCalls.push({ call: "snapshot", scope });
+      return {
+        scope,
+        mental_model_cached: this.brainReflected,
+        mental_model: this.brainReflected ? "# Mental model\n- Ship the desktop first." : null,
+        memory: "# Memory\n- The Home runs on one VPS.",
+        decisions: "# Decisions\n- Keep secrets in the vault.",
+      };
+    },
+    recall: async (scope: string, query: string): Promise<BrainRecallView> => {
+      this.brainCalls.push({ call: "recall", scope, query });
+      return {
+        scope,
+        query,
+        hindsight: this.brainInstalled,
+        hits: [
+          { source: this.brainInstalled ? "hindsight" : "local", kind: "decision", text: "Keep secrets in the vault.", score: 0.8 },
+        ],
+        mental_model: null,
+      };
+    },
+    reflect: async (scope: string): Promise<BrainReflectView> => {
+      this.brainCalls.push({ call: "reflect", scope });
+      this.brainReflected = true;
+      return { scope, via: this.brainInstalled ? "hindsight" : "local", fallback_reason: null, mental_model_bytes: 40 };
+    },
+    install: async (scope: string): Promise<BrainSidecarView> => {
+      this.brainCalls.push({ call: "install", scope });
+      this.brainInstalled = true;
+      return { installed: true, version: "0.4.1" };
+    },
+    model: async (): Promise<BrainModelView> => {
+      return this.brainModel;
+    },
+    setModel: async (model: string): Promise<BrainModelView> => {
+      this.brainCalls.push({ call: "setModel", scope: "global", query: model });
+      this.brainModel =
+        model === "local-only"
+          ? { mode: "local_only", model: null, layer: null }
+          : { mode: "hindsight", model, layer: "direct" };
+      return this.brainModel;
+    },
+    models: () => this.engine.models(),
+    graph: async (scope: string, query?: string): Promise<BrainGraphView> => {
+      this.brainCalls.push(query === undefined ? { call: "graph", scope } : { call: "graph", scope, query });
+      const needle = query?.trim().toLowerCase() ?? "";
+      const nodes: BrainGraphView["nodes"] = [
+        { id: "n-vault", label: "Secret vault", kind: "entity", summary: "StackSpirit's server-side secret store.", timestamp: "2026-11-02T09:00:00Z", weight: 6, highlighted: false },
+        { id: "n-ssh", label: "Verified SSH", kind: "entity", summary: "Host key pinned before any command runs.", timestamp: "2026-11-03T10:30:00Z", weight: 4, highlighted: false },
+        { id: "n-d1", label: "Keep secrets in the vault", kind: "decision", summary: "Provider keys never leave the vault or the OS keychain.", timestamp: "2026-11-05T12:00:00Z", weight: 5, highlighted: false },
+        { id: "n-d0", label: "Store secrets in env files", kind: "decision", summary: "Superseded: env files leak.", timestamp: "2026-10-01T08:00:00Z", weight: 1, highlighted: false },
+        { id: "n-f1", label: "Home runs on one VPS", kind: "fact", summary: "The Home gateway lives on a single VPS.", timestamp: "2026-11-01T07:45:00Z", weight: 3, highlighted: false },
+        { id: "n-j1", label: "ss-322 brain graph API", kind: "job", summary: "Added the brain graph command.", timestamp: "2026-11-20T15:10:00Z", weight: 2, highlighted: false },
+        { id: "n-s1", label: "Planning session", kind: "session", summary: "Desktop-first planning chat.", timestamp: "2026-11-04T18:00:00Z", weight: 2, highlighted: false },
+        { id: "n-t1", label: "Security", kind: "topic", summary: "Secrets, SSH and trust.", timestamp: null, weight: 7, highlighted: false },
+      ];
+      const edges: BrainGraphView["edges"] = [
+        { id: "e1", source: "n-d1", target: "n-vault", relation: "decided_for", weight: 2, highlighted: false },
+        { id: "e2", source: "n-d1", target: "n-d0", relation: "supersedes", weight: 1, highlighted: false },
+        { id: "e3", source: "n-d1", target: "n-s1", relation: "from_session", weight: 1, highlighted: false },
+        { id: "e4", source: "n-s1", target: "n-ssh", relation: "mentions", weight: 1, highlighted: false },
+        { id: "e5", source: "n-vault", target: "n-ssh", relation: "related_to", weight: 2, highlighted: false },
+        { id: "e6", source: "n-j1", target: "n-f1", relation: "mentions", weight: 1, highlighted: false },
+        { id: "e7", source: "n-t1", target: "n-vault", relation: "related_to", weight: 1, highlighted: false },
+      ];
+      if (needle) {
+        const hit = new Set(
+          nodes
+            .filter((n) => `${n.label} ${n.summary}`.toLowerCase().includes(needle))
+            .map((n) => n.id),
+        );
+        for (const n of nodes) n.highlighted = hit.has(n.id);
+        for (const e of edges) e.highlighted = hit.has(e.source) || hit.has(e.target);
+      }
+      return { scope, source: this.brainInstalled ? "hindsight" : "local", nodes, edges };
+    },
+  };
 
   /** Recorded History-tab calls, for tests: `load`, `preview`, `apply` with their project. */
   historyCalls: Array<{ call: "load" | "preview" | "apply"; project: string }> = [];
@@ -3414,7 +3890,7 @@ export class MockBridge implements SpiritBridge {
     return {
       desktop: "Open the local opencode app",
       phone: "Join from the phone surface",
-      chat: `vowp chat --agent --session ${sessionId}`,
+      chat: `stackspirit chat --agent --session ${sessionId}`,
     };
   }
 
@@ -3425,7 +3901,7 @@ export class MockBridge implements SpiritBridge {
       kind: surface.kind,
       state: surface.state,
       scopes: [],
-      prefix: surface.can_write ? "vowp_surf_ab" : null,
+      prefix: surface.can_write ? "stackspirit_surf_ab" : null,
       expires_at: surface.expires_at,
       overlap_until: null,
       expired: surface.expired,
@@ -3493,7 +3969,7 @@ export class MockBridge implements SpiritBridge {
       app,
       state: "running",
       node: null,
-      protocol: "vowp-agent/1",
+      protocol: "stackspirit-agent/1",
       agent_status: base.agent.state,
       lease_holder: null,
       session_state: "running",
@@ -3535,8 +4011,8 @@ export class MockBridge implements SpiritBridge {
                   ...emptyAgent,
                   state: "incompatible",
                   node: LOCAL_NODE,
-                  protocol: "vowp-agent/0",
-                  last_error: "protocol incompatible: detected vowp-agent/0, required vowp-agent/1",
+                  protocol: "stackspirit-agent/0",
+                  last_error: "protocol incompatible: detected stackspirit-agent/0, required stackspirit-agent/1",
                 }
               : emptyAgent,
         node: null,
@@ -3551,7 +4027,7 @@ export class MockBridge implements SpiritBridge {
     const agent: LocalAgentView = {
       state: gate.state === "ready" ? "connected" : "revoked",
       node: LOCAL_NODE,
-      protocol: "vowp-agent/1",
+      protocol: "stackspirit-agent/1",
       last_heartbeat: now,
       last_error:
         gate.state === "ready" ? null : "the node credential was revoked; reconnect after enrolling it again",
@@ -3561,7 +4037,7 @@ export class MockBridge implements SpiritBridge {
       surfaces: [
         {
           surface: LOCAL_SURFACE_ID,
-          prefix: "vowp_surf_ab",
+          prefix: "stackspirit_surf_ab",
           expires_at: expiresAt,
           state: "paired",
         },
@@ -3580,9 +4056,9 @@ export class MockBridge implements SpiritBridge {
       presence: gate.state === "ready" ? "online" : "revoked",
       labels: ["local"],
       runs: 1,
-      mapped: ["vowp"],
+      mapped: ["stackspirit"],
       agent_version: "0.4.0-mock",
-      protocol: "vowp-agent/1",
+      protocol: "stackspirit-agent/1",
       last_error: gate.state === "ready" ? null : "node credential revoked",
     };
     const usable = gate.state === "ready";
@@ -3590,7 +4066,7 @@ export class MockBridge implements SpiritBridge {
       {
         surface_id: LOCAL_SURFACE_ID,
         node: LOCAL_NODE,
-        protocol: "vowp-agent/1",
+        protocol: "stackspirit-agent/1",
         agent_status: agent.state,
         lease_holder: usable ? "StackSpirit Desktop" : null,
         session_state: usable ? "active" : "revoked",
@@ -3604,7 +4080,7 @@ export class MockBridge implements SpiritBridge {
       {
         surface_id: LOCAL_REVOKED_SURFACE_ID,
         node: LOCAL_NODE,
-        protocol: "vowp-agent/1",
+        protocol: "stackspirit-agent/1",
         agent_status: agent.state,
         lease_holder: null,
         session_state: "revoked",
@@ -3618,7 +4094,7 @@ export class MockBridge implements SpiritBridge {
       {
         surface_id: "01J9Z00000000000000000000D",
         node: LOCAL_NODE,
-        protocol: "vowp-agent/1",
+        protocol: "stackspirit-agent/1",
         agent_status: agent.state,
         lease_holder: null,
         session_state: usable ? "superseded" : "revoked",
@@ -3632,7 +4108,7 @@ export class MockBridge implements SpiritBridge {
       {
         surface_id: "01J9Z00000000000000000000E",
         node: LOCAL_NODE,
-        protocol: "vowp-agent/1",
+        protocol: "stackspirit-agent/1",
         agent_status: agent.state,
         lease_holder: null,
         session_state: usable ? "degraded" : "revoked",
@@ -3646,13 +4122,13 @@ export class MockBridge implements SpiritBridge {
     ];
     const orchestrators: LocalOrchestratorView[] = [
       {
-        name: "vowp-local",
+        name: "stackspirit-local",
         session_id: LOCAL_SESSION_ID,
-        project: "vowp",
+        project: "stackspirit",
         app: "opencode",
         state: gate.state === "ready" ? "running" : "node_offline",
         node: LOCAL_NODE,
-        protocol: "vowp-agent/1",
+        protocol: "stackspirit-agent/1",
         agent_status: agent.state,
         lease_holder: gate.state === "ready" ? "StackSpirit Desktop" : null,
         session_state: gate.state === "ready" ? "running" : "revoked",
@@ -3664,7 +4140,7 @@ export class MockBridge implements SpiritBridge {
         app: "chat",
         state: "stopped",
         node: LOCAL_NODE,
-        protocol: "vowp-agent/1",
+        protocol: "stackspirit-agent/1",
         agent_status: agent.state,
         lease_holder: null,
         session_state: "stopped",
@@ -3673,11 +4149,11 @@ export class MockBridge implements SpiritBridge {
       {
         name: "docs-local",
         session_id: "01JCF5WQ8ZK3M2V7N4P6R8T0AJ",
-        project: "vowp",
+        project: "stackspirit",
         app: "opencode",
         state: "degraded",
         node: LOCAL_NODE,
-        protocol: "vowp-agent/1",
+        protocol: "stackspirit-agent/1",
         agent_status: agent.state,
         lease_holder: null,
         session_state: "degraded",
@@ -3686,11 +4162,11 @@ export class MockBridge implements SpiritBridge {
       {
         name: "phone-local",
         session_id: "01JCF5WQ8ZK3M2V7N4P6R8T0AK",
-        project: "vowp",
+        project: "stackspirit",
         app: "chat",
         state: "reconnecting",
         node: LOCAL_NODE,
-        protocol: "vowp-agent/1",
+        protocol: "stackspirit-agent/1",
         agent_status: agent.state,
         lease_holder: null,
         session_state: "reconnecting",
@@ -3704,12 +4180,12 @@ export class MockBridge implements SpiritBridge {
       // This scenario starts with no orchestrator saved for the project.
       orchestrators:
         this.scenario === "chat-project-not-configured"
-          ? orchestrators.filter((row) => row.project !== "vowp")
+          ? orchestrators.filter((row) => row.project !== "stackspirit")
           : orchestrators,
       paths: [
         {
-          project: "vowp",
-          path_ref: "project:vowp",
+          project: "stackspirit",
+          path_ref: "project:stackspirit",
           worktree_root_configured: true,
           allow: ["src"],
           valid: true,
@@ -3725,7 +4201,7 @@ export class MockBridge implements SpiritBridge {
       label,
       ssh: { user: "owner", host, port: 22 },
       identity_file: null,
-      vowp_home: null,
+      stackspirit_home: null,
       default_project: null,
       host_key: {
         algorithm: "ssh-ed25519",
@@ -3763,8 +4239,8 @@ export class MockBridge implements SpiritBridge {
     if (!Number.isInteger(draft.ssh.port) || draft.ssh.port < 1 || draft.ssh.port > 65535) {
       throw errorDto("invalid_input", "ssh.port: must be 1-65535");
     }
-    if (draft.vowp_home && draft.vowp_home !== "" && !draft.vowp_home.startsWith("/")) {
-      throw errorDto("invalid_input", "vowp_home: must be an absolute path or empty");
+    if (draft.stackspirit_home && draft.stackspirit_home !== "" && !draft.stackspirit_home.startsWith("/")) {
+      throw errorDto("invalid_input", "stackspirit_home: must be an absolute path or empty");
     }
   }
 
@@ -3901,7 +4377,7 @@ export class MockBridge implements SpiritBridge {
     ];
     return {
       job_id: jobIds[index % jobIds.length] ?? "ss-2-desktop-shell",
-      project: index % 2 === 0 ? "vowp" : "annotator",
+      project: index % 2 === 0 ? "stackspirit" : "annotator",
       kind: "build",
       role: index === 2 ? "verifier" : "worker",
       state: "active",
@@ -3947,7 +4423,7 @@ export class MockBridge implements SpiritBridge {
         needs: [],
         attempts: 0,
         note: "",
-        report: ".vowp/jobs/ss-2-desktop-shell/report.md",
+        report: ".stackspirit/jobs/ss-2-desktop-shell/report.md",
         parked_reason: null,
       },
       "ss-3-fleet-canvas": {
@@ -3959,7 +4435,7 @@ export class MockBridge implements SpiritBridge {
         needs: ["ss-2-desktop-shell"],
         attempts: 1,
         note: "First attempt produced the layout.",
-        report: ".vowp/jobs/ss-3-fleet-canvas/report.md",
+        report: ".stackspirit/jobs/ss-3-fleet-canvas/report.md",
         parked_reason: null,
       },
       "ss-4-engine-onboarding": {
@@ -3971,7 +4447,7 @@ export class MockBridge implements SpiritBridge {
         needs: [],
         attempts: 0,
         note: "",
-        report: ".vowp/jobs/ss-4-engine-onboarding/report.md",
+        report: ".stackspirit/jobs/ss-4-engine-onboarding/report.md",
         parked_reason: null,
       },
       "ss-5-fleet-inbox": {
@@ -3983,7 +4459,7 @@ export class MockBridge implements SpiritBridge {
         needs: [],
         attempts: 0,
         note: "",
-        report: ".vowp/jobs/ss-5-fleet-inbox/report.md",
+        report: ".stackspirit/jobs/ss-5-fleet-inbox/report.md",
         parked_reason: null,
       },
       "ss-9-gate-check": {
@@ -3995,7 +4471,7 @@ export class MockBridge implements SpiritBridge {
         needs: ["ss-5-mock"],
         attempts: 1,
         note: "Verifier reported a failing report gate.",
-        report: ".vowp/jobs/ss-9-gate-check/report.md",
+        report: ".stackspirit/jobs/ss-9-gate-check/report.md",
         parked_reason: null,
       },
       "ss-8-blocked-review": {
@@ -4007,7 +4483,7 @@ export class MockBridge implements SpiritBridge {
         needs: ["ss-9-gate-check"],
         attempts: 2,
         note: "Waiting for the owner to choose a merge policy.",
-        report: ".vowp/jobs/ss-8-blocked-review/report.md",
+        report: ".stackspirit/jobs/ss-8-blocked-review/report.md",
         parked_reason: "question",
       },
       "ss-5-mock": {
@@ -4019,7 +4495,7 @@ export class MockBridge implements SpiritBridge {
         needs: [],
         attempts: 0,
         note: "",
-        report: ".vowp/jobs/ss-5-mock/report.md",
+        report: ".stackspirit/jobs/ss-5-mock/report.md",
         parked_reason: null,
       },
       "ss-6-mock": {
@@ -4031,7 +4507,7 @@ export class MockBridge implements SpiritBridge {
         needs: [],
         attempts: 0,
         note: "",
-        report: ".vowp/jobs/ss-6-mock/report.md",
+        report: ".stackspirit/jobs/ss-6-mock/report.md",
         parked_reason: null,
       },
       "ss-7-mock": {
@@ -4043,7 +4519,7 @@ export class MockBridge implements SpiritBridge {
         needs: ["ss-6-mock"],
         attempts: 0,
         note: "",
-        report: ".vowp/jobs/ss-7-mock/report.md",
+        report: ".stackspirit/jobs/ss-7-mock/report.md",
         parked_reason: null,
       },
     };
@@ -4058,7 +4534,7 @@ export class MockBridge implements SpiritBridge {
         needs: [],
         attempts: 0,
         note: "",
-        report: `.vowp/jobs/${id}/report.md`,
+        report: `.stackspirit/jobs/${id}/report.md`,
         parked_reason: null,
       };
     }
@@ -4077,7 +4553,7 @@ export class MockBridge implements SpiritBridge {
 
     const base: JobDetailView = {
       id,
-      project: knownCard?.project ?? "vowp",
+      project: knownCard?.project ?? "stackspirit",
       title: spec.title,
       kind: spec.kind,
       role: spec.role,
@@ -4233,7 +4709,7 @@ export class MockBridge implements SpiritBridge {
 
   private makeSeedProjects(running: WorkerCardView[]): ProjectView[] {
     const base: ProjectView = {
-      name: "vowp",
+      name: "stackspirit",
       state: "active",
       paused_reason: "",
       jobs_by_state: {
@@ -4253,11 +4729,8 @@ export class MockBridge implements SpiritBridge {
     };
     if (this.scenario === "owner-project") {
       return [
-        base,
         {
-          name: "stackspirit",
-          state: "active",
-          paused_reason: "",
+          ...base,
           jobs_by_state: { ready: 1, done: 4 },
           cost_today_usd: null,
         },
@@ -4293,7 +4766,7 @@ export class MockBridge implements SpiritBridge {
       extra: Partial<JobCardView> = {},
     ): JobCardView => ({
       job_id,
-      project: "vowp",
+      project: "stackspirit",
       title: null,
       kind,
       role: kind === "verify" ? "verifier" : "worker",
@@ -4386,7 +4859,7 @@ export class MockBridge implements SpiritBridge {
         ] ?? "claude-code:claude-sonnet-5-5",
       ),
       job_id: `ss-${5 + index}-mock`,
-      project: "vowp",
+      project: "stackspirit",
       title: ["Build the visual fleet canvas", "Capacity and storage rail", "Engine model catalog"][
         index % 3
       ] ?? "Queued job",
@@ -4410,7 +4883,7 @@ export class MockBridge implements SpiritBridge {
       review_fix: [
         {
           job_id: "ss-9-gate-check",
-          project: "vowp",
+          project: "stackspirit",
           title: "Gate check",
           kind: "build",
           role: "worker",
@@ -4429,7 +4902,7 @@ export class MockBridge implements SpiritBridge {
       parked_blocked: [
         {
           job_id: "ss-8-blocked-review",
-          project: "vowp",
+          project: "stackspirit",
           title: null,
           kind: "unknown",
           role: "unknown",
@@ -4452,7 +4925,7 @@ export class MockBridge implements SpiritBridge {
       history: [
         {
           job_id: "ss-3-old-failure",
-          project: "vowp",
+          project: "stackspirit",
           title: "Earlier attempt",
           kind: "build",
           role: "worker",
@@ -4587,7 +5060,7 @@ export class MockBridge implements SpiritBridge {
         this.scenario === "busy" || this.scenario === "warnings"
           ? [
               {
-                project: "vowp",
+                project: "stackspirit",
                 job: "ss-5-mock",
                 code: "ram",
                 detail: "RAM 1.2 GB short",
@@ -4621,7 +5094,7 @@ export class MockBridge implements SpiritBridge {
     return [
       {
         id: "01MOCKINBOX000000000000000001",
-        project: "vowp",
+        project: "stackspirit",
         job_id: "ss-8-blocked-review",
         kind: "question",
         title: "Choose a merge queue policy",
@@ -4638,7 +5111,7 @@ export class MockBridge implements SpiritBridge {
         ? [
             {
               id: "01MOCKINBOX000000000000000003",
-              project: "vowp",
+              project: "stackspirit",
               job_id: null,
               kind: "notice",
               title: "Merge finished",
@@ -4706,7 +5179,7 @@ export class MockBridge implements SpiritBridge {
         project: null,
         app: "opencode",
         state: "running",
-        join: { desktop: "vowp orchestrator attach global", phone: "", chat: "vowp chat global" },
+        join: { desktop: "stackspirit orchestrator attach global", phone: "", chat: "stackspirit chat global" },
         node: "vps",
       },
     ];
@@ -4773,7 +5246,7 @@ export class MockBridge implements SpiritBridge {
       ...ownerSessions,
       {
         id: "01MOCKSESSION00000000000000",
-        project: "vowp",
+        project: "stackspirit",
         job_id: "ss-2-desktop-shell",
         role: "worker",
         title: "Desktop shell",
@@ -4793,7 +5266,7 @@ export class MockBridge implements SpiritBridge {
       },
       {
         id: "01MOCKSESSION00000000000001",
-        project: "vowp",
+        project: "stackspirit",
         job_id: null,
         role: null,
         title: "Imported session",
@@ -4841,7 +5314,7 @@ export class MockBridge implements SpiritBridge {
       localReady
         ? {
             state: "ready",
-            agent_protocol: "vowp-agent/1",
+            agent_protocol: "stackspirit-agent/1",
             node: this.localNodeName(),
             capabilities: [
               "node_card",
@@ -4866,13 +5339,13 @@ export class MockBridge implements SpiritBridge {
         : localMode === "incompatible"
           ? {
               state: "incompatible",
-              detected: "vowp-agent/0",
-              required: "vowp-agent/1",
-              evidence: ["vowp agent status --json: protocol vowp-agent/0"],
+              detected: "stackspirit-agent/0",
+              required: "stackspirit-agent/1",
+              evidence: ["stackspirit agent status --json: protocol stackspirit-agent/0"],
             }
           : localMode === "waiting" || localMode === "revoked"
             ? {
-                state: "waiting_for_vowp_phase3",
+                state: "waiting_for_stackspirit_phase3",
                 missing:
                   localMode === "revoked"
                     ? ["local agent connection"]
@@ -4885,10 +5358,10 @@ export class MockBridge implements SpiritBridge {
                 detected_version: "0.4.0-mock",
                 evidence:
                   localMode === "revoked"
-                    ? ["vowp agent status --json: revoked"]
+                    ? ["stackspirit agent status --json: revoked"]
                     : [
-                        "vowp node show --json: kind=home status=active presence=offline",
-                        "vowp agent status --json: not_enrolled",
+                        "stackspirit node show --json: kind=home status=active presence=offline",
+                        "stackspirit agent status --json: not_enrolled",
                       ],
               }
             : { state: "unknown" };
@@ -4913,7 +5386,7 @@ export class MockBridge implements SpiritBridge {
           }
         : mode === "waiting"
           ? {
-              state: "waiting_for_vowp_asif",
+              state: "waiting_for_stackspirit_asif",
               missing: ["v4-asif-core", "v4-asif-cli"],
               detected_version: "0.4.0-mock",
               evidence: ["session export --format asif: exit 2 (unsupported)"],
@@ -4928,16 +5401,16 @@ export class MockBridge implements SpiritBridge {
         node: localReady ? this.localNodeName() : agentState === "not_installed" ? null : LOCAL_NODE,
         protocol:
           localReady || agentState === "revoked"
-            ? "vowp-agent/1"
+            ? "stackspirit-agent/1"
             : agentState === "incompatible"
-              ? "vowp-agent/0"
+              ? "stackspirit-agent/0"
               : null,
         last_heartbeat: localReady ? now : null,
         last_error:
           agentState === "revoked"
             ? "the node credential was revoked"
             : agentState === "incompatible"
-              ? "protocol incompatible: detected vowp-agent/0, required vowp-agent/1"
+              ? "protocol incompatible: detected stackspirit-agent/0, required stackspirit-agent/1"
               : null,
       },
       // The D6 build advertises the action, but the flag is on exactly for Ready plus a
@@ -4987,7 +5460,7 @@ export class MockBridge implements SpiritBridge {
     return {
       status: {
         snapshot: {
-          schema: "vowp-snapshot/1",
+          schema: "stackspirit-snapshot/1",
           version: 1,
           sequence: 4412,
           generated_at: this.now(),

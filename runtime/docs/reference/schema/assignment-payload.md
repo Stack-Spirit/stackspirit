@@ -19,11 +19,11 @@ Exported by `stackspirit schema AssignmentPayload` and generated from the protoc
       "type": "string"
     },
     "PathRef": {
-      "description": "A project-relative path the agent resolves locally.\n\nThe wire form is one short string: `project:vowp`, `worktree:vowp/<job>` or\n`subdir:vowp/src`. Parsing rejects `..`, absolute paths, backslashes, NUL, an empty\nproject and an empty subdirectory, and normalises repeated `/` and `.` components.",
+      "description": "A project-relative path the agent resolves locally.\n\nThe wire form is one short string: `project:stackspirit`, `worktree:stackspirit/<job>` or\n`subdir:stackspirit/src`. Parsing rejects `..`, absolute paths, backslashes, NUL, an empty\nproject and an empty subdirectory, and normalises repeated `/` and `.` components.",
       "type": "string"
     },
     "ProjectName": {
-      "description": "Project name slug, for example `vowp`.\n\n`_node` is the reserved project that owns project-less session runs.",
+      "description": "Project name slug, for example `stackspirit`.\n\n`_node` is the reserved project that owns project-less session runs.",
       "type": "string"
     },
     "ResultTransport": {

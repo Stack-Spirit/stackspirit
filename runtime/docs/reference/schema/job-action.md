@@ -10,7 +10,7 @@ Exported by `stackspirit schema JobAction` and generated from the protocol types
 ```json
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "One job action the loopback API may queue for the supervisor.\n\n`Retry`, `Park` and `Cancel` mirror `vowp job retry|park|cancel`; `Nudge`, `Restart`,\n`Replan` and `Fail` mirror `vowp job nudge|restart|replan|fail`. The daemon validates\nthe current job state with `vowp_graph::transition` and queues the same\n`vowp_core::requests::Request` the CLI would queue. The handler only queues a request;\nit never changes the job row itself.",
+  "description": "One job action the loopback API may queue for the supervisor.\n\n`Retry`, `Park` and `Cancel` mirror `stackspirit job retry|park|cancel`; `Nudge`, `Restart`,\n`Replan` and `Fail` mirror `stackspirit job nudge|restart|replan|fail`. The daemon validates\nthe current job state with `stackspirit_graph::transition` and queues the same\n`stackspirit_core::requests::Request` the CLI would queue. The handler only queues a request;\nit never changes the job row itself.",
   "oneOf": [
     {
       "const": "retry",

@@ -42,7 +42,7 @@ describe("VPS root and worker slots", () => {
     render(<VpsRootCard fleet={fixture.fleet} />);
     expect(screen.getByTestId("vps-root-card")).toHaveTextContent("vps");
     expect(screen.getByTestId("vps-root-card")).toHaveTextContent(/supervisor up/);
-    expect(screen.getByTestId("vps-root-card")).toHaveTextContent("VOWP 0.4.0");
+    expect(screen.getByTestId("vps-root-card")).toHaveTextContent("StackSpirit 0.4.0");
     expect(screen.getByTestId("vps-root-card")).toHaveTextContent("Projects");
     expect(screen.getByTestId("vps-root-card")).toHaveTextContent("Limits");
   });
@@ -78,7 +78,7 @@ describe("VPS root and worker slots", () => {
     fixture.fleet.capacity.advised_workers = 0;
     render(<WorkerSlotRing fleet={fixture.fleet} />);
     expect(screen.getByTestId("ring-summary")).toHaveTextContent(
-      "No workers allowed — VOWP target is 0",
+      "No workers allowed — StackSpirit target is 0",
     );
     expect(screen.getByTestId("worker-slot-ring")).toHaveAttribute("data-busy", "0");
   });
@@ -166,7 +166,7 @@ describe("running worker cards", () => {
     expect(base).toBeDefined();
     if (!base) return;
     fixture.fleet.lanes.ready = [
-      { ...base, project: "vowp", job_id: "duplicate-id", title: "Wrong project" },
+      { ...base, project: "stackspirit", job_id: "duplicate-id", title: "Wrong project" },
       {
         ...base,
         project: "northnoir",
@@ -326,7 +326,7 @@ describe("job drawer", () => {
     expect(document.activeElement).toBe(trigger);
   });
 
-  it("cancel asks for confirmation before calling VOWP", async () => {
+  it("cancel asks for confirmation before calling StackSpirit", async () => {
     const fixture = scenario("fresh-single");
     seedStore(fixture.fleet);
     render(
@@ -343,7 +343,7 @@ describe("job drawer", () => {
     expect(screen.getByRole("button", { name: "Cancel job" })).toBeInTheDocument();
   });
 
-  it("sends the entered park reason to VOWP", async () => {
+  it("sends the entered park reason to StackSpirit", async () => {
     const fixture = scenario("fresh-single");
     const bridge = await connectedBridge();
     seedStore(fixture.fleet, { bridge });

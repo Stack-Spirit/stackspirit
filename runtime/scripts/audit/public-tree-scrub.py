@@ -26,13 +26,13 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-OLD_VERSION_TEST = """//! The publishable `vowp-cli` package manifest lives at the workspace root (see the comment
+OLD_VERSION_TEST = """//! The publishable `stackspirit-cli` package manifest lives at the workspace root (see the comment
 //! in the root `Cargo.toml`), so this test is wired up as the `version` target there. It is
-//! the same check as `crates/vowp-cli/tests/version.rs`, which the packaging job does not own
+//! the same check as `crates/stackspirit-cli/tests/version.rs`, which the packaging job does not own
 //! and therefore cannot update with the release version.
 """
 
-NEW_VERSION_TEST = """//! The publishable `vowp-cli` package manifest lives at the workspace root (see the comment
+NEW_VERSION_TEST = """//! The publishable `stackspirit-cli` package manifest lives at the workspace root (see the comment
 //! in the root `Cargo.toml`), so this test is wired up as the `version` target there. It
 //! asserts the same version that the root package publishes.
 """
@@ -63,7 +63,7 @@ class Rule:
 
 RULES = (
     Rule("scripts/release/version-test.rs", OLD_VERSION_TEST, NEW_VERSION_TEST),
-    Rule("crates/vowp-protocol/tests/domain.rs", OLD_SSH_TARGET, NEW_SSH_TARGET),
+    Rule("crates/stackspirit-protocol/tests/domain.rs", OLD_SSH_TARGET, NEW_SSH_TARGET),
 )
 
 

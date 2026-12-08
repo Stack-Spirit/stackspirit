@@ -8,14 +8,14 @@ every scene cut, and 199 sound effects are placed at the exact times the scenes 
 
 | File | What |
 |---|---|
-| [`vowp-explainer.mp4`](vowp-explainer.mp4) | The two-minute explainer, 1920×1080, 30 fps, H.264, AAC stereo at −14 LUFS. Sized for X and other social posts. |
-| [`vowp-loop.gif`](vowp-loop.gif) | The verify → fix → inbox scene as a looping GIF. |
-| [`vowp-harness-switch.mp4`](vowp-harness-switch.mp4) | A 39-second clip: one session moves from Claude Code on Fable 5.2 to the Antigravity CLI on Gemini 4 Neon, then a profile ladder fails over and back. Same style and sound. |
-| [`../images/vowp-social.png`](../images/vowp-social.png) | The 1280×640 link-preview card (GitHub social preview, X, Slack). |
+| [`stackspirit-explainer.mp4`](stackspirit-explainer.mp4) | The two-minute explainer, 1920×1080, 30 fps, H.264, AAC stereo at −14 LUFS. Sized for X and other social posts. |
+| [`stackspirit-loop.gif`](stackspirit-loop.gif) | The verify → fix → inbox scene as a looping GIF. |
+| [`stackspirit-harness-switch.mp4`](stackspirit-harness-switch.mp4) | A 39-second clip: one session moves from Claude Code on Fable 5.2 to the Antigravity CLI on Gemini 4 Neon, then a profile ladder fails over and back. Same style and sound. |
+| [`../images/stackspirit-social.png`](../images/stackspirit-social.png) | The 1280×640 link-preview card (GitHub social preview, X, Slack). |
 | [`../images/`](../images/) | One 1280×720 still per scene, used by the README and the wiki. |
 | [`src/pixkit.py`](src/pixkit.py) | Palette, font and primitives: panels, chips, DB cylinders, servers, laptops, job nodes. |
 | [`src/scenes.py`](src/scenes.py) | The thirteen scenes, each a function of time, and the still time used for each diagram. |
-| [`src/render_stills.py`](src/render_stills.py) | Writes `docs/images/vowp-*.png`. |
+| [`src/render_stills.py`](src/render_stills.py) | Writes `docs/images/stackspirit-*.png`. |
 | [`src/render_video.py`](src/render_video.py) | Pipes frames to `ffmpeg` with dither dissolves between scenes. |
 | [`src/sound.py`](src/sound.py) | The cue sheet (read from the scenes), the chiptune synth, the effects and the mixer. |
 | [`src/switch_scenes.py`](src/switch_scenes.py), [`src/sound_switch.py`](src/sound_switch.py) | The five scenes and the soundtrack of the harness-switch clip. |
@@ -25,17 +25,17 @@ every scene cut, and 199 sound effects are placed at the exact times the scenes 
 
 | # | Scene | Still |
 |---|---|---|
-| 01 | Why a VPS: a laptop sleeps, the VPS stays on | `vowp-why.png` |
-| 02 | The home: supervisor, global DB, project DBs, session logs, snapshot, workers | `vowp-home.png` |
-| 03 | Universal sessions: one log across harnesses, machines and surfaces | `vowp-sessions.png` |
-| 04 | Orchestrate on the VPS or on your machine (agent node) | `vowp-orchestrate.png` |
-| 05 | Databases: global and per project, with a live job queue | `vowp-databases.png` |
-| 06 | Job graph: nodes, edges, states and workers | `vowp-graph.png` |
-| 07 | Verify → fix → fix → inbox, with the explanation you get | `vowp-loop.png` |
-| 08 | Long-horizon work over a week | `vowp-long-horizon.png` |
-| 09 | Secrets by name | `vowp-secrets.png` |
-| 10 | Merge queue and Work → Production | `vowp-delivery.png` |
-| 11 | The whole picture | `vowp-overview.png` |
+| 01 | Why a VPS: a laptop sleeps, the VPS stays on | `stackspirit-why.png` |
+| 02 | The home: supervisor, global DB, project DBs, session logs, snapshot, workers | `stackspirit-home.png` |
+| 03 | Universal sessions: one log across harnesses, machines and surfaces | `stackspirit-sessions.png` |
+| 04 | Orchestrate on the VPS or on your machine (agent node) | `stackspirit-orchestrate.png` |
+| 05 | Databases: global and per project, with a live job queue | `stackspirit-databases.png` |
+| 06 | Job graph: nodes, edges, states and workers | `stackspirit-graph.png` |
+| 07 | Verify → fix → fix → inbox, with the explanation you get | `stackspirit-loop.png` |
+| 08 | Long-horizon work over a week | `stackspirit-long-horizon.png` |
+| 09 | Secrets by name | `stackspirit-secrets.png` |
+| 10 | Merge queue and Work → Production | `stackspirit-delivery.png` |
+| 11 | The whole picture | `stackspirit-overview.png` |
 
 ## Rebuild
 
@@ -43,13 +43,13 @@ Needs Python 3 with Pillow and NumPy, and `ffmpeg` on `PATH`.
 
 ```sh
 python3 -I docs/media/src/render_stills.py docs/images
-python3 -I docs/media/src/render_video.py /tmp/vowp-silent.mp4 --gif loop docs/media/vowp-loop.gif
-python3 -I docs/media/src/sound.py /tmp/vowp-sound --only A --mux /tmp/vowp-silent.mp4 docs/media/vowp-explainer.mp4
+python3 -I docs/media/src/render_video.py /tmp/stackspirit-silent.mp4 --gif loop docs/media/stackspirit-loop.gif
+python3 -I docs/media/src/sound.py /tmp/stackspirit-sound --only A --mux /tmp/stackspirit-silent.mp4 docs/media/stackspirit-explainer.mp4
 
 # the harness-switch clip and the link-preview card
-python3 -I docs/media/src/render_video.py /tmp/vowp-switch-silent.mp4 --scenes switch_scenes
-python3 -I docs/media/src/sound_switch.py /tmp/vowp-switch.wav --mux /tmp/vowp-switch-silent.mp4 docs/media/vowp-harness-switch.mp4
-python3 -I docs/media/src/render_social.py docs/images/vowp-social.png
+python3 -I docs/media/src/render_video.py /tmp/stackspirit-switch-silent.mp4 --scenes switch_scenes
+python3 -I docs/media/src/sound_switch.py /tmp/stackspirit-switch.wav --mux /tmp/stackspirit-switch-silent.mp4 docs/media/stackspirit-harness-switch.mp4
+python3 -I docs/media/src/render_social.py docs/images/stackspirit-social.png
 ```
 
 Each step takes under a minute on a laptop. To change a picture, edit its scene in `scenes.py`; the

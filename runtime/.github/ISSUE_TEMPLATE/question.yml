@@ -1,14 +1,14 @@
 name: Question
-description: Ask how to use VOWP or whether it fits your workflow
+description: Ask how to use StackSpirit or whether it fits your workflow
 title: "[question]: "
 body:
   - type: markdown
     attributes:
       value: |
         Before asking, check the
-        [guides](https://github.com/syver777/vowp/blob/main/docs/guides/README.md),
-        [troubleshooting](https://github.com/syver777/vowp/blob/main/docs/troubleshooting.md)
-        and [SUPPORT.md](https://github.com/syver777/vowp/blob/main/SUPPORT.md).
+        [guides](https://github.com/Stack-Spirit/stackspirit/blob/main/docs/guides/README.md),
+        [troubleshooting](https://github.com/Stack-Spirit/stackspirit/blob/main/docs/troubleshooting.md)
+        and [SUPPORT.md](https://github.com/Stack-Spirit/stackspirit/blob/main/SUPPORT.md).
 
         **Do not paste secrets.** Remove API keys, tokens, `.env` contents, private
         hostnames, home paths and any log line that may contain them. Refer to a secret
@@ -38,9 +38,9 @@ body:
   - type: input
     id: version
     attributes:
-      label: "`vowp --version` output"
+      label: "`stackspirit --version` output"
       description: Paste the complete line, or write "not built yet".
-      placeholder: "vowp 0.3.0"
+      placeholder: "stackspirit 0.3.0"
     validations:
       required: true
   - type: dropdown
@@ -60,6 +60,6 @@ body:
     attributes:
       label: Configuration and logs
       description: |
-        Optional. Relevant parts of `vowp.toml`, `vowp status` or the supervisor log.
+        Optional. Relevant parts of `stackspirit.toml`, `stackspirit status` or the supervisor log.
         Redact secrets, hostnames and home paths.
       render: text

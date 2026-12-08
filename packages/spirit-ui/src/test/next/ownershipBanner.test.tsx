@@ -52,7 +52,7 @@ describe("session ownership badge (unified Take over)", () => {
     const { bridge } = await openGlobal("owner-running");
     const banner = await screen.findByTestId("ownership-banner");
     expect(within(banner).getByTestId("ownership-activity")).toHaveTextContent(
-      "Running",
+      "Working",
     );
     expect(screen.queryByRole("button", { name: "Take over" })).not.toBeInTheDocument();
     expect(screen.queryByTestId("ownership-error")).not.toBeInTheDocument();

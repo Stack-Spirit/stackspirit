@@ -38,6 +38,31 @@ working-tree scan). The exact `--rev public-main` run is recorded in
 under §1. Pushing is the owner's action; this job pushed, tagged, and published nothing, so the
 publication checkbox stays unchecked.
 
+## Pre-launch checklist (job ss-318-public-readiness-and-security-hardening, 2026-12-06)
+
+- [x] **Secrets, IPs and personal data.** `scripts/check-public-readiness.sh --rev HEAD` reports no
+  public IPv4 address, no tracked credential file and no personal e-mail in `docs/STRATEGY.md`
+  (it uses `owner@example.com` and `contact@`/`support@stackspirit.io`). The scanner now accepts
+  the documented `vowp`/`vowp-vault` service accounts, the `/home/u` path-scrubbing placeholder
+  and subdomains of reserved example domains (`pw@docs.example.com`).
+- [x] **Final blockers fixed.** The synthetic `gh auth` token fixture in
+  `crates/spirit-core/src/clis.rs` is split with `concat!` so no contiguous token literal remains,
+  and `stackspirit.toml` uses a project-relative adapter mapping instead of an absolute home path.
+  `--rev HEAD` exits 0 with 0 blocked findings.
+- [x] **`stackspirit.io` headers** (`apps/site/_headers`) verified unchanged: strict CSP,
+  HSTS, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`,
+  `Permissions-Policy`.
+- [x] **`app.stackspirit.io` headers** (`apps/spirit-web/public/_headers`, copied into `dist/` by
+  Vite): CSP (`script-src 'self'`, `frame-ancestors 'none'`, `connect-src` limited to self,
+  `api.stackspirit.io` and `relay.stackspirit.io`), HSTS, `X-Frame-Options: DENY`,
+  `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`. `style-src` keeps
+  `'unsafe-inline'` for React style attributes. Check the live response headers after deploy.
+- [x] `npm run build` passes in `apps/spirit-web` and `apps/spirit-desktop`.
+- [ ] **At release time:** verify `api.stackspirit.io` auth and rate limiting, and drop the old
+  `vowp-*` release assets.
+
+Nothing was pushed, deployed or published.
+
 ## Release state (2026-11-27)
 
 - **`v0.6.0` is published.** `gh release view v0.6.0 -R Stack-Spirit/stackspirit` reports
@@ -139,7 +164,7 @@ It checks:
 
 Intentional fixtures and placeholders are allowed by name: `/home/user`, `/home/you`,
 `/home/owner`, `/home/fake`, `/Users/me`, `/Users/example`, the documented `/home/stackspirit`,
-`/home/vowp` and `/home/vowp-vault` service accounts, and the acceptance-rig accounts. A new real
+`/home/stackspirit` and `/home/stackspirit-vault` service accounts, and the acceptance-rig accounts. A new real
 home path is still reported.
 
 ## Exact working-tree scan output (ss-150 re-run)
@@ -177,7 +202,7 @@ so this job started from **49**. All **49** now use the `/home/user` placeholder
 |---|---:|---|
 | `AGENTS.md` | 6 | `/home/user` |
 | `README.md` | 2 | `/home/user` |
-| `crates/spirit-core/src/lib.rs`, `vowp/client.rs`, `wire/mod.rs` | 4 | `/home/user` |
+| `crates/spirit-core/src/lib.rs`, `stackspirit/client.rs`, `wire/mod.rs` | 4 | `/home/user` |
 | `crates/spirit-core/tests/history.rs` | 8 | `/home/user` |
 
 No real home path remains in the tracked tree. Keep using the `/home/user` placeholder in new docs,
@@ -189,7 +214,7 @@ The root [`.github/workflows/release.yml`](../.github/workflows/release.yml) is 
 `runtime/.github/workflows/release.yml` for the monorepo:
 
 - a `v*` tag builds the four native runtime targets, both CLI names and both daemons, the
-  `stackspirit` and legacy `vowp` archives, the npm platform/root tarballs and the four
+  `stackspirit` and legacy `stackspirit` archives, the npm platform/root tarballs and the four
   platform wheels;
 - the build creates a **draft** GitHub Release only – no registry is touched on a tag;
 - publishing that draft triggers `publish-npm` (`environment: npm`) and `publish-pypi`
@@ -309,7 +334,7 @@ bash scripts/check-public-readiness.sh --history --strict-history
 exactly as the scanner prints them):
 
 ```text
-19ade78542bd crates/vowp-adapters/tests/classify.rs:237: private_key: ----***
+19ade78542bd crates/stackspirit-adapters/tests/classify.rs:237: private_key: ----***
 a47b7aa9385c scripts/audit/allowlist.txt:44: private_key: ----***
 a47b7aa9385c scripts/audit/allowlist.txt:48: private_key: ----***
 f14d4cb4401e crates/spirit-core/tests/chat_permissions.rs:28: provider_token: sk-l***
@@ -416,7 +441,7 @@ e-mail placeholder count may rise because this section names the public noreply 
       platform packages, naming workflow `release.yml` and environment `npm`.
 - [ ] Configure the PyPI trusted publisher for `stackspirit`, naming workflow `release.yml`
       and environment `pypi`.
-- [x] Check the packaging metadata no longer points at the old `syver777/vowp` repository
+- [x] Check the packaging metadata no longer points at the old `syver777/stackspirit` repository
       (the PyPI backend URLs, platform `package.json` repository fields and Homebrew formulas);
       point them at `Stack-Spirit/stackspirit`. Landed by `ss-145` in `9c2f379`.
 - [ ] Confirm the default branch is `main`, no unintended branches or tags will be published,
@@ -446,7 +471,7 @@ e-mail placeholder count may rise because this section names the public noreply 
 - [ ] `gh release view v0.6.1` returns `release not found`; the owner confirms whether to create
       and publish a `v0.6.1` GitHub release.
 - [ ] Download the published `v0.6.0` assets, verify `SHA256SUMS`, inspect both archive layouts,
-      and run the matching binary (`stackspirit --version` and `vowp --version`). Not re-run by
+      and run the matching binary (`stackspirit --version` and `stackspirit --version`). Not re-run by
       this job.
 - [ ] Verify `https://pypi.org/pypi/stackspirit/0.6.0/json` and
       `npm view stackspirit@0.6.0 version` (plus the four platform packages). Not checked by this

@@ -43,7 +43,7 @@ test("phone viewport: drawer navigation reaches Chat, Inbox and Workers without 
   };
 
   await openDrawer();
-  await sessions.getByRole("button", { name: /^vowp/ }).click();
+  await sessions.getByRole("button", { name: /^stackspirit/ }).click();
   await sessions.getByRole("button", { name: /^Orchestrator/ }).first().click();
   await expect(page.getByRole("complementary", { name: "Sessions and servers" })).toBeHidden();
   await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
@@ -51,7 +51,7 @@ test("phone viewport: drawer navigation reaches Chat, Inbox and Workers without 
 
   await openDrawer();
   await sessions.getByRole("button", { name: /^Workers/ }).click();
-  await expect(page.getByRole("heading", { name: "vowp · Workers", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "stackspirit · Workers", level: 1 })).toBeVisible();
   await expectNoHorizontalOverflow(page);
 
   await page.getByTestId("mobile-inbox").click();

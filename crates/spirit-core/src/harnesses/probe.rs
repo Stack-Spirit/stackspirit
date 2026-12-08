@@ -17,7 +17,9 @@ use serde::{Deserialize, Serialize};
 use crate::error::{SpiritError, SpiritErrorCode};
 use crate::harnesses::manifest::{HarnessManifest, HarnessProtocol, HarnessSurface};
 use crate::ssh::command::{CommandOutput, CommandSpec};
-use crate::ssh::{CommandRunner, SshOptions, SshRemote, SshTarget, ssh_command};
+use crate::ssh::{
+    CommandRunner, SshOptions, SshRemote, SshTarget, ssh_command, ssh_command_with_pty,
+};
 
 /// Deadline for one binary or auth probe.
 pub const PROBE_TIMEOUT: Duration = Duration::from_secs(8);
@@ -127,6 +129,90 @@ pub enum HarnessReadiness {
     Unknown,
 }
 
+/// The three-state summary the Settings cards render. A probe always resolves to exactly
+/// one of these; there is no pending or loading state, so a Connect button can never be
+/// left spinning by an unproven check.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HarnessCardStatus {
+    /// Binary present and a sign-in (or the bundled engine's provider) is proven.
+    Ready,
+    /// The binary is present but no sign-in was proven.
+    InstalledNeedsSignin,
+    /// The binary is not installed, or could not be proven installed.
+    NotInstalled,
+}
+
+/// What a harness can do inside StackSpirit, for the `Orchestrator + Workers` and
+/// `Workers` badges.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HarnessCapability {
+    /// Can orchestrate the embedded chat and also run as a worker.
+    OrchestratorAndWorkers,
+    /// Runs only as a worker.
+    WorkersOnly,
+}
+
+impl HarnessCapability {
+    /// Derives the capability from the manifest surface.
+    #[must_use]
+    pub const fn from_surface(surface: HarnessSurface) -> Self {
+        match surface {
+            HarnessSurface::OrchestratorAndWorkers => Self::OrchestratorAndWorkers,
+            HarnessSurface::WorkersOnlyTerminal => Self::WorkersOnly,
+        }
+    }
+
+    /// The badge text the UI renders.
+    #[must_use]
+    pub const fn badge(self) -> &'static str {
+        match self {
+            Self::OrchestratorAndWorkers => "Orchestrator + Workers",
+            Self::WorkersOnly => "Workers",
+        }
+    }
+}
+
+/// Popularity order used to sort the harness cards. Unknown (custom) harnesses sort after
+/// the known ones, keeping their relative order.
+pub const HARNESS_POPULARITY: [&str; 7] = [
+    "claude-code",
+    "codex",
+    "cursor-cli",
+    "antigravity",
+    "opencode",
+    "gemini-cli",
+    "grok-build",
+];
+
+/// Returns the zero-based popularity rank of a harness id (`cursor` is accepted as an
+/// alias of `cursor-cli`). Custom harnesses return `HARNESS_POPULARITY.len()`.
+#[must_use]
+pub fn harness_popularity_rank(id: &str) -> u32 {
+    let id = if id == "cursor" { "cursor-cli" } else { id };
+    let rank = HARNESS_POPULARITY
+        .iter()
+        .position(|known| *known == id)
+        .unwrap_or(HARNESS_POPULARITY.len());
+    u32::try_from(rank).unwrap_or(u32::MAX)
+}
+
+/// Overall deadline for one full probe (binary check plus auth check). Each command also
+/// has its own [`PROBE_TIMEOUT`]; this bound guarantees the probe resolves even when a
+/// runner ignores its per-command timeout.
+pub const PROBE_OVERALL_TIMEOUT: Duration = Duration::from_secs(12);
+
+/// What the desktop knows about the bundled StackSpirit engine (OpenCode) on this Mac.
+/// Provider names only; never a key.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct BundledEngineSnapshot {
+    /// True when the supervisor reports the engine ready.
+    pub healthy: bool,
+    /// Display names of providers the engine reports as connected.
+    pub connected_providers: Vec<String>,
+}
+
 /// A path-free probe result.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -149,6 +235,10 @@ pub struct HarnessProbe {
     pub auth: HarnessAuthState,
     /// Fixed, safe explanation for the auth status.
     pub auth_detail: String,
+    /// Provider display names the harness's own status command listed as signed in
+    /// (names only, never a key). Empty when the harness cannot list them.
+    #[serde(default)]
+    pub auth_providers: Vec<String>,
     /// Computed readiness.
     pub readiness: HarnessReadiness,
     /// Loopback callback port declared by the manifest.
@@ -157,6 +247,26 @@ pub struct HarnessProbe {
     pub requires_loopback_forward: bool,
     /// Safe warnings for the UI.
     pub warnings: Vec<String>,
+    /// The three-state card status.
+    #[serde(default = "default_card_status")]
+    pub status: HarnessCardStatus,
+    /// Capability badge source.
+    #[serde(default = "default_capability")]
+    pub capability: HarnessCapability,
+    /// Popularity rank (lower sorts first).
+    #[serde(default)]
+    pub popularity_rank: u32,
+    /// True when readiness came from the bundled engine rather than a sign-in probe.
+    #[serde(default)]
+    pub bundled: bool,
+}
+
+const fn default_card_status() -> HarnessCardStatus {
+    HarnessCardStatus::NotInstalled
+}
+
+const fn default_capability() -> HarnessCapability {
+    HarnessCapability::WorkersOnly
 }
 
 impl HarnessProbe {
@@ -174,6 +284,117 @@ pub async fn probe_harness(
     target: &HarnessProbeTarget,
     runner: Arc<dyn CommandRunner>,
 ) -> HarnessProbe {
+    probe_harness_with_bundled(manifest, target, runner, None).await
+}
+
+/// Probes one harness with a hard overall deadline and the bundled-engine state.
+///
+/// Always resolves to a [`HarnessCardStatus`]: a hung check becomes `not_installed` /
+/// `installed_needs_signin` with a fixed warning instead of leaving Connect loading. For
+/// the bundled OpenCode harness on this Mac, a healthy engine with at least one connected
+/// provider is `ready` without any `opencode` binary on `PATH`.
+pub async fn probe_harness_with_bundled(
+    manifest: &HarnessManifest,
+    target: &HarnessProbeTarget,
+    runner: Arc<dyn CommandRunner>,
+    bundled: Option<&BundledEngineSnapshot>,
+) -> HarnessProbe {
+    probe_harness_bounded(manifest, target, runner, bundled, PROBE_OVERALL_TIMEOUT).await
+}
+
+pub(crate) async fn probe_harness_bounded(
+    manifest: &HarnessManifest,
+    target: &HarnessProbeTarget,
+    runner: Arc<dyn CommandRunner>,
+    bundled: Option<&BundledEngineSnapshot>,
+    deadline: Duration,
+) -> HarnessProbe {
+    let bundled_applies = bundled.filter(|_| {
+        manifest.id == crate::harnesses::manifest::DEFAULT_HARNESS_ID
+            && matches!(target, HarnessProbeTarget::Local)
+    });
+    let probe =
+        match tokio::time::timeout(deadline, probe_harness_unbounded(manifest, target, runner))
+            .await
+        {
+            Ok(probe) => probe,
+            Err(_) => timed_out_probe(manifest, target.kind()),
+        };
+    finalize_probe(manifest, probe, bundled_applies)
+}
+
+fn timed_out_probe(manifest: &HarnessManifest, target: HarnessTargetKind) -> HarnessProbe {
+    HarnessProbe {
+        harness_id: manifest.id.clone(),
+        target,
+        protocol: manifest.protocol,
+        surface: manifest.surface,
+        supports_embedded_chat: manifest.supports_embedded_chat,
+        binary: HarnessBinaryState::Unknown,
+        version: None,
+        auth: HarnessAuthState::Unknown,
+        auth_detail: "The check timed out; Connect opens the harness sign-in in a terminal."
+            .to_owned(),
+        auth_providers: Vec::new(),
+        readiness: HarnessReadiness::Unknown,
+        oauth_callback_port: manifest.oauth_callback_port,
+        requires_loopback_forward: false,
+        warnings: vec![format!(
+            "The {} check timed out before it could prove the install or sign-in state.",
+            manifest.binary
+        )],
+        status: HarnessCardStatus::NotInstalled,
+        capability: HarnessCapability::from_surface(manifest.surface),
+        popularity_rank: harness_popularity_rank(&manifest.id),
+        bundled: false,
+    }
+}
+
+fn finalize_probe(
+    manifest: &HarnessManifest,
+    mut probe: HarnessProbe,
+    bundled: Option<&BundledEngineSnapshot>,
+) -> HarnessProbe {
+    probe.capability = HarnessCapability::from_surface(manifest.surface);
+    probe.popularity_rank = harness_popularity_rank(&manifest.id);
+    if let Some(engine) = bundled.filter(|engine| engine.healthy) {
+        // The bundled engine is the harness: no PATH binary is needed.
+        probe.bundled = true;
+        probe.binary = HarnessBinaryState::Found;
+        probe
+            .warnings
+            .retain(|warning| !warning.contains("not installed"));
+        if engine.connected_providers.is_empty() {
+            probe.auth = HarnessAuthState::Missing;
+            probe.auth_detail =
+                "The bundled engine is running; connect a provider to use it.".to_owned();
+            probe.readiness = HarnessReadiness::AuthRequired;
+        } else {
+            probe.auth = HarnessAuthState::Configured;
+            probe.auth_detail =
+                "The bundled engine is running with a connected provider. No key was read."
+                    .to_owned();
+            probe.auth_providers = engine
+                .connected_providers
+                .iter()
+                .map(|name| name.chars().take(60).collect())
+                .collect();
+            probe.readiness = HarnessReadiness::Ready;
+        }
+    }
+    probe.status = match (probe.binary, probe.readiness) {
+        (HarnessBinaryState::Found, HarnessReadiness::Ready) => HarnessCardStatus::Ready,
+        (HarnessBinaryState::Found, _) => HarnessCardStatus::InstalledNeedsSignin,
+        _ => HarnessCardStatus::NotInstalled,
+    };
+    probe
+}
+
+async fn probe_harness_unbounded(
+    manifest: &HarnessManifest,
+    target: &HarnessProbeTarget,
+    runner: Arc<dyn CommandRunner>,
+) -> HarnessProbe {
     let target_kind = target.kind();
     let binary_argv = vec![manifest.binary.clone(), "--version".to_owned()];
     let binary_result = run_argv(target, runner.clone(), &binary_argv, PROBE_TIMEOUT).await;
@@ -183,12 +404,13 @@ pub async fn probe_harness(
         Err(error) => classify_binary_error(manifest, &error, target_kind),
     };
 
-    let (auth, auth_detail) = if matches!(binary, HarnessBinaryState::Found) {
+    let (auth, auth_detail, auth_providers) = if matches!(binary, HarnessBinaryState::Found) {
         probe_auth(manifest, target, runner).await
     } else {
         (
             HarnessAuthState::Unknown,
             "Skipped because the harness binary was not found.".to_owned(),
+            Vec::new(),
         )
     };
 
@@ -204,8 +426,8 @@ pub async fn probe_harness(
     }
     if matches!(auth, HarnessAuthState::Unknown) && matches!(binary, HarnessBinaryState::Found) {
         warnings.push(
-            "The sign-in state cannot be checked non-interactively; Connect starts the harness \
-             sign-in."
+            "The sign-in state cannot be checked non-interactively; Connect opens the harness \
+             sign-in in a terminal and re-checks when it exits."
                 .to_owned(),
         );
     }
@@ -239,10 +461,15 @@ pub async fn probe_harness(
         version,
         auth,
         auth_detail,
+        auth_providers,
         readiness,
         oauth_callback_port: manifest.oauth_callback_port,
         requires_loopback_forward,
         warnings,
+        status: HarnessCardStatus::NotInstalled,
+        capability: HarnessCapability::from_surface(manifest.surface),
+        popularity_rank: harness_popularity_rank(&manifest.id),
+        bundled: false,
     }
 }
 
@@ -349,13 +576,14 @@ async fn probe_auth(
     manifest: &HarnessManifest,
     target: &HarnessProbeTarget,
     runner: Arc<dyn CommandRunner>,
-) -> (HarnessAuthState, String) {
+) -> (HarnessAuthState, String, Vec<String>) {
     let Some(argv) = safe_auth_probe_argv(manifest) else {
         return (
             HarnessAuthState::Unknown,
-            "This harness has no safe non-interactive auth check; Connect starts the harness \
-             sign-in."
+            "This harness has no safe non-interactive auth check; Connect opens its sign-in in \
+             a terminal."
                 .to_owned(),
+            Vec::new(),
         );
     };
     let output = match run_argv(target, runner, &argv, PROBE_TIMEOUT).await {
@@ -363,13 +591,15 @@ async fn probe_auth(
         Err(error) => {
             let detail = match error.code {
                 SpiritErrorCode::RemoteTimeout => {
-                    "The sign-in status check timed out; Connect starts the harness sign-in."
+                    "The sign-in status check timed out; Connect opens the harness sign-in in a \
+                         terminal."
                         .to_owned()
                 }
-                _ => "The sign-in status check could not run; Connect starts the harness sign-in."
+                _ => "The sign-in status check could not run; Connect opens the harness sign-in in a \
+                     terminal."
                     .to_owned(),
             };
-            return (HarnessAuthState::Unknown, detail);
+            return (HarnessAuthState::Unknown, detail, Vec::new());
         }
     };
 
@@ -386,7 +616,9 @@ async fn probe_auth(
     if missing_marker {
         return (
             HarnessAuthState::Missing,
-            "No stored sign-in was reported; Connect starts the harness sign-in.".to_owned(),
+            "No stored sign-in was reported; Connect opens the harness sign-in in a terminal."
+                .to_owned(),
+            Vec::new(),
         );
     }
     let configured = match manifest.binary.as_str() {
@@ -397,18 +629,65 @@ async fn probe_auth(
         _ => false,
     };
     if configured {
+        let providers = if manifest.binary == "opencode" {
+            parse_auth_list_providers(&output.stdout_text())
+        } else {
+            Vec::new()
+        };
         (
             HarnessAuthState::Configured,
             "A stored sign-in was reported. No key or token value was read.".to_owned(),
+            providers,
         )
     } else {
         (
             HarnessAuthState::Unknown,
-            "The sign-in status could not be proven non-interactively; Connect starts the \
-             harness sign-in."
+            "The sign-in status could not be proven non-interactively; Connect opens the \
+             harness sign-in in a terminal."
                 .to_owned(),
+            Vec::new(),
         )
     }
+}
+
+/// Parses the provider names out of `opencode auth list`: one `●  <Provider> <type>` bullet
+/// per stored sign-in. ANSI escapes are dropped; the trailing credential-type word is
+/// dropped; names are capped. No key or token value is ever in this output.
+#[must_use]
+pub fn parse_auth_list_providers(text: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for line in text.lines() {
+        let Some((_, rest)) = line.split_once('●') else {
+            continue;
+        };
+        let mut cleaned = String::new();
+        let mut chars = rest.chars().peekable();
+        while let Some(c) = chars.next() {
+            if c == '\u{1b}' {
+                for next in chars.by_ref() {
+                    if next.is_ascii_alphabetic() {
+                        break;
+                    }
+                }
+            } else if !c.is_control() {
+                cleaned.push(c);
+            }
+        }
+        let mut words: Vec<&str> = cleaned.split_whitespace().collect();
+        if words.len() > 1
+            && matches!(
+                words[words.len() - 1].to_ascii_lowercase().as_str(),
+                "oauth" | "api" | "wellknown" | "key" | "env"
+            )
+        {
+            words.pop();
+        }
+        let name: String = words.join(" ").chars().take(60).collect();
+        if !name.is_empty() && !out.contains(&name) {
+            out.push(name);
+        }
+    }
+    out
 }
 
 /// The only auth checks StackSpirit runs on its own. Every one prints provider names or
@@ -464,8 +743,11 @@ async fn run_argv(
             target: destination,
             options,
         } => {
+            // A non-login SSH shell lacks the user-local install directories, so probe
+            // through the same PATH-extending wrapper the engine uses.
+            let wrapped = crate::ssh::with_user_bin_path(argv);
             SshRemote::new(runner, destination.clone(), options.clone())
-                .run_with_timeout(argv, timeout)
+                .run_with_timeout(&wrapped, timeout)
                 .await
         }
     }
@@ -583,6 +865,10 @@ pub struct HarnessConnectPlan {
     pub auth_command: Option<String>,
     /// Exact local `ssh` or direct command to spawn for sign-in.
     pub auth_spec: Option<CommandSpec>,
+    /// The same sign-in as a PTY command for the embedded terminal: direct on this Mac,
+    /// `ssh -tt` to the Home VPS. Carries the human's keystrokes, OAuth device codes and
+    /// pasted keys; it is never captured or parsed.
+    pub login_spec: Option<CommandSpec>,
     /// Automatic temporary loopback forward for a remote OAuth callback.
     pub forward: Option<LoopbackForwardPlan>,
 }
@@ -631,6 +917,7 @@ pub fn build_connect_plan(
     let mut auth_argv = None;
     let mut auth_command = None;
     let mut auth_spec = None;
+    let mut login_spec = None;
     if matches!(probe.binary, HarnessBinaryState::Found) {
         if let Some(argv) = parse_auth_argv(&manifest.auth_cmd)? {
             let spec = match target {
@@ -642,6 +929,15 @@ pub fn build_connect_plan(
                     options,
                 } => ssh_command(destination, options, &argv, AUTH_TIMEOUT)?,
             };
+            login_spec = Some(match target {
+                HarnessProbeTarget::Local => {
+                    CommandSpec::new(argv[0].clone(), argv[1..].to_vec()).with_timeout(AUTH_TIMEOUT)
+                }
+                HarnessProbeTarget::HomeVps {
+                    target: destination,
+                    options,
+                } => ssh_command_with_pty(destination, options, &argv, AUTH_TIMEOUT)?,
+            });
             auth_command = Some(manifest.auth_cmd.trim().to_owned());
             auth_argv = Some(argv);
             auth_spec = Some(spec);
@@ -667,8 +963,33 @@ pub fn build_connect_plan(
         auth_argv,
         auth_command,
         auth_spec,
+        login_spec,
         forward,
     })
+}
+
+/// Turns the exit of the embedded-terminal login into a typed result.
+///
+/// Exit `0` is only *a* success signal: callers must still re-probe and show `connected`
+/// only when the probe proves it. Any other exit, or a terminal killed without a code,
+/// is a typed `refused` error that never marks a provider connected.
+///
+/// # Errors
+/// `refused` for a non-zero or unknown exit status.
+pub fn classify_login_exit(manifest_name: &str, exit_code: Option<i32>) -> Result<(), SpiritError> {
+    match exit_code {
+        Some(0) => Ok(()),
+        Some(code) => Err(SpiritError::new(
+            SpiritErrorCode::Refused,
+            format!("{manifest_name} sign-in exited with status {code}"),
+        )
+        .with_hint("Press Connect to try again; the sign-in output stays in the terminal.")),
+        None => Err(SpiritError::new(
+            SpiritErrorCode::Refused,
+            format!("{manifest_name} sign-in ended without an exit status"),
+        )
+        .with_hint("The terminal was closed before the sign-in finished. Press Connect to retry.")),
+    }
 }
 
 /// Parses a manifest `auth_cmd` into a shell-free argv.
@@ -714,6 +1035,175 @@ pub fn parse_auth_argv(auth_cmd: &str) -> Result<Option<Vec<String>>, SpiritErro
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::harnesses::manifest::builtin_harnesses;
+    use crate::ssh::FakeCommandRunner;
+
+    fn manifest(id: &str) -> HarnessManifest {
+        builtin_harnesses()
+            .into_iter()
+            .find(|m| m.id == id)
+            .unwrap()
+    }
+
+    /// A runner whose commands never finish.
+    struct HangRunner;
+
+    #[async_trait::async_trait]
+    impl CommandRunner for HangRunner {
+        async fn run(&self, _spec: &CommandSpec) -> Result<CommandOutput, SpiritError> {
+            tokio::time::sleep(Duration::from_secs(3600)).await;
+            Ok(CommandOutput::ok(""))
+        }
+    }
+
+    fn missing_runner() -> Arc<dyn CommandRunner> {
+        Arc::new(FakeCommandRunner::new(vec![CommandOutput::fail(
+            127,
+            "not found",
+        )]))
+    }
+
+    fn engine(providers: &[&str], healthy: bool) -> BundledEngineSnapshot {
+        BundledEngineSnapshot {
+            healthy,
+            connected_providers: providers.iter().map(|p| (*p).to_owned()).collect(),
+        }
+    }
+
+    #[tokio::test]
+    async fn bundled_opencode_is_ready_with_a_connected_provider() {
+        let probe = probe_harness_with_bundled(
+            &manifest("opencode"),
+            &HarnessProbeTarget::Local,
+            missing_runner(),
+            Some(&engine(&["DeepSeek"], true)),
+        )
+        .await;
+        assert_eq!(probe.status, HarnessCardStatus::Ready);
+        assert!(probe.bundled && probe.ready());
+        assert_eq!(probe.binary, HarnessBinaryState::Found);
+        assert_eq!(probe.auth_providers, vec!["DeepSeek"]);
+        assert!(probe.warnings.iter().all(|w| !w.contains("not installed")));
+    }
+
+    #[tokio::test]
+    async fn bundled_opencode_without_a_provider_needs_signin_not_install() {
+        let probe = probe_harness_with_bundled(
+            &manifest("opencode"),
+            &HarnessProbeTarget::Local,
+            missing_runner(),
+            Some(&engine(&[], true)),
+        )
+        .await;
+        assert_eq!(probe.status, HarnessCardStatus::InstalledNeedsSignin);
+    }
+
+    #[tokio::test]
+    async fn bundled_state_never_applies_to_an_unhealthy_engine_or_other_harnesses() {
+        let unhealthy = probe_harness_with_bundled(
+            &manifest("opencode"),
+            &HarnessProbeTarget::Local,
+            missing_runner(),
+            Some(&engine(&["DeepSeek"], false)),
+        )
+        .await;
+        assert_eq!(unhealthy.status, HarnessCardStatus::NotInstalled);
+        let other = probe_harness_with_bundled(
+            &manifest("codex"),
+            &HarnessProbeTarget::Local,
+            missing_runner(),
+            Some(&engine(&["DeepSeek"], true)),
+        )
+        .await;
+        assert_eq!(other.status, HarnessCardStatus::NotInstalled);
+        assert!(!other.bundled);
+    }
+
+    #[tokio::test]
+    async fn a_hung_probe_resolves_within_its_deadline() {
+        let started = std::time::Instant::now();
+        let probe = probe_harness_bounded(
+            &manifest("claude-code"),
+            &HarnessProbeTarget::Local,
+            Arc::new(HangRunner),
+            None,
+            Duration::from_millis(80),
+        )
+        .await;
+        assert!(started.elapsed() < Duration::from_secs(5));
+        assert_eq!(probe.status, HarnessCardStatus::NotInstalled);
+        assert!(probe.warnings.iter().any(|w| w.contains("timed out")));
+    }
+
+    #[tokio::test]
+    async fn a_hung_probe_still_reports_bundled_ready() {
+        let probe = probe_harness_bounded(
+            &manifest("opencode"),
+            &HarnessProbeTarget::Local,
+            Arc::new(HangRunner),
+            Some(&engine(&["OpenCode Free"], true)),
+            Duration::from_millis(80),
+        )
+        .await;
+        assert_eq!(probe.status, HarnessCardStatus::Ready);
+    }
+
+    #[tokio::test]
+    async fn unproven_signin_is_installed_needs_signin() {
+        let runner = Arc::new(FakeCommandRunner::new(vec![
+            CommandOutput::ok("1.0.0\n"),
+            CommandOutput::ok("nothing recognisable\n"),
+        ]));
+        let probe = probe_harness(&manifest("opencode"), &HarnessProbeTarget::Local, runner).await;
+        assert_eq!(probe.status, HarnessCardStatus::InstalledNeedsSignin);
+    }
+
+    #[tokio::test]
+    async fn home_probe_extends_path_for_user_local_installs() {
+        let target = SshTarget::new("owner", "192.0.2.10", 22).unwrap();
+        let options = SshOptions::new("/tmp/known_hosts");
+        let runner = Arc::new(FakeCommandRunner::new(vec![CommandOutput::fail(127, "")]));
+        let probe = probe_harness(
+            &manifest("opencode"),
+            &HarnessProbeTarget::HomeVps { target, options },
+            runner.clone(),
+        )
+        .await;
+        assert_eq!(probe.status, HarnessCardStatus::NotInstalled);
+        let call = runner.last_call().unwrap().args.join(" ");
+        assert!(
+            call.contains(".local/bin")
+                && call.contains(".cargo/bin")
+                && call.contains("/opt/homebrew/bin")
+        );
+    }
+
+    #[test]
+    fn capability_badges_and_popularity_order() {
+        assert_eq!(
+            HarnessCapability::from_surface(HarnessSurface::OrchestratorAndWorkers).badge(),
+            "Orchestrator + Workers"
+        );
+        assert_eq!(
+            HarnessCapability::from_surface(HarnessSurface::WorkersOnlyTerminal).badge(),
+            "Workers"
+        );
+        let ranks: Vec<u32> = [
+            "claude-code",
+            "codex",
+            "cursor",
+            "antigravity",
+            "opencode",
+            "gemini-cli",
+            "grok-build",
+        ]
+        .iter()
+        .map(|id| harness_popularity_rank(id))
+        .collect();
+        assert_eq!(ranks, vec![0, 1, 2, 3, 4, 5, 6]);
+        assert_eq!(harness_popularity_rank("cursor-cli"), 2);
+        assert_eq!(harness_popularity_rank("my-custom"), 7);
+    }
 
     #[test]
     fn auth_argv_is_shell_free() {
@@ -735,6 +1225,25 @@ mod tests {
         ] {
             assert!(parse_auth_argv(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn auth_list_names_are_parsed_without_credential_types() {
+        let text = "Credentials\n\u{1b}[90m●\u{1b}[0m  OpenAI oauth\n●  Anthropic api\n●  Anthropic api\n●  OpenRouter\n";
+        assert_eq!(
+            parse_auth_list_providers(text),
+            vec!["OpenAI", "Anthropic", "OpenRouter"]
+        );
+        assert!(parse_auth_list_providers("0 credentials").is_empty());
+    }
+
+    #[test]
+    fn login_exit_is_typed() {
+        assert!(classify_login_exit("OpenCode", Some(0)).is_ok());
+        let failed = classify_login_exit("OpenCode", Some(1)).unwrap_err();
+        assert_eq!(failed.code, SpiritErrorCode::Refused);
+        assert!(failed.message.contains("status 1"));
+        assert!(classify_login_exit("OpenCode", None).is_err());
     }
 
     #[test]

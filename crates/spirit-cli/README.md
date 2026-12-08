@@ -1,7 +1,7 @@
 # `spirit` CLI
 
 The thin command line over [`spirit-core`](../spirit-core). It reuses the core host
-store, SSH runner, `VowpClient` fixture client and view models. It has no Tauri,
+store, SSH runner, `StackspiritClient` fixture client and view models. It has no Tauri,
 React, desktop-app or Web dependency.
 
 ```sh
@@ -24,7 +24,7 @@ spirit [--json] [--fixtures] [--fixture <SCENARIO>] [--host <HOST>] <COMMAND>
 | `spirit host show [HOST]` | Show one host profile |
 | `spirit host remove [HOST]` | Remove one host profile |
 | `spirit host trust [HOST] --fingerprint SHA256:...` | Re-scan, verify the fingerprint, and install the app-private `known_hosts` entry |
-| `spirit host probe [HOST]` | Run the read-only reachability, auth, VOWP and snapshot probe |
+| `spirit host probe [HOST]` | Run the read-only reachability, auth, STACKSPIRIT and snapshot probe |
 | `spirit host connect [HOST]` | Connect once and print a connection snapshot |
 | `spirit host disconnect [HOST]` | Report a disconnected CLI connection |
 | `spirit fleet [--project <NAME>]` | Read the fleet view |
@@ -85,7 +85,7 @@ reported as a conflict, not silently accepted.
 ## Fixture mode
 
 Pass `--fixtures` to preview against `spirit-core`'s documented golden documents. No
-host, network, keychain or `~/.vowp` is touched. The command prints a `fixture data`
+host, network, keychain or `~/.stackspirit` is touched. The command prints a `fixture data`
 banner on stderr and still emits real JSON on stdout:
 
 ```sh
@@ -131,6 +131,6 @@ before the CLI error path.
 - No provider key is accepted, read, logged or written. `engine status` reports only the
   saved engine choice/model id and explicitly says the keychain was not read.
 - No Tauri, React or desktop-app imports.
-- No `.env`, `~/.vowp`, VOWP database, session log or lease is read.
+- No `.env`, `~/.stackspirit`, STACKSPIRIT database, session log or lease is read.
 - Tests inject `FakeCommandRunner` and use temporary config directories; they perform no
   real SSH and no real keychain access.

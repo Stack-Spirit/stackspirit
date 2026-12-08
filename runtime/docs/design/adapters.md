@@ -1,7 +1,7 @@
 # adapters.md — driving harnesses headlessly
 
 Used by the adapter implementations and their callers.
-Types are in `types.md` §12 (trait, `StartInput`, `RunSummary`, `AdapterError`) and §5 (events). Crate API: `crates/vowp-adapters.md`.
+Types are in `types.md` §12 (trait, `StartInput`, `RunSummary`, `AdapterError`) and §5 (events). Crate API: `crates/stackspirit-adapters.md`.
 Rules that never bend (design summary §1): stock binaries, official headless JSON modes, **no TUI scraping, no keystrokes, no credential handling**.
 
 Observed facts below come from real harness runs (Claude Code 2.1.319 `stream-json`, opencode 2.0.28 `run --format json`).
@@ -21,7 +21,7 @@ Observed facts below come from real harness runs (Claude Code 2.1.319 `stream-js
   `Limit` (classified limit), `Error`, `Interrupted` (stop/interrupt requested by caller), `Crash` (killed by signal / no result line and non-zero exit),
   `MaxTurns` (harness said so). A `LimitEvent`/`ErrorEvent` event precedes the `TurnEnded` when applicable; a `CostEvent` is emitted at end of run
   (claude) or per step (opencode) *before* `TurnEnded`.
-- **Framing is core's, not the adapter's.** Adapters never emit `SessionExecutor` or `TurnStarted`. Core (`run_turn`, crates/vowp-core.md §3) appends, in this order: `session.executor{attach}` → `turn.started` → `user.message` → the adapter's events → (`cost`, `limit`|`error`, `turn.ended` as emitted by the adapter; core appends a missing `turn.ended` itself) → `session.executor{detach}` (carrying `RunSummary.native_session_id`). The adapter's terminal `TurnEnded` is still mandatory on every exit path.
+- **Framing is core's, not the adapter's.** Adapters never emit `SessionExecutor` or `TurnStarted`. Core (`run_turn`, crates/stackspirit-core.md §3) appends, in this order: `session.executor{attach}` → `turn.started` → `user.message` → the adapter's events → (`cost`, `limit`|`error`, `turn.ended` as emitted by the adapter; core appends a missing `turn.ended` itself) → `session.executor{detach}` (carrying `RunSummary.native_session_id`). The adapter's terminal `TurnEnded` is still mandatory on every exit path.
 - `stop()` is idempotent: SIGTERM to the process group, wait up to 3 s, SIGKILL; a second call is a no-op returning `Ok`.
   `interrupt()`: SIGINT to the group, then `stop()` if the child is still alive after 5 s. Both set `Interrupted` so `wait()` reports `outcome = Killed`.
 - `wait()` blocks until exit and thread joins; calling it again returns a clone of the stored summary.
@@ -42,7 +42,7 @@ Observed facts below come from real harness runs (Claude Code 2.1.319 `stream-js
 The three built-in adapters are wrapped in a per-spawn resolver. Each `Adapter::start`
 resolves the configured value immediately before building the real adapter, and
 `Adapter::probe` resolves for its check, in this order
-(`vowp_core::deps::resolve_harness_binary`):
+(`stackspirit_core::deps::resolve_harness_binary`):
 
 1. **Configured multi-component path** (`[harnesses.<name>].binary = "/opt/harness/bin/opencode"`):
    use it while it is an executable regular file. It wins over `PATH`.
@@ -126,7 +126,7 @@ Every line is one JSON object with `type`. `session_id` appears on every message
 |---|---|---|
 | `{"type":"system","subtype":"init",…}` | first line | **no event** (framing — `session.executor` attach/detach and `turn.started` — is owned by core, see below). Records `session_id` as the native id (exposed as `RunSummary.native_session_id` and in every later event's `source.native_session_id`). Also records `model` from `init.model` (used for later events' `source.model`). Other `system` subtypes (`hook_*`, `status`, …) → `Note{text: "system:<subtype>"}` only when `subtype` is not `init`; ignore if noisy (`hook_started`, `hook_response`). |
 | `{"type":"assistant","message":{content:[…]}}` | each content block, in order | `text` → `AssistantMessage{text}` (skip empty); `thinking` → `AssistantReasoning{text: thinking}` **only if `thinking` is non-empty** (the sample shows `"thinking":""` with an opaque `signature`; the signature is never stored) ; `tool_use{id,name,input}` → `ToolCall{call_id:id, name, input}` |
-| `{"type":"user","message":{content:[{type:"tool_result",tool_use_id,content,is_error?}]}}` | each tool_result block | `ToolResult{call_id: tool_use_id, ok: !is_error.unwrap_or(false), output / output_ref}` — `content` is a **string or an array of `{type:"text",text}` blocks** (both seen): join text blocks with `\n`. Adapters always emit `output: Some(full text)` and never `output_ref`: the session layer (`vowp-store` `SessionLog::append`) spills outputs > 8192 bytes to `blobs/<sha256>` and rewrites the payload. |
+| `{"type":"user","message":{content:[{type:"tool_result",tool_use_id,content,is_error?}]}}` | each tool_result block | `ToolResult{call_id: tool_use_id, ok: !is_error.unwrap_or(false), output / output_ref}` — `content` is a **string or an array of `{type:"text",text}` blocks** (both seen): join text blocks with `\n`. Adapters always emit `output: Some(full text)` and never `output_ref`: the session layer (`stackspirit-store` `SessionLog::append`) spills outputs > 8192 bytes to `blobs/<sha256>` and rewrites the payload. |
 | `{"type":"user",…}` with `text` blocks (replayed user text) | | ignored |
 | `{"type":"rate_limit_event","rate_limit_info":{status,resetsAt,rateLimitType,unifiedWindows,…}}` | `status == "rejected"` | `LimitEvent{kind: Quota, provider: "claude", resets_at: <§2.4>, message: "rate_limit_event rejected: <rateLimitType>"}`; remembered as `pending_limit` so `finish()` can set `RunSummary.limit` |
 | same | `status == "allowed_warning"` | `Note{text: "claude usage warning: <rateLimitType> utilization <u>"}` |
@@ -194,7 +194,7 @@ Preference order for `LimitEvent.resets_at` / `RunSummary.limit.resets_at`:
 ### 2.6 Importer (nice-to-have, v0.1.x)
 
 `vowp session watch` reads `~/.claude/projects/**/<uuid>.jsonl` transcripts. Not part of the adapter run path; the
-`claude_code::import_transcript(path, tz_offset_minutes) -> Result<Vec<HarnessEvent>, AdapterError>` parser reusing the same message mapping is specified in `crates/vowp-adapters.md` §5 as **optional**. The core importer (`crates/vowp-core.md` §3, `ClaudeTranscriptImporter::scan_once`) owns directory scanning and byte offsets and calls this parser per file.
+`claude_code::import_transcript(path, tz_offset_minutes) -> Result<Vec<HarnessEvent>, AdapterError>` parser reusing the same message mapping is specified in `crates/stackspirit-adapters.md` §5 as **optional**. The core importer (`crates/stackspirit-core.md` §3, `ClaudeTranscriptImporter::scan_once`) owns directory scanning and byte offsets and calls this parser per file.
 
 ---
 
@@ -408,7 +408,7 @@ ok = [0]
 
 ---
 
-## 5. Classification (`vowp_adapters::classify`)
+## 5. Classification (`stackspirit_adapters::classify`)
 
 Used by all adapters and by core (gate output, probe results).
 
@@ -526,7 +526,7 @@ Missing binary → `ProbeResult{ok:false, version:None, path:None, detail:"binar
 
 ## 9. Fixtures and fake harnesses
 
-Location: `crates/vowp-adapters/tests/fixtures/` and `tests/fakes/`. All fixtures are sanitised (no secrets; cwd `/home/user/project`; ids shortened where needed).
+Location: `crates/stackspirit-adapters/tests/fixtures/` and `tests/fakes/`. All fixtures are sanitised (no secrets; cwd `/home/user/project`; ids shortened where needed).
 
 | Fixture | Origin | Content |
 |---|---|---|
@@ -572,7 +572,7 @@ pinned subset from §10 and reads:
 (hang mode writes a spawned child pid here, for the process-group test). It never calls a model,
 a real ACP server or the network.
 
-### 9.1 Test index (names are defined in `crates/vowp-adapters.md` §9; summary)
+### 9.1 Test index (names are defined in `crates/stackspirit-adapters.md` §9; summary)
 
 - classify: every row of §2.3 and §3.3 table, `parse_reset_time` examples of §5.2, redaction, precedence, status shortcuts, exit gating (talks-about-limit with exit 0 is Ok).
 - claude: fixtures → expected event sequences; argv recorded by the fake equals §2.1 exactly (prompt absent from argv, present on stdin); `--resume`/`--session-id`; `rate_limit_event` rejected → Limit with `resets_at`; stop/interrupt kills the process group (child pid dead).
@@ -678,7 +678,7 @@ AdapterCapabilities {
 
 ### 10.6 Tests
 
-`crates/vowp-adapters/tests/acp.rs` against `tests/fakes/fake_acp.py`: clean event order and
+`crates/stackspirit-adapters/tests/acp.rs` against `tests/fakes/fake_acp.py`: clean event order and
 request log, accumulated message, tool call/result/file change, plan, tokens-only cost, clean
 stop reason, permission refusal with no approval option, exit-without-result, malformed JSON,
 unknown method (+ `-32601`), a JSON-RPC quota error, `stop()` killing the process group, extra

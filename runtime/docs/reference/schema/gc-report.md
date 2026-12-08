@@ -106,7 +106,7 @@ Exported by `stackspirit schema GcReport` and generated from the protocol types 
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "Output of `vowp gc`.",
+  "description": "Output of `stackspirit gc`.",
   "properties": {
     "classes": {
       "description": "Totals per class.",

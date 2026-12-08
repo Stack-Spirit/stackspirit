@@ -1,9 +1,9 @@
 # Handoff: StackSpirit desktop UI redesign (Meadow shell)
 
 Read this first if you are picking up the desktop UI, the brand, or the next integration
-steps. Last updated 2026-11-28. It records the decisions the owner made in the design
+steps. Last updated 2026-12-05. It records the decisions the owner made in the design
 sessions, what is real versus preview, and what to do next. `AGENTS.md` still applies
-(Rust core owns host/SSH/VOWP logic, UI calls go through `SpiritBridge`, no secrets).
+(Rust core owns host/SSH/StackSpirit logic, UI calls go through `SpiritBridge`, no secrets).
 
 ## 1. Where things are
 
@@ -14,7 +14,9 @@ sessions, what is real versus preview, and what to do next. `AGENTS.md` still ap
 | Shell unit tests | `packages/spirit-ui/src/test/next/nextShell.test.tsx` |
 | Composer, hero and context meter | `packages/spirit-ui/src/next/{ComposerBar,EmptyHero,ContextMeter}.tsx` |
 | Composer unit tests | `packages/spirit-ui/src/test/next/composer.test.tsx` |
-| Universal Harness Registry | `packages/spirit-ui/src/next/HarnessesPanel.tsx` (Settings → Advanced → **Harnesses**); `SpiritBridge.harnesses` in `packages/spirit-ui/src/bridge/SpiritBridge.ts`; DTOs in `packages/spirit-ui/src/bridge/wire.ts`; tests in `packages/spirit-ui/src/test/next/{harnessesPanel,harnessSettings}.test.tsx`; contract [`HARNESSES.md`](HARNESSES.md) |
+| Settings rail | `packages/spirit-ui/src/next/{SettingsView,settingsSections}.tsx` — seven top-level items: General, Account, Server & Machines, Harnesses, Your CLIs, Your MCPs, Connect to StackSpirit |
+| Universal Harness Registry | `packages/spirit-ui/src/next/HarnessesPanel.tsx` (Settings → **Harnesses**); `SpiritBridge.harnesses` in `packages/spirit-ui/src/bridge/SpiritBridge.ts`; DTOs in `packages/spirit-ui/src/bridge/wire.ts`; tests in `packages/spirit-ui/src/test/next/{harnessesPanel,harnessSettings}.test.tsx`; contract [`HARNESSES.md`](HARNESSES.md) |
+| Settings tools and connect | `packages/spirit-ui/src/next/{YourToolsPanel,ConnectStackSpiritPanel}.tsx` (`YourToolsPanel.tsx` exports `YourClisPanel` and `YourMcpsPanel`; Settings → **Your CLIs** / **Your MCPs** / **Connect to StackSpirit**); `SpiritBridge.scanClis`, `loadCachedClis`, `rescanClis`, `listHarnessMcps`, `toggleHarnessMcp`; `ConnectStackSpiritPanel` reuses `REMOTE_MCP_URL`/`McpMode` from `CliMcpConnectPanel.tsx` |
 | Harness core and host adapter | `crates/spirit-core/src/harnesses/`, `apps/spirit-desktop/src/bridge/TauriBridge.ts`, `apps/spirit-desktop/src-tauri/src/harnesses.rs` |
 | Shell e2e + axe | `apps/spirit-desktop/e2e/next-shell.spec.ts` |
 | Brand sheet, logo sources, icon builders | `design/brand/` (see its `README.md`) |
@@ -73,10 +75,10 @@ SSH), "Local" for this Mac. Not VM/AOM.
 session shows its transport with a read-only chip (green **Server · name**, blue
 **Local · this Mac**), and an explicit chat **Host** control moves a session between
 Server and Local. The session log always lives on the server. Local global/project chat
-is live; the owner wants **Local by default later**, once the live Mac check of VOWP's
+is live; the owner wants **Local by default later**, once the live Mac check of StackSpirit's
 local orchestrator passes, so agents get local-machine context.
-- Server chat transport is decision **A** (2026-11-19): wait for VOWP `0.5`'s
-  `vowp orchestrator endpoint`; the app-owned SSH forward is **not approved**; Local chat
+- Server chat transport is decision **A** (2026-11-19): wait for StackSpirit `0.5`'s
+  `stackspirit orchestrator endpoint`; the app-owned SSH forward is **not approved**; Local chat
   on the bundled engine is the working path. Revisit only if the owner asks.
 
 **Several servers (Pooled-Compute + Failover Clusters)**: independent by default (sidebar
@@ -85,21 +87,21 @@ cluster"**:
 - Pick **1 Home server** (source of truth for the global orchestrator, databases and
   session logs) and **1+ Worker/Backup servers**.
 - **Combined cluster compute (not passive standby):** Worker servers are enrolled as
-  active VOWP agent nodes (`vowp node enroll` + `vowp agent enroll` + `vowp agent service
+  active StackSpirit agent nodes (`stackspirit node enroll` + `stackspirit agent enroll` + `stackspirit agent service
   install --now`) with `[offload] enabled = true`, `default_placement = "any"`, and
   `result_transport = "bundle"` so ready worker jobs spread across **both** the Home and
   all Worker servers simultaneously. Two identical 4-worker (or 8-worker) servers run up
-  to **8 (or 16) concurrent workers**. The owner decision expected VOWP `0.5` Slice 6
+  to **8 (or 16) concurrent workers**. The owner decision expected StackSpirit `0.5` Slice 6
   pooled cluster capacity to back this; `0.5` is not installed yet, so pooled numbers are
   computed from Home and the online workers (see §5 step 7). The sidebar Server card and
   Server page display combined cluster Load, combined active/max workers (`home +
   workers`), and per-server health/node map.
-- **Hot backup & Home promotion:** Home also runs scheduled `vowp backup` snapshots to the
+- **Hot backup & Home promotion:** Home also runs scheduled `stackspirit backup` snapshots to the
   Worker/Backup server(s), and StackSpirit provides an explicit, confirmation-gated
-  **"Promote backup to Home"** action (`vowp backup --restore` + `vowp up` + repointing
-  active Home). It requires the old Home to answer `vowp down --drain` before anything is
+  **"Promote backup to Home"** action (`stackspirit backup --restore` + `stackspirit up` + repointing
+  active Home). It requires the old Home to answer `stackspirit down --drain` before anything is
   restored, so a completely unreachable Home is not yet supported (see §5 step 7).
-  Matches VOWP's one-home/one-lease rule.
+  Matches StackSpirit's one-home/one-lease rule.
 
 **SSH and secrets** (security model the owner approved)
 - Keep the existing OpenSSH model in `crates/spirit-core/src/ssh` (system `ssh`,
@@ -110,12 +112,12 @@ cluster"**:
   in once, installs a fresh key, optionally turns off password login, and forgets the
   password. Never saved, never shown to the AI.
 - Provider keys **may** now live on the server (this replaces the old "keys never leave
-  the Mac" rule), **reusing VOWP's `vowp secret` vault (`set` over verified SSH stdin,
+  the Mac" rule), **reusing StackSpirit's `stackspirit secret` vault (`set` over verified SSH stdin,
   `ls --json` returning only `name` + `last4`, `rm --yes`, `upgrade` / v0.5 encrypted-at-rest
   vault)** — never invent a second custom secret store in StackSpirit. Keys are sent only
   over the verified SSH connection on **stdin** (never argv or logs), never visible to the
   AI (which only sees names / "stored ✓"), and automatically `[REDACTED:<NAME>]`-scrubbed by
-  VOWP. Show a warning the user confirms before the first secret is stored, plus a list
+  StackSpirit. Show a warning the user confirms before the first secret is stored, plus a list
   with Revoke.
 - Legal/positioning: MIT "as is" covers liability; promise *design* in a `SECURITY.md`,
   not liability. A paid service needs its own terms (lawyer).
@@ -124,12 +126,25 @@ cluster"**:
 D4) and its free included models for the setup assistant, so it works with no provider
 or key. Free model availability is OpenCode's, so the UI must stay honest about it.
 
+### Surface identity (ss-264)
+
+Take over records a `desktop` surface labelled `StackSpirit Desktop · <node>` (holder
+`stackspirit`, new owner epoch); OpenCode surfaces are `opencode-desktop`, `opencode-cli` and
+`opencode-web`, and the legacy `opencode` kind displays as plain `OpenCode`. The chat header and
+the ownership banner show the qualified name. The canonical identity shape written for every
+session (`session_id`, `native_session_id`, `node`, surface kind and label, owner epoch, `cwd`,
+`project`) and the `stackspirit surface migrate-identity` rewrite are documented in
+`runtime/docs/concepts/surface-identity.md`. New orchestrators (`cloud`, `stackspirit`) follow
+that shape. Release returns the lease to `available`; the previous OpenCode surface is not
+re-installed as owner automatically (it re-acquires on its next heartbeat).
+
 ## 4. Real versus preview
 
 Real (store + bridge, works against a server): hosts, add-server wizard, connect and
 disconnect, fleet, capacity, inbox (answers via the classic inbox drawer), jobs and the
 lane board actions, capacity controls, sessions/.asif, raw document, engine and gates
-(Settings → Advanced, including the D6 local-orchestrator panel), errors and retry, and
+(Settings → **Server & Machines** → **Engine & capability checks**, including the D6
+local-orchestrator panel), errors and retry, and
 the setup assistant's one-time-password onboarding. That card scans the server's host
 keys, shows every `SHA256:` fingerprint and requires an explicit "I verified this
 fingerprint" confirmation; it then creates the app-owned ed25519 key (passphrase in the
@@ -141,16 +156,17 @@ detail, or `not_requested`), and the one-time password is cleared before the ins
 call, never rendered, logged, or stored. Only a verified key-only login is success.
 After a verified install the shell refreshes the hosts store, selects the saved
 `HostProfile`, and connects it automatically; a failed automatic connection stays in
-the error bar and the profile is still saved and retryable. Settings → **Password
-login** repeats the optional `PasswordAuthentication no` step for a saved server whose
-profile uses the app key. That retry also asks for a one-time server password because
-the current `spirit_core` install API needs one more password login to re-check the key
+the error bar and the profile is still saved and retryable.
+Settings → **Server & Machines** → **Password login** repeats the optional
+`PasswordAuthentication no` step for a saved server whose profile uses the app key. That
+retry also asks for a one-time server password because the current `spirit_core` install
+API needs one more password login to re-check the key
 and apply the sshd drop-in; it is cleared before the call and reports `disabled`,
 `not_supported` or `failed` exactly.
 
 The cluster path is implemented end to end on the desktop host (`ss-54`, `fe3146b`;
 `ss-55`, `58a37f2`, `04c9fdd`). `crates/spirit-core/src/cluster/mod.rs` owns the typed
-model and every VOWP command; `apps/spirit-desktop/src-tauri/src/commands/cluster.rs`
+model and every StackSpirit command; `apps/spirit-desktop/src-tauri/src/commands/cluster.rs`
 adapts the five Tauri commands (`cluster_form`, `cluster_health`, `cluster_promote`,
 `cluster_backup_policy`, `cluster_remove_worker`) to the optional
 `SpiritBridge.cluster` namespace (`form`, `health`, `promote`, `backupPolicy`,
@@ -164,47 +180,83 @@ local (dropping the stale pooled total) instead of dimming the fleet view, and s
 read entirely in preview. Preview mode therefore never shows a cluster or a pooled
 number: every `cluster` action returns typed `preview_unavailable`.
 
-Settings → Advanced → **Server secrets** lists, stores and revokes keys in VOWP's own
-vault (`ss-38`, `bf45d31`; `ss-34`, `def3538`; `ss-35`, `506d9d2`). A value is
-write-only: it leaves the app only over the verified SSH connection on stdin, after
-VOWP's hidden `value for <NAME>: ` prompt, and never through argv, the environment, a
+Settings → **Server & Machines** → **Server secrets** lists, stores and revokes keys in
+StackSpirit's own vault (`ss-38`, `bf45d31`; `ss-34`, `def3538`; `ss-35`, `506d9d2`). A
+value is write-only: it leaves the app only over the verified SSH connection on stdin, after
+StackSpirit's hidden `value for <NAME>: ` prompt, and never through argv, the environment, a
 log or an error. The card shows `name`, `•••• last4`, the update time and a storage-mode
 badge from the `mode` that `secret ls --json` reports (`basic`, `vault_user` or
 `encrypted`; an unknown safe token is shown verbatim, and the card says so when nothing is
 reported instead of guessing) (`ss-96`, `90c515b`). See [`SECURITY.md`](../SECURITY.md) for the exact path and limits.
 
-**Settings → Advanced → Harnesses is now reachable (`ss-155`).** The
-`packages/spirit-ui/src/next/HarnessesPanel.tsx` panel is mounted next to Engine &
-Models, with the app bridge and the connected Home VPS label/state passed from
-`SettingsView`. It lists the eight built-in presets plus valid custom manifests from
-`~/.stackspirit/harnesses/<id>.toml`, shows Embedded Chat versus Worker-Only and the
-API-key versus subscription terms note, and probes Local and the connected Home VPS.
-**One-click connect is still desktop-only:** the desktop host owns the shell-free
-sign-in child and the temporary loopback SSH forward; preview lists the built-in presets
-and returns a typed `preview_unavailable` for every probe, save, delete and connect, and
-the Web/read-only bridge omits `SpiritBridge.harnesses`. No harness key, token or
-password value is read or stored by this feature. See [`HARNESSES.md`](HARNESSES.md) for
-the registry, custom manifest format, probe/connect plan, loopback forward and limits.
+**Settings → Harnesses is mounted directly and reworked (`ss-155`; `ui-32`,
+`5644564f`; `ui-33b`).** The `packages/spirit-ui/src/next/HarnessesPanel.tsx` panel is
+mounted directly in `SettingsView` (not under an Advanced submenu), with the app bridge
+and the connected Home VPS label/state passed in. It lists the 25 built-in presets plus
+valid custom manifests from `~/.stackspirit/harnesses/<id>.toml`, orders cards by the
+shared popularity list (Claude Code, Codex, Cursor, Antigravity, OpenCode, Gemini CLI,
+Grok Build, then other built-ins, then custom), and gives each card an inline mark, one
+status line per target and an **Orchestrator + Workers** or **Workers** chip. The
+OpenCode card nests its provider manager; the top banner explains the StackSpirit MCP +
+worker model; **Add custom harness** sits beside **Ask Global Orchestrator / Local Chat
+to help add**. The panel probes Local and the connected Home VPS, shows **Check failed /
+Retry** for a bounded probe failure, and offers **Sign in** only when a harness is
+installed but needs auth; a missing Local binary shows its install command. **One-click
+connect (the card's Sign in action) is still desktop-only:** the desktop host owns the
+shell-free sign-in child and the temporary loopback SSH forward; preview lists the
+built-in presets and returns a typed `preview_unavailable` for every probe, save, delete
+and connect, and the Web/read-only bridge omits `SpiritBridge.harnesses`. No harness key,
+token or password value is read or stored by this feature. **Implemented; owner-run
+pending.** See
+[`HARNESSES.md`](HARNESSES.md) for the registry, custom manifest format, probe/connect
+plan, loopback forward and limits.
+
+**Settings → Your CLIs**, **Your MCPs** and **Connect to StackSpirit** (the ui-33b
+split, separated further by `ui-36`; implemented, owner-run pending). `YourClisPanel` is
+one CLI list with `Mac:` / `Server:` pills: it shows the saved scan (`loadCachedClis`),
+**Rescan** (`rescanClis`), **Set up / Fix in Chat** and **Add CLI**. `YourMcpsPanel` lists
+connected harnesses only, as expandable accordions (`ui-39`): OpenCode and StackSpirit
+always, others from `loadCachedHarnesses` filtered by the selected machine. Each row has
+a brand icon, name, `Mac` / `Server` / `Both` badge and attached-MCP count; expanding it
+shows the attached MCPs (icon, transport, command, toggle, Detach) from
+`listHarnessMcps`, an attach picker and **Ask chat to add one** (`toggleHarnessMcp`).
+Icons are official `simple-icons` marks plus the StackSpirit sprite (`ui-38`); AWS,
+Azure, Grok Build, Playwright (browser MCP), Context7 and Antigravity have no official
+SVG and remain brand-coloured glyphs. The accordion layout and icons are implemented,
+not owner-verified. Chat hand-offs carry prompts, never
+secrets. `ConnectStackSpiritPanel` is one universal `mcpServers` snippet with **Copy
+config** (copy-only), a Local (stdio) / Account OAuth toggle, **Ask Chat to set it up**
+and the `stackspirit` CLI install (`npm install -g stackspirit`) with Verify
+(`scanClis`). The old combined `CliMcpConnectPanel` is not mounted in Settings.
+
+**Harnesses card update (`ui-35`; owner-run pending).** OpenCode is pinned first and
+shows Connected · always on for both targets; cards carry inline brand icons and a
+persisted machine badge; non-pinned cards have a target dropdown (**Both** default, This
+Mac, Server) with Connect / Disconnect; **Rescan** re-probes both machines
+(`loadCachedHarnesses`, `probeHarnesses`, `disconnectHarness`). The preview `MockBridge`
+state for cached/rescan/disconnect is `ui-37`'s work; do not claim preview behaviour for
+it. No owner verification pass has happened for any of these Settings sections.
 
 Chat has four surfaces (see §5 step 4): **setup chat** on the bundled engine (below;
 OpenCode only); the app-owned **Local chat** entry, which runs on the selected harness
-(OpenCode or ACP; `ss-196`, `ss-197`); **VOWP Local `global`/`project`** through `vowp
-agent orchestrator endpoint` (OpenCode), real when the installed VOWP reports a local
+(OpenCode or ACP; `ss-196`, `ss-197`); **StackSpirit Local `global`/`project`** through `stackspirit
+agent orchestrator endpoint` (OpenCode), real when the installed StackSpirit reports a local
 orchestrator and `chat_not_configured` otherwise (endpoint-verified on the owner's Mac;
-not live on this Linux host's VOWP `0.4.0`, which has no local orchestrator record); and
+not live on this Linux host's StackSpirit `0.4.0`, which has no local orchestrator record); and
 **Server `global`/`project`**, gated (`chat_gated`, decision A). The shell opens
 `global`/`project` on Local (`a62c6e8`); Server remains the gated path.
 
 **Setup versus Local chat.** Setup never moves to a harness: the setup assistant always
-uses the bundled OpenCode engine, and VOWP sessions stay OpenCode too. The Settings
-**Chat transport** default applies to *new* Local chats only; it does not change Setup,
-existing chats or VOWP sessions.
+uses the bundled OpenCode engine, and StackSpirit sessions stay OpenCode too. The current
+Settings UI has **no chat transport selector** (removed by the `ui-32` Settings overhaul,
+`5644564f`): the bundled OpenCode engine remains the default for Setup and Local chat.
+Existing captured settings and sessions are unchanged, and StackSpirit sessions stay OpenCode.
 
 **Harness-backed Local chat (status, `ss-179`–`ss-206`).** OpenCode is the default
 harness; ACP comes first among the alternatives (owner decision B). The code exists for
 `HarnessChatProvider`, `AcpChatAdapter`, the ChatView harness chip, the shared
 permission gate and the explicit approval card (Reject is focused; there is no
-Enter-to-allow). Local chat is a separate entry from Setup and from the VOWP sessions.
+Enter-to-allow). Local chat is a separate entry from Setup and from the StackSpirit sessions.
 **The owner-run real ACP turn and permission check is outstanding**
 ([`HARNESS-CHAT.md`](HARNESS-CHAT.md) §7.5), so no real ACP harness turn has been run and
 ACP chat is **not live and not claimed**. Contracts: [`HARNESS-CHAT.md`](HARNESS-CHAT.md)
@@ -219,7 +271,7 @@ attaches, starts or pairs on open, focus or reconnect. The explicit Take over cl
 Pairing issues a one-time code host-side and redeems it there, so no pairing code, token or
 path reaches the renderer. The button reads "Pair this Mac" when the Mac is unpaired and
 "Take over" otherwise; a stopped local agent shows its reason and the same one-click action.
-`node_hosted` and `vowp_too_old` still show a safe reason and no action. The explicit click
+`node_hosted` and `stackspirit_too_old` still show a safe reason and no action. The explicit click
 remains the consent and nothing auto-attaches. The read-only notice itself never gains a
 button (§5.1 item 3). The owner live check of this path is still outstanding
 ([`docs/SESSION-TAKEOVER.md`](SESSION-TAKEOVER.md) §7.5), so it is not claimed as verified.
@@ -303,6 +355,17 @@ stats pills beside it show turns, token totals and cache reads. Every value come
 `view.usage`; the ring renders nothing unless both used tokens and a context limit are
 reported, and an absent counter is omitted rather than shown as zero.
 
+**Compact surface (implemented, owner-run pending).** The composer has a slash palette
+(`/compact`, `/model`, `/stop`, `/new`, `/handoff`; `next/slashCommands.ts`), and the
+context-ring popover carries a **Compact session** button (`ComposerStats.tsx`). Both call
+`bridge.chat.compact`; the store owns `compactBusy`/`compactError` (`conversations.ts`) and the
+context ring and usage refresh from the returned view. `/compact` never sends a literal chat
+message. Compaction folds context; it does not delete the session or stop the engine. An
+orchestrator session needs owner access and the writer lease, ACP-harness sessions refuse, and
+orchestrators with a Universal Session id also try a best-effort capsule sync. This is
+real code but **not owner-verified**: no real-device or real-engine compaction has run. See
+`docs/HARNESS-CHAT.md` §4.11 and the unrun checklist in `docs/OWNER-VERIFICATION.md` §4.9.
+
 **Input-surface polish (`ss-75`, `01be4b1`, `49760ff`; scope correction `b441f46`).**
 Text entry now paints one calm border step plus a Meadow caret instead of the global 4 px
 box-focus ring; buttons, links, tabs, menu items and checkboxes keep the crisp keyboard
@@ -322,20 +385,65 @@ Preview only (clearly labelled in the UI; logic in `next/conversations.ts`):
   `c1e2402`).
 
 Gated, not preview: Server `global`/`project` chat shows a typed gate (`chat_gated`)
-with the composer disabled and no assistant reply. The blocker is VOWP `0.5`'s
-`vowp orchestrator endpoint` (`docs/ORCHESTRATOR-CHAT.md` §3.6 and §7.2); the app-owned
+with the composer disabled and no assistant reply. The blocker is StackSpirit `0.5`'s
+`stackspirit orchestrator endpoint` (`docs/ORCHESTRATOR-CHAT.md` §3.6 and §7.2); the app-owned
 SSH forward is not approved (owner decision A, 2026-11-19). Local `global`/`project` is
-not gated when the installed VOWP reports an endpoint: it attaches to the reported native
-session id (VOWP 0.5.1+) and never creates a session or falls back to the bundled engine;
+not gated when the installed StackSpirit reports an endpoint: it attaches to the reported native
+session id (StackSpirit 0.5.1+) and never creates a session or falls back to the bundled engine;
 a missing id is typed `chat_not_configured` (`ss-61`, `66563cd`; `ss-62`, `0237770`,
 `147e153`; fallback removed `ss-154`). The Local/Server transport chip is still
 read-only and derived from the transport. The
 separate chat **Host** control moves the session's orchestrator explicitly with
-`vowp orchestrator move` (§5 step 6; `ss-97`, `c589c79`; `ss-98`, `eb2474f`). **Add
-project** is live, not preview: it runs `vowp project add` (`ss-99`, `6fc6d8d`; `ss-100`,
+`stackspirit orchestrator move` (§5 step 6; `ss-97`, `c589c79`; `ss-98`, `eb2474f`). **Add
+project** is live, not preview: it runs `stackspirit project add` (`ss-99`, `6fc6d8d`; `ss-100`,
 `18ff640`).
 
+Shared Brain and Headroom (`ss-315`/`ui-40`, `ss-317`/`ui-41`; docs `ss-319`) are implemented in
+the working tree, owner evidence pending, not verified or released. The **Brain** tab of an
+orchestrator session is a real viewer with recall and reflect over the bridge's `brain` calls
+(`BrainView.tsx`), not just preview; the tab defaults to Documents and exposes the knowledge
+graph through `brain.graph`/`brain_graph` (`BrainGraph.tsx`), also owner evidence pending; see
+[`SHARED-BRAIN.md`](SHARED-BRAIN.md). Settings →
+General has a **Context Compression (Headroom)** card and the composer has a savings line, both
+driven by the typed Headroom status (`GeneralSettings.tsx`, `ComposerStats.tsx`); provider
+routing is not wired, so the card reads `Configured · not routing` and the composer line stays
+hidden. See [`HEADROOM.md`](HEADROOM.md). The MockBridge versions are preview only. Owner
+checks `SB1`–`SB4` and `HR1`–`HR5` in [`OWNER-VERIFICATION.md`](OWNER-VERIFICATION.md) are
+**NOT RUN**.
+
+Phase 1 desktop polish (`ss-220`–`ss-222`, merged to `main`; original QA notes in
+[`docs/POLISH-BACKLOG.md`](POLISH-BACKLOG.md)) is real: the supervisor reloads the effective
+config from disk so pending jobs show the true planned executor (`ss-220`,
+`runtime/crates/stackspirit-core/src/capacity/reload.rs`) and the context panel wraps long values;
+the main window starts hidden with a light `#F5F7F0` background, a `540x440` minimum, a
+show-after-first-frame with bounded fallbacks and a calm loading shell (`ss-221`,
+`tauri.conf.json`, `main.tsx`, `lib.rs`, `NextShell.tsx`); and **Open session** shows a
+terminal view (`ss-222`). That first view was a read-only polled `tmux capture-pane`
+snapshot; it has since been replaced (see below). No dark native window background is set.
+The owner's macOS smoke of these items is still outstanding and unrecorded; nothing here
+claims live verification.
+
+**Open session is now a real embedded terminal** (`ss-229`–`ss-231`, full architecture in
+[`docs/EMBEDDED-TERMINAL-PLAN.md`](EMBEDDED-TERMINAL-PLAN.md)): a full-height `xterm.js`
+pane (`WorkerTerminalView.tsx`) fed by a `portable-pty` that runs
+`stackspirit terminal attach <session> --readonly|--interactive`, locally or through
+`ssh -tt` (`crates/spirit-core/src/terminal/pty.rs`, `commands/terminal.rs`). The server
+keeps fixed tmux slots `1..N` (reused in place with `clear-history` + `respawn-pane -k`) and
+auto-closing overflow windows `N+1…` for a human resume when every slot is busy; the
+`session_terminals` SQLite table maps a session to its window. **Take over in terminal**
+cancels the worker turn at once and reopens the same slot with `claude --resume <native_id>`
+(or `opencode --session`); **Resume in terminal** does the same for a finished session;
+**Release** ingests the CLI's new transcript turns idempotently into `session_events` (ASIF)
+and frees the window. A finished session is replayed as terminal text in the same pane,
+never as an event list. Hermetic E2E coverage: `bash scripts/verify-embedded-terminal.sh`.
+The honest limits: no real Claude Code/opencode binary, SSH hop or macOS window has been
+exercised (owner checks still unrun), and Take over interrupts the running turn.
+
 ## 5. Next steps (suggested order, updated 2026-11-28)
+
+0. **Shared Brain and Headroom follow-ups** — run owner checks `SB1`–`SB4` and `HR1`–`HR5`
+   (pending), and land a Headroom routing slice that calls `Headroom::route` before the
+   card or composer can show `Active`.
 
 1. **Web app alignment** (`apps/spirit-web`) — **landed (`ss-27`, `a0619ae`).** Read-only
    Web cockpit now uses the Meadow tokens and components; classic cockpit hover contrast
@@ -343,18 +451,19 @@ project** is live, not preview: it runs `vowp project add` (`ss-99`, `6fc6d8d`; 
 2. **One-time-password onboarding** — **landed (`ss-28`–`ss-31`, `ss-33`; auto-connect
    and Settings retry `44356bb`, follow-up `8768daf`).** The secure card auto-selects
    and connects the saved server right after a verified install (a connection error is
-   shown honestly and keeps the saved profile), and Settings → **Password login**
-   retries the optional `PasswordAuthentication no` step on a server whose profile uses
-   the app key, reporting `disabled`, `not_supported` or `failed`.
-3. **Reconcile D6 local-orchestrator gate probes with VOWP `0.4.0`** — **landed
+   shown honestly and keeps the saved profile), and
+   Settings → **Server & Machines** → **Password login** retries the optional
+   `PasswordAuthentication no` step on a server whose profile uses the app key,
+   reporting `disabled`, `not_supported` or `failed`.
+3. **Reconcile D6 local-orchestrator gate probes with StackSpirit `0.4.0`** — **landed
    (`ss-32`, `cd6a975`, follow-up `20181a5`; live home evidence `ss-37`, `39d8538`).**
-   VOWP `0.4.0` is shipped and installed, and the gate probes now match its `surface
+   StackSpirit `0.4.0` is shipped and installed, and the gate probes now match its `surface
    rotate`, `surface pair --replace`, `agent service|doctor|trust`, `orchestrator new
    --node` and `mcp --agent-socket` surface; `docs/D6-READINESS.md` and
    `docs/VOWP-CONTRACT.md` cite that verified output. The live home read on 2026-11-18
    records the `macbook` card as `kind: agent`, `status: active`, `presence: online`,
-   protocol `vowp-agent/1`; the home node is `kind: home` and offline. The Mac-side
-   `vowp agent status` (`connection: connected`) is still an owner check, the live agent
+   protocol `stackspirit-agent/1`; the home node is `kind: home` and offline. The Mac-side
+   `stackspirit agent status` (`connection: connected`) is still an owner check, the live agent
    reports `agent_version: 0.3.0`, and the gate therefore stays `Waiting` with D6
    actions disabled.
 4. **Live orchestrator chat via the paired OpenCode engine (`opencode serve`) — three
@@ -365,7 +474,7 @@ project** is live, not preview: it runs `vowp project add` (`ss-99`, `6fc6d8d`; 
    Local endpoint `ss-61`, `66563cd`; newest-session continuity `ss-62`, `0237770`,
    `147e153`, replaced by the reported-id requirement `ss-154`; live verification `ss-63`,
    `1528aba`).** The owner decision stands: use the
-   orchestrator's OpenCode server, not a new chat store or a per-turn `vowp chat`
+   orchestrator's OpenCode server, not a new chat store or a per-turn `stackspirit chat`
    shell-out.
    - **Setup chat** — real on the bundled StackSpirit Engine through `bridge.chat`: it
      creates or resumes its private local session, sends one turn, and renders the real
@@ -373,21 +482,21 @@ project** is live, not preview: it runs `vowp project add` (`ss-99`, `6fc6d8d`; 
      `bridge.preview` is false. It is unchanged, and remains non-streaming for now (see
      the caveat in §6).
    - **Local `global`/`project`** — landed and version-gated. It attaches when the
-     installed VOWP provides `vowp agent orchestrator endpoint <name> --json`;
+     installed StackSpirit provides `stackspirit agent orchestrator endpoint <name> --json`;
      `crates/spirit-core/src/engine/chat/endpoint.rs` runs it with argv only, a bounded
      timeout and typed refusals (`chat_not_configured`, `chat_gated`). The transport
-     requires the reported `native_session_id` (VOWP 0.5.1+); a null value is typed
+     requires the reported `native_session_id` (StackSpirit 0.5.1+); a null value is typed
      `chat_not_configured` instead of a guessed host session, and it never creates a
      native session or falls back to the bundled engine. The owner's Mac endpoint
      document was live-verified 2026-11-19 (`app: opencode`, loopback URL, Basic auth,
      `native_session_id: null`; no id, URL or port is recorded here), which is exactly
-     why the reported-id requirement now names the VOWP version. This Linux host runs
-     VOWP `0.4.0` with no local orchestrator record, so it honestly returns
+     why the reported-id requirement now names the StackSpirit version. This Linux host runs
+     StackSpirit `0.4.0` with no local orchestrator record, so it honestly returns
      `chat_not_configured`; Local chat is not live here. The §9.1b owner run in the
      checklist is still outstanding.
    - **Server `global`/`project`** — still gated. The app transport does not open SSH, so
      Server chat returns the typed `chat_gated` gate
-     (`crates/spirit-core/src/engine/chat/local.rs`, `validate_start`) even where VOWP
+     (`crates/spirit-core/src/engine/chat/local.rs`, `validate_start`) even where StackSpirit
      reports an endpoint. The owner chose that endpoint (decision **A**, recorded with
      `ss-50` on 2026-11-19) and did **not** approve the app-owned SSH forward; the
      `chat_gated` behavior is unchanged. The transport chip stays read-only; the session
@@ -397,48 +506,49 @@ project** is live, not preview: it runs `vowp project add` (`ss-99`, `6fc6d8d`; 
    [`scripts/verify-orchestrator-chat.mjs`](../scripts/verify-orchestrator-chat.mjs), and
    `node scripts/verify-orchestrator-chat.mjs --check` passes (static preconditions; the
    §9.1b owner run is outstanding).
-5. **Server secret store over `vowp secret` + `SECURITY.md`** — **landed (`ss-38`,
-   `bf45d31`; `ss-34`, `def3538`; `ss-35`, `506d9d2`).** Settings → Advanced → **Server
-   secrets** reads `vowp --json secret ls`, stores with `vowp --json secret set <NAME>`
-   over prompt-gated SSH stdin, and revokes with `vowp --json secret rm <NAME> --yes`.
+5. **Server secret store over `stackspirit secret` + `SECURITY.md`** — **landed (`ss-38`,
+   `bf45d31`; `ss-34`, `def3538`; `ss-35`, `506d9d2`).** Settings → **Server & Machines**
+   → **Server secrets** reads `stackspirit --json secret ls`, stores with
+   `stackspirit --json secret set <NAME>`
+   over prompt-gated SSH stdin, and revokes with `stackspirit --json secret rm <NAME> --yes`.
    It has the first-use warning, the stored-key list (`name`, `•••• last4`, update time,
    storage mode when reported) and an in-card Revoke. The `set` path shipped; it is not
-   a `not_supported` fallback. The value is written only after VOWP's exact hidden
+   a `not_supported` fallback. The value is written only after StackSpirit's exact hidden
    `value for <NAME>: ` prompt and never appears in argv, the environment, a log or an
-   error. The storage-mode badge shows the mode VOWP reports in `secret ls --json`
+   error. The storage-mode badge shows the mode StackSpirit reports in `secret ls --json`
    (`basic` / `vault_user` / `encrypted`, unknown safe tokens verbatim; `ss-96`,
    `90c515b`) and says so when none is reported. [`SECURITY.md`](../SECURITY.md) records the exact path and
    limits.
 6. **Session location switch, `＋ Add project`, vault mode and live D6 flip — code-complete
    except the live D6 flip.**
    - **Session location switch — landed (`ss-97`, `c589c79`; `ss-98`, `eb2474f`).** Core has
-     `OrchestratorMoveTarget`, `VowpClient::orchestrator_move`
-     (`vowp --json orchestrator move <name> --node|--home`), the D6 guard and the bridge;
+     `OrchestratorMoveTarget`, `StackspiritClient::orchestrator_move`
+     (`stackspirit --json orchestrator move <name> --node|--home`), the D6 guard and the bridge;
      the chat **Host** control (Home / Local · node) needs an explicit choice, refreshes the
      card, shows a reconnect note and reports typed failures. The transport chip stays
      read-only; only the Host control moves the orchestrator.
    - **Live Add project — landed (`ss-99`, `6fc6d8d`; `ss-100`, `18ff640`).** Core and the
-     bridge run `vowp project add` with a path-free `ProjectAddOutcome` and
-     `[remote-path]` scrubbing of VOWP errors. The sidebar **`＋`** dialog creates the project
-     on the home, has no branch field (VOWP clones the default branch; `vowp project add`
+     bridge run `stackspirit project add` with a path-free `ProjectAddOutcome` and
+     `[remote-path]` scrubbing of StackSpirit errors. The sidebar **`＋`** dialog creates the project
+     on the home, has no branch field (StackSpirit clones the default branch; `stackspirit project add`
      has no `--branch`), offers `Create the chat on this Mac` by default when the agent is
      connected, and opens the new project chat.
    - **Vault storage mode — landed (`ss-96`, `90c515b`).** The Server secrets badge maps
      `secret ls --json`'s `mode` (`basic` / `vault_user` / `encrypted`); unknown safe tokens
      are shown verbatim.
    - **Remaining: the live D6 flip (owner/Mac check, not a code job).** The code probes
-     already match VOWP `0.4.0+`, but the owner's Mac agent must report `0.4.0+` and the
+     already match StackSpirit `0.4.0+`, but the owner's Mac agent must report `0.4.0+` and the
      gate must become `Ready`. This Linux host cannot verify the Mac: the gate stays
      `Waiting` until the agent reports the required version, and no live Mac takeover or
      add run has been performed from here.
-7. **Pooled-Compute & Failover Clusters (owner decision 2026-11-18 — Full VOWP-Native
+7. **Pooled-Compute & Failover Clusters (owner decision 2026-11-18 — Full StackSpirit-Native
    Cluster V1) — landed in two halves (`ss-54`, `fe3146b`; `ss-55`, `58a37f2`,
    `04c9fdd`).** Multiple saved servers stay **independent by default** with the existing
    sidebar switcher; **Form a cluster** appears only when 2+ servers are saved. The core
    (`crates/spirit-core/src/cluster/mod.rs`) models `ClusterConfig`, `ClusterWorker`,
-   `BackupPolicy` and `ClusterHealth`, enrolls each worker over verified SSH (`vowp node
-   enroll`, `vowp agent enroll --code-file -`, `vowp agent service install --now`,
-   `vowp agent paths add`), enables pooled compute in `[offload]`, schedules `vowp backup`,
+   `BackupPolicy` and `ClusterHealth`, enrolls each worker over verified SSH (`stackspirit node
+   enroll`, `stackspirit agent enroll --code-file -`, `stackspirit agent service install --now`,
+   `stackspirit agent paths add`), enables pooled compute in `[offload]`, schedules `stackspirit backup`,
    and implements the confirmation-gated promotion that refuses a stale backup. The UI
    half is the `SpiritBridge.cluster` namespace plus the Tauri commands in
    `apps/spirit-desktop/src-tauri/src/commands/cluster.rs` (`form`, `health`, `promote`,
@@ -454,8 +564,8 @@ project** is live, not preview: it runs `vowp project add` (`ss-99`, `6fc6d8d`; 
      policy's maximum age at promotion (`freshness ≤ every`) and never invents a "last
      backup" time. The sidebar **Load** in a cluster is pooled worker utilization
      (`busy / pooled target`), not the single-host RAM/CPU figure. Promotion needs the old
-     Home to answer `vowp down --drain`, so it cannot promote while Home is unreachable.
-     VOWP `0.5`'s additive `cluster` capacity totals are not installed; the core computes
+     Home to answer `stackspirit down --drain`, so it cannot promote while Home is unreachable.
+     StackSpirit `0.5`'s additive `cluster` capacity totals are not installed; the core computes
      the numbers from Home and the visible online workers, labels them `computed`, and the
      UI says so. Mock-mode e2e can only prove the honest `preview_unavailable` gate; a
      real cluster needs the desktop host.
@@ -483,8 +593,8 @@ project** is live, not preview: it runs `vowp project add` (`ss-99`, `6fc6d8d`; 
 
 Running the app against the real Mac orchestrator found problems that fake-backed tests missed
 (the shell still asked for a **Server** location although only **Local** chat is live). Next, in
-order, with the VOWP side tracked in `runtime/docs/design/v0.5.1/scope.md` (the bundled runtime
-copy of the VOWP plan):
+order, with the StackSpirit side tracked in `runtime/docs/design/v0.5.1/scope.md` (the bundled runtime
+copy of the StackSpirit plan):
 
 1. **Set up with AI respects an existing profile — landed (`ss-70`).** With a saved server,
    **Chat with the setup assistant** and the sidebar's **Setup assistant** open the setup chat
@@ -503,7 +613,7 @@ copy of the VOWP plan):
    `1eee71f`, `504987b`, `1c9f315`; `ss-95`, `4411dbf`; read-only chat half `ss-152`,
    `ss-153`; design [`docs/SESSION-TAKEOVER.md`](SESSION-TAKEOVER.md), `ss-169`; Phase 1
    `ss-170`; Phase 2 `ss-171`; Phase 3 `ss-173`; Phase 4 `ss-174`).** The runtime endpoint
-   carries `owner`/`access` (`runtime/crates/vowp-protocol/src/surface.rs`), and
+   carries `owner`/`access` (`runtime/crates/stackspirit-protocol/src/surface.rs`), and
    StackSpirit maps the home snapshot's `SessionOwner` into `FleetView.session_owners`
    (`crates/spirit-core/src/view/fleet.rs`) and the endpoint's display-only owner into
    `ChatSessionView.ownership`/`.access` (`crates/spirit-core/src/engine/chat/model.rs`).
@@ -519,7 +629,7 @@ copy of the VOWP plan):
    `state: "held"` with `can_release` once this app holds the writer. The confirmation names
    the holder (label, holder or human kind) and its activity, says that taking over makes
    the other app read-only, and warns that a running turn may be interrupted; it never
-   claims a direct-engine writer was stopped. A node-hosted or older-VOWP session shows the
+   claims a direct-engine writer was stopped. A node-hosted or older-StackSpirit session shows the
    safe reason text and no action, so there is no button that always fails. Current behavior
    (`ss-212`, `ss-213`): a stopped local agent or an unpaired Mac (`not_home`) is not a dead
    end; when `sessions.takeoverCapability` says the click can ensure it, the button is offered
@@ -545,27 +655,27 @@ copy of the VOWP plan):
    fake-bridge lifecycle e2e is `apps/spirit-desktop/e2e/chat-takeover.spec.ts`.
 
    **Honest limit.** Today's node-hosted Local deployments still do not get the action:
-   VOWP 0.5.1's `orchestrator attach` is home-side and refuses a node-hosted orchestrator,
-   and there is no `vowp agent orchestrator attach`. Such a session stays read-only with the
+   StackSpirit 0.5.1's `orchestrator attach` is home-side and refuses a node-hosted orchestrator,
+   and there is no `stackspirit agent orchestrator attach`. Such a session stays read-only with the
    `node_hosted` reason and no Take over button. The action becomes usable only with a
-   co-located home endpoint (the Phase 1 home fallback) or a VOWP node-level attach; neither
+   co-located home endpoint (the Phase 1 home fallback) or a StackSpirit node-level attach; neither
    is live here. Ownership stays cooperative: a direct OpenCode/HTTP writer is not fenced
    (the loopback engine proxy is still deferred), so do not type into the same orchestrator
    from two windows.
 
    Separately, the chat's Meadow ownership banner names the holder and its activity;
-   **Take over** there is explicit (`vowp --json session takeover --kind chat --holder
+   **Take over** there is explicit (`stackspirit --json session takeover --kind chat --holder
    stackspirit --node <local node>`) and asks for an extra confirmation while a turn is
-   running. If VOWP lacks the command the banner keeps Take over disabled and shows a typed
+   running. If StackSpirit lacks the command the banner keeps Take over disabled and shows a typed
    error. That banner is the separate one-shot worker-session signal, not the durable writer
    above; when the Phase 3 action or a held writer is visible, the banner hides its own
    Take over so the two operations never share the label.
-4. **Use the VOWP-reported native session id — landed and required (`ss-61`, `66563cd`;
-   `ss-62`, `0237770`; fallback removed `ss-154`, `773b54a`).** `vowp agent orchestrator
-   endpoint` reports `native_session_id` (VOWP 0.5.1+; runtime slice 2 is done in
+4. **Use the StackSpirit-reported native session id — landed and required (`ss-61`, `66563cd`;
+   `ss-62`, `0237770`; fallback removed `ss-154`, `773b54a`).** `stackspirit agent orchestrator
+   endpoint` reports `native_session_id` (StackSpirit 0.5.1+; runtime slice 2 is done in
    `runtime/docs/design/v0.5.1/scope.md`), and `LocalChatProvider::open_orchestrator`
    (`crates/spirit-core/src/engine/chat/local.rs`) now requires it. A null value returns a
-   typed `chat_not_configured` naming the VOWP version requirement; the
+   typed `chat_not_configured` naming the StackSpirit version requirement; the
    `discover_native_session` newest-`time.updated` fallback is deleted, so the transport
    never attaches another host session. `detect_api_prefix` still probes `/api/session`
    for OpenCode 2.x detection, and the `chat_endpoint` tests cover a reported id with no
@@ -645,7 +755,7 @@ copy of the VOWP plan):
       Resume is available, otherwise "Start `<project>` orchestrator"), not a dead-end gate
       banner. Automated-tested only; not owner-verified live.
     - **Honest limits:** `ss-110` is the local bundled OpenCode fallback (private workspace,
-      using connected OpenCode/BYOK models). The VPS `vowp orchestrator new` plus
+      using connected OpenCode/BYOK models). The VPS `stackspirit orchestrator new` plus
       `surface pair` path landed later in §5.2 (`ss-116`–`ss-119`, `ss-122b`); it is not
       claimed live here, and the owner's Mac live D6 readiness check has not been run, so
       no live Mac verification is claimed.
@@ -655,7 +765,7 @@ copy of the VOWP plan):
 Details and limits live in `docs/ORCHESTRATOR-CHAT.md` §12.
 
 - **Real orchestrator provisioning:** one-click Start creates, reuses, moves or resumes the real
-  VOWP universal project orchestrator on the connected VPS (`vowp orchestrator new ... --app
+  StackSpirit universal project orchestrator on the connected VPS (`stackspirit orchestrator new ... --app
   opencode`) and falls back to the bundled engine only on `chat_not_configured`. OpenCode 2.x
   hosts are detected and addressed under the `/api/` prefix. `LocalOrchestratorGate` and
   `AsifGate` stay until §5 wiring lands.
@@ -664,8 +774,72 @@ Details and limits live in `docs/ORCHESTRATOR-CHAT.md` §12.
 - **Composer:** left-aligned `+` for image/file attachments (no Workspace Write dropdown) and an
   OpenCode-backed reasoning effort selector that is hidden for non-reasoning models.
 
+### 5.4 Co-located node-hosted takeover (ss-237)
+
+What is supported now:
+
+- `stackspirit agent orchestrator attach <name> --surface <id> [--takeover] [--label <text>]`
+  on the agent machine. It refuses a stopped orchestrator, one with no paired surface,
+  a live session that is no longer the paired one, and a live lease held by another
+  surface unless `--takeover` is given. It prints one grant with no token, heartbeats a
+  node-local lease every 5 s while stdin is open and releases on EOF or SIGTERM.
+- `spirit-core` treats a node-hosted orchestrator as **co-located** only when the agent
+  on this machine reported it, its node equals the connected agent node
+  (`ChatWriterConfig::with_connected_agent`, `classify_node_locality` returns
+  `CoLocated`) and the agent attach command exists. Then the writer is `available` with
+  `can_take_over: true`, Take over runs the agent attach, and the app uses the reported
+  loopback `url`/`auth` directly. The honest failure reasons (`attach_refused`,
+  `attach_failed`, `lease_lost`) are unchanged.
+- The chat UI offers Take over for that writer and names the node in the confirm dialog.
+  A `node_hosted` reason only lifts the gate with `can_take_over: true`.
+
+What is still not supported or not live:
+
+- A **remote** node-hosted orchestrator stays read-only with the `node_hosted` reason.
+- The lease is node-local and cooperative; the home database does not record this app as
+  owner, so other machines do not see it.
+- Real-Mac verification is still owed.
+
+What shipped in ss-246 (`de248462`): a shared `ConnectedAgentCell` is refreshed from
+local-agent status on connect, reconnect and disconnect, and the desktop installs the chat
+writer with it. A co-located node-hosted orchestrator therefore offers Take over in the
+real app.
+
+### 5.5 Orchestrator session mirror (ss-240)
+
+- **What is mirrored, and when (ss-240).** While an `opencode` orchestrator runs on a node,
+  the node's agent bridge follows the app's local event stream and sends each completed
+  turn to the home `session_events` as it happens: user messages, assistant messages, tool
+  calls and results, and cost/usage. Each frame carries a stable native id, so the home's
+  `native_events` index makes a restart, a reconnect or a repeated read add nothing. The
+  bridge keeps a cursor and a private spool on the node (bounded, restart-safe, polled from
+  the agent's frame loop; no busy loop). It is best effort: an unreachable home never stops
+  the app or blocks the user's turn. Frames stay in the spool and are sent when the home is
+  back; `stackspirit agent orchestrator doctor` reports `mirror_enabled` and
+  `mirror_lag_secs` (`0` caught up, otherwise seconds since the home last accepted a frame).
+- **One canonical session.** The home `sessions` row of the orchestrator is the session the
+  app talks to: same `session_id`, same node and harness. When the app's native session
+  changes (a project re-home, or a new native session), the bridge appends a note and a
+  `session.executor` attach (reason `rehome` or `native-change`) and the home records the
+  new id in `session_natives`, so the log stays continuous. `stackspirit session show <id>
+  --json` and `stackspirit session export` treat the session like any worker session.
+- **Still local only.** The app's own OpenCode store, partial streaming deltas (only completed
+  messages are mirrored), the service URL and password, local paths (sent as project-relative
+  path refs) and injected secret values (redacted before spooling). A session whose app is
+  not `opencode`, or that has no paired surface, is not mirrored continuously;
+  `stackspirit terminal release` (ss-230) still ingests a terminal-driven session.
+
+
 ## 6. Known gaps and cautions
 
+- **Orphaned orchestrator apps (ss-242).** The agent, not tmux, owns orchestrator app
+  processes (`opencode serve`). Each is spawned with `STACKSPIRIT_ORCHESTRATOR` and
+  `STACKSPIRIT_AGENT_HOME` in its environment and in its own process group; stop, resume,
+  move, revoke, agent startup and shutdown reap by that marker read from `/proc/<pid>/environ`.
+  Never kill by `pgrep "opencode serve"`: the desktop's `opencode serve --service` must
+  survive. To inspect a leaking home run
+  `stackspirit agent orchestrator reap --dry-run --json`, then `--yes` to terminate. The reap
+  needs `/proc`, so it refuses on macOS. See `runtime/docs/design/crates/stackspirit-agent.md`.
 - e2e status (updated 2026-11-21): the Meadow desktop suite passed **41/41** in the
   `ss-88` run (5.7 m, zero failed, skipped or flaky, no waivers), including the two live
   `opencode` `1.19.5` BYOK runs in light and dark; the `ss-87` run passed **39/39** (3.7 m),
@@ -677,8 +851,8 @@ Details and limits live in `docs/ORCHESTRATOR-CHAT.md` §12.
   before the composer and cluster work.
 - **Cluster product gaps.** `ClusterHealth` carries no last-backup timestamp, so freshness
   is shown as the backup policy's maximum age at promotion, not an observed backup time.
-  Promotion requires the old Home to answer `vowp down --drain`, so it cannot rescue an
-  unreachable Home. VOWP `0.5`'s additive `cluster` totals are not installed; pooled
+  Promotion requires the old Home to answer `stackspirit down --drain`, so it cannot rescue an
+  unreachable Home. StackSpirit `0.5`'s additive `cluster` totals are not installed; pooled
   numbers are computed from Home and the visible online workers and labelled `computed`.
 - **Setup chat is non-streaming for now.** The production transport reports
   `streaming_supported: false`: the pinned v1 event names and schema are recorded, but the
@@ -703,13 +877,13 @@ Details and limits live in `docs/ORCHESTRATOR-CHAT.md` §12.
   `meadow-bridge-flows.spec.ts` (`ss-53`, `6f2a568`), including the three password-login
   outcomes, masked `last4`, Revoke, the read-only transport chip and the `chat_gated`
   composer, with axe scans in light and dark.
-- The Server secrets card shows the storage mode VOWP reports (`ss-96`, `90c515b`),
+- The Server secrets card shows the storage mode StackSpirit reports (`ss-96`, `90c515b`),
   and says so when none is reported; the app does not encrypt the vault itself, and
   [`SECURITY.md`](../SECURITY.md) records the exact prompt-gated set path and limits;
-  the app never runs `vowp secret upgrade` on its own.
+  the app never runs `stackspirit secret upgrade` on its own.
 - D6 actions remain disabled. The live home read (`ss-37`, `39d8538`) records an online
-  `macbook` agent card with protocol `vowp-agent/1`, but the Mac-side
-  `vowp agent status` is unverified and the live agent reports `agent_version: 0.3.0`;
+  `macbook` agent card with protocol `stackspirit-agent/1`, but the Mac-side
+  `stackspirit agent status` is unverified and the live agent reports `agent_version: 0.3.0`;
   the home node is offline. The gate stays `Waiting`, D6 actions are not enabled, and no
   live desktop smoke has been recorded.
 

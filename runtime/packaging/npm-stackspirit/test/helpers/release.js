@@ -10,7 +10,7 @@ const ALL_TARGETS = [
   "x86_64-apple-darwin",
   "aarch64-apple-darwin",
 ];
-const MEMBERS = ["stackspirit", "vowp", "stackspirit-daemon", "vowp-daemon"];
+const MEMBERS = ["stackspirit", "stackspirit-daemon"];
 
 function binaryFor(name, version) {
   return Buffer.from(`#!/bin/sh\nprintf '${name} ${version}\\n'\n`, "utf8");

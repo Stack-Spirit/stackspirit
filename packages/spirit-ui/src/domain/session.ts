@@ -16,7 +16,7 @@ import {
 } from "./engine";
 import { formatAge, formatDateTime } from "./format";
 
-/** The adapter's hard archive cap from `VOWP-CONTRACT.md` §11.2.3. */
+/** The adapter's hard archive cap from `STACKSPIRIT-CONTRACT.md` §11.2.3. */
 export const ASIF_PACKAGE_LIMIT_BYTES = 272 * 1024 * 1024;
 
 /** Human label for the archive cap. */
@@ -45,9 +45,9 @@ export interface AsifGateBadge {
 }
 
 export interface AsifErrorCopy {
-  /** Fixed title, including the VOWP exit code when the error maps to one. */
+  /** Fixed title, including the StackSpirit exit code when the error maps to one. */
   title: string;
-  /** VOWP's safe message. */
+  /** StackSpirit's safe message. */
   detail: string;
   /** One next step. It never suggests a mutated retry or a force switch. */
   next: string;
@@ -58,7 +58,7 @@ export interface SessionUpdated {
   relative: string;
 }
 
-/** Labels for the VOWP `SessionState` values in `VOWP-CONTRACT.md` §3.2. */
+/** Labels for the StackSpirit `SessionState` values in `STACKSPIRIT-CONTRACT.md` §3.2. */
 const SESSION_STATE_LABELS: Record<string, string> = {
   idle: "Idle",
   running: "Running",
@@ -132,25 +132,25 @@ export function asifGateBadge(gates: GateSnapshot | null): AsifGateBadge {
 /** One sentence of gate detail. Missing milestones stay named, never implied. */
 export function asifGateDetail(gates: GateSnapshot | null): string {
   const gate = gates?.asif;
-  if (!gate) return "Probe the VOWP home to check ASIF support.";
+  if (!gate) return "Probe the StackSpirit home to check ASIF support.";
   switch (gate.state) {
     case "ready": {
       const exportLabel = gate.export ? "proven" : "not proven";
       const importLabel = gate.import ? "proven" : "not proven";
       return `Export ${exportLabel} · import ${importLabel}.`;
     }
-    case "waiting_for_vowp_asif":
+    case "waiting_for_stackspirit_asif":
       return gate.missing.length > 0
-        ? `Waiting for VOWP ASIF. Missing: ${gate.missing.join(" · ")}`
-        : "Waiting for VOWP ASIF.";
+        ? `Waiting for StackSpirit ASIF. Missing: ${gate.missing.join(" · ")}`
+        : "Waiting for StackSpirit ASIF.";
     case "incompatible":
       return `Incompatible ASIF surface: ${gate.detected} (required ${gate.required}).`;
     case "unreachable":
-      return `The VOWP home could not be reached: ${gate.detail}`;
+      return `The StackSpirit home could not be reached: ${gate.detail}`;
     case "probing":
-      return "Probing the VOWP home.";
+      return "Probing the StackSpirit home.";
     default:
-      return "Probe the VOWP home to check ASIF support.";
+      return "Probe the StackSpirit home to check ASIF support.";
   }
 }
 
@@ -197,14 +197,14 @@ export function asifActionAvailability(input: {
     return {
       enabled: false,
       reason:
-        "The VOWP connection is stale. Reconnect before exporting or importing an ASIF package.",
+        "The StackSpirit connection is stale. Reconnect before exporting or importing an ASIF package.",
     };
   }
   if (input.connectionState !== "connected") {
     return {
       enabled: false,
       reason:
-        "Connect to a VOWP home before exporting or importing an ASIF package.",
+        "Connect to a StackSpirit home before exporting or importing an ASIF package.",
     };
   }
   if (input.snapshotStale) {
@@ -247,8 +247,8 @@ export function asifLossPolicyHint(
       : "Strict refuses blocking or integrity losses before the new session becomes visible. Inherent omissions and normalizations stay non-fatal.";
   }
   return direction === "export"
-    ? "VOWP writes the package, then reports every omission or reconstruction. StackSpirit shows the full declared-loss list."
-    : "VOWP creates a new idle session, then reports every omission or reconstruction. StackSpirit shows the full declared-loss list.";
+    ? "StackSpirit writes the package, then reports every omission or reconstruction. StackSpirit shows the full declared-loss list."
+    : "StackSpirit creates a new idle session, then reports every omission or reconstruction. StackSpirit shows the full declared-loss list.";
 }
 
 /** Visible warning beside the loss-policy choice. Never a claim of an exact package. */
@@ -260,8 +260,8 @@ export function asifLossPolicyWarning(
     return "Strict can refuse a package that would otherwise succeed. StackSpirit never adds a force switch or an allow-unsupported switch.";
   }
   return direction === "export"
-    ? "Allow-loss is the default. The package can omit or reconstruct VOWP state, and VOWP will list every declared loss. StackSpirit never calls the result an exact copy."
-    : "Allow-loss is the default. The imported session can omit or reconstruct VOWP state, and VOWP will list every declared loss. StackSpirit never calls the result an exact copy.";
+    ? "Allow-loss is the default. The package can omit or reconstruct StackSpirit state, and StackSpirit will list every declared loss. StackSpirit never calls the result an exact copy."
+    : "Allow-loss is the default. The imported session can omit or reconstruct StackSpirit state, and StackSpirit will list every declared loss. StackSpirit never calls the result an exact copy.";
 }
 
 export function asifLossPolicyOptions(
@@ -294,7 +294,7 @@ function isSessionIdError(message: string): boolean {
 
 /**
  * Maps a bridge failure to fixed, honest ASIF copy. Exit numbers follow
- * `VOWP-CONTRACT.md` §11.2.4; local validation failures say they were local.
+ * `STACKSPIRIT-CONTRACT.md` §11.2.4; local validation failures say they were local.
  */
 export function asifErrorCopy(
   error: SpiritError | unknown,
@@ -329,21 +329,21 @@ export function asifErrorCopy(
           ...base,
           title: "No active project",
           next:
-            "Activate a project in VOWP or refresh the snapshot, then choose the package again.",
+            "Activate a project in StackSpirit or refresh the snapshot, then choose the package again.",
         };
       }
       if (/no host is connected/i.test(detail)) {
         return {
           ...base,
           title: "No host is connected",
-          next: "Connect to a VOWP home before retrying the ASIF action.",
+          next: "Connect to a StackSpirit home before retrying the ASIF action.",
         };
       }
       return {
         ...base,
         title: "Unknown source session (exit 3)",
         next:
-          "Check the source session and the connected VOWP home, then choose the package again.",
+          "Check the source session and the connected StackSpirit home, then choose the package again.",
       };
     case "invalid_input":
       if (isOversizedPackage(detail)) {
@@ -358,21 +358,21 @@ export function asifErrorCopy(
           ...base,
           title: "Invalid session id",
           next:
-            "Refresh the snapshot. This row did not carry a VOWP session id that the host accepts.",
+            "Refresh the snapshot. This row did not carry a StackSpirit session id that the host accepts.",
         };
       }
       return {
         ...base,
         title: "Package rejected (exit 2)",
         next:
-          "Nothing was imported. Choose a package exported by a compatible VOWP ASIF adapter.",
+          "Nothing was imported. Choose a package exported by a compatible StackSpirit ASIF adapter.",
       };
     case "parse":
       return {
         ...base,
         title: "Package rejected (exit 2)",
         next:
-          "VOWP or StackSpirit could not read the package. Nothing was imported; choose a compatible package.",
+          "StackSpirit or StackSpirit could not read the package. Nothing was imported; choose a compatible package.",
       };
     case "gate":
       return {
@@ -380,7 +380,7 @@ export function asifErrorCopy(
         title: "ASIF action unavailable",
         next:
           normalized.hint ??
-          "Probe the VOWP home gates, then retry the action from the Sessions drawer.",
+          "Probe the StackSpirit home gates, then retry the action from the Sessions drawer.",
       };
     case "limit":
       return {
@@ -392,27 +392,27 @@ export function asifErrorCopy(
       return {
         ...base,
         title: "Authentication failed",
-        next: normalized.hint ?? "Check the VOWP authentication, then retry manually.",
+        next: normalized.hint ?? "Check the StackSpirit authentication, then retry manually.",
       };
-    case "vowp_missing":
+    case "stackspirit_missing":
       return {
         ...base,
-        title: "VOWP is not installed on this host",
-        next: normalized.hint ?? "Install the VOWP version that provides ASIF.",
+        title: "StackSpirit is not installed on this host",
+        next: normalized.hint ?? "Install the StackSpirit version that provides ASIF.",
       };
-    case "vowp_incompatible":
+    case "stackspirit_incompatible":
       return {
         ...base,
-        title: "Incompatible VOWP ASIF surface",
+        title: "Incompatible StackSpirit ASIF surface",
         next:
           normalized.hint ??
-          "Update VOWP or StackSpirit. StackSpirit never guesses at a changed schema.",
+          "Update StackSpirit or StackSpirit. StackSpirit never guesses at a changed schema.",
       };
-    case "vowp_command":
+    case "stackspirit_command":
       return {
         ...base,
-        title: "VOWP rejected the ASIF command",
-        next: normalized.hint ?? "Read VOWP's message and retry manually.",
+        title: "StackSpirit rejected the ASIF command",
+        next: normalized.hint ?? "Read StackSpirit's message and retry manually.",
       };
     case "io":
       return {
@@ -434,7 +434,7 @@ export function asifErrorCopy(
       return {
         ...base,
         title: `ASIF ${direction} failed`,
-        next: normalized.hint ?? "Nothing changed on the VOWP home. Retry manually.",
+        next: normalized.hint ?? "Nothing changed on the StackSpirit home. Retry manually.",
       };
   }
 }

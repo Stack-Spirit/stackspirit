@@ -8,12 +8,12 @@ use spirit_core::engine::{
 use spirit_core::host::{HostDraft, HostKeyPin, InMemoryHostStore, NewHostProfile};
 use spirit_core::service::SpiritCore;
 use spirit_core::ssh::SshTarget;
+use spirit_core::stackspirit::{MockStackspiritClient, StackspiritClient};
 use spirit_core::time::Timestamp;
-use spirit_core::vowp::{MockVowpClient, VowpClient};
 use spirit_core::wire::{TargetMode, parse_capacity_report, parse_fleet_status};
 
-const FRESH: &str = include_str!("../fixtures/vowp/fleet-status-fresh.json");
-const CAPACITY: &str = include_str!("../fixtures/vowp/capacity-report-full.json");
+const FRESH: &str = include_str!("../fixtures/stackspirit/fleet-status-fresh.json");
+const CAPACITY: &str = include_str!("../fixtures/stackspirit/capacity-report-full.json");
 
 fn supervisor() -> EngineSupervisor {
     EngineSupervisor::new(
@@ -33,8 +33,8 @@ fn host_input() -> NewHostProfile {
             label: "primary-vps".to_owned(),
             ssh: SshTarget::new("owner", "192.0.2.10", 22).unwrap(),
             identity_file: None,
-            vowp_home: None,
-            default_project: Some("vowp".to_owned()),
+            stackspirit_home: None,
+            default_project: Some("stackspirit".to_owned()),
         },
         host_key: HostKeyPin {
             algorithm: "ssh-ed25519".to_owned(),
@@ -57,7 +57,7 @@ async fn spirit_core_wires_hosts_connection_engine_and_gates_without_tauri() {
 
     let status = parse_fleet_status(FRESH.as_bytes()).unwrap().value;
     let report = parse_capacity_report(CAPACITY.as_bytes()).unwrap().value;
-    let client = MockVowpClient::new(status, report);
+    let client = MockStackspiritClient::new(status, report);
     let connected = core.connect(host.id.clone(), &client).await.unwrap();
     assert_eq!(connected.state, "connected");
     let view = core.fleet_view().unwrap();

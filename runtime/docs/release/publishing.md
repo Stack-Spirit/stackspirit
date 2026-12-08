@@ -8,8 +8,8 @@ a tag creates a **draft**, and npm/PyPI are published only after a human publish
 
 1. Bump the version everywhere (Cargo workspace, `packaging/npm/**`, `packaging/pypi/stackspirit`),
    and check it: `bash scripts/release/check-release.sh --version X.Y.Z --tag vX.Y.Z --publish`.
-2. Push a `vX.Y.Z` tag on a commit on `main`. The workflow builds the four VOWP archives
-   (`vowp-<version>-<target>.tar.gz`), the private StackSpirit archives
+2. Push a `vX.Y.Z` tag on a commit on `main`. The workflow builds the four StackSpirit archives
+   (`stackspirit-<version>-<target>.tar.gz`), the private StackSpirit archives
    (`stackspirit-<version>-<target>.tar.gz`, workflow artifact only), the four platform npm tarballs,
    the root npm tarball and the four wheels, runs an offline install smoke test, writes `SHA256SUMS`
    and creates a draft release in the `release` environment.
@@ -17,7 +17,7 @@ a tag creates a **draft**, and npm/PyPI are published only after a human publish
 4. Publish the draft. The `release: published` event runs `publish-npm` (environment `npm`) and
    `publish-pypi` (environment `pypi`) with GitHub OIDC; each downloads the release assets,
    verifies `SHA256SUMS`, attests them, refuses an already-published version and publishes.
-5. `verify-install` runs `npx -y stackspirit@X.Y.Z --version`, `npx -y -p stackspirit@X.Y.Z vowp
+5. `verify-install` runs `npx -y stackspirit@X.Y.Z --version`, `npx -y -p stackspirit@X.Y.Z stackspirit
    --version`, an MCP `initialize` through `npx -y stackspirit@X.Y.Z mcp`, and
    `uvx stackspirit@X.Y.Z --version` on clean runners.
 

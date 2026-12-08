@@ -80,6 +80,15 @@ describe("TauriBridge command contract", () => {
       "harnesses_delete_custom",
       "harnesses_probe",
       "harnesses_connect_start",
+      "harnesses_connect_finish",
+      "scan_clis",
+      "load_cached_clis",
+      "load_cached_harnesses",
+      "rescan_clis",
+      "probe_harnesses",
+      "disconnect_harness",
+      "list_harness_mcps",
+      "toggle_harness_mcp",
       "tools_list",
       "tools_probe",
       "tools_connect",
@@ -99,10 +108,10 @@ describe("TauriBridge command contract", () => {
     }
   });
 
-  it("registers the read-only session terminal command the bridge calls", () => {
-    expect(bridgeCommands().has("session_terminal_read")).toBe(true);
-    expect(registeredCommands().has("session_terminal_read")).toBe(true);
-    // The terminal view is read-only: no send-keys style command exists.
-    expect([...registeredCommands()].filter((name) => /terminal.*(write|send|input)/.test(name))).toEqual([]);
+  it("registers the session terminal commands the bridge calls", () => {
+    for (const command of ["session_terminal_read", "terminal_open", "terminal_write", "terminal_resize", "terminal_close", "terminal_info", "terminal_handoff"]) {
+      expect(bridgeCommands().has(command), command).toBe(true);
+      expect(registeredCommands().has(command), command).toBe(true);
+    }
   });
 });

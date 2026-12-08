@@ -51,7 +51,7 @@ Exported by `stackspirit schema BoardLimit` and generated from the protocol type
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "One reduced limit row in [`Board::limits`].\n\n`kind` is [`LimitRowKind`], not the event-only [`crate::limit::LimitKind`], because a\nprovider marked `unavailable` after repeated unknown failures is still an active limit\nand `vowp board --json` prints that class.",
+  "description": "One reduced limit row in [`Board::limits`].\n\n`kind` is [`LimitRowKind`], not the event-only [`crate::limit::LimitKind`], because a\nprovider marked `unavailable` after repeated unknown failures is still an active limit\nand `stackspirit board --json` prints that class.",
   "properties": {
     "kind": {
       "$ref": "#/$defs/LimitRowKind",

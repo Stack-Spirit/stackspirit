@@ -15,7 +15,7 @@ Exported by `stackspirit schema EventPage` and generated from the protocol types
       "oneOf": [
         {
           "const": "user",
-          "description": "The human using VOWP.",
+          "description": "The human using StackSpirit.",
           "type": "string"
         },
         {
@@ -25,7 +25,7 @@ Exported by `stackspirit schema EventPage` and generated from the protocol types
         },
         {
           "const": "system",
-          "description": "VOWP itself (session framing, limits, cost, switches, capsules).",
+          "description": "StackSpirit itself (session framing, limits, cost, switches, capsules).",
           "type": "string"
         },
         {
@@ -44,7 +44,7 @@ Exported by `stackspirit schema EventPage` and generated from the protocol types
         },
         "id": {
           "$ref": "#/$defs/EventId",
-          "description": "Event id, assigned by VOWP."
+          "description": "Event id, assigned by StackSpirit."
         },
         "payload": {
           "description": "Raw payload JSON; decode it with [`EventEnvelope::body`]."
@@ -101,7 +101,7 @@ Exported by `stackspirit schema EventPage` and generated from the protocol types
       "properties": {
         "harness": {
           "$ref": "#/$defs/HarnessKind",
-          "description": "Harness that produced the event; [`HarnessKind::Vowp`] for VOWP's own events."
+          "description": "Harness that produced the event; [`HarnessKind::Stackspirit`] for StackSpirit's own events."
         },
         "model": {
           "description": "Model name as the harness knows it.",
@@ -248,8 +248,8 @@ Exported by `stackspirit schema EventPage` and generated from the protocol types
           "type": "string"
         },
         {
-          "const": "vowp",
-          "description": "Events VOWP itself writes (system events, shell and gate runs).",
+          "const": "stackspirit",
+          "description": "Events StackSpirit itself writes (system events, shell and gate runs).",
           "type": "string"
         }
       ]

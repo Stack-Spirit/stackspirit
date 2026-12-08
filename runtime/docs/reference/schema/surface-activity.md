@@ -18,8 +18,8 @@ Exported by `stackspirit schema SurfaceActivity` and generated from the protocol
       "type": "string"
     },
     {
-      "const": "running",
-      "description": "A turn or run is in progress.",
+      "const": "working",
+      "description": "A turn or run is in progress (the model is running).",
       "type": "string"
     },
     {

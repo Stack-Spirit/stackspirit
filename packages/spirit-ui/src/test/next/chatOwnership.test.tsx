@@ -80,7 +80,7 @@ describe("chat session ownership", () => {
     expect(chip).toHaveTextContent("OpenCode · macbook");
     expect(chip).toHaveAttribute(
       "title",
-      "Session owner: OpenCode · macbook · Running",
+      "Session owner: OpenCode · macbook · Working",
     );
     expect(screen.queryByTestId("readonly-notice")).not.toBeInTheDocument();
 
@@ -91,6 +91,19 @@ describe("chat session ownership", () => {
     const send = vi.spyOn(bridge.chat!, "send");
     await user.type(box, "hello{Enter}");
     await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+  });
+
+  it("sends on an orchestrator without a model call or a variant", async () => {
+    const { bridge, user } = await openGlobal({
+      ownership: OPENCODE_OWNER,
+      access: "owner",
+    });
+    const setModel = vi.spyOn(bridge.chat!, "setModel");
+    const send = vi.spyOn(bridge.chat!, "send");
+    await user.type(screen.getByRole("textbox", { name: "Message" }), "hello{Enter}");
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    expect(setModel).not.toHaveBeenCalled();
+    expect(send.mock.calls[0]?.[0]).not.toHaveProperty("variant");
   });
 
   it("shows the read-only notice, disables text and Send, and never submits on Enter", async () => {
@@ -104,7 +117,7 @@ describe("chat session ownership", () => {
       "OpenCode · macbook is writing in this session. This window is read-only.",
     );
     expect(notice).toHaveTextContent(
-      "Close the other window or end the CLI session to release it.",
+      "Closing the other window does not release it",
     );
     expect(within(notice).queryByRole("button")).not.toBeInTheDocument();
     expect(screen.getByTestId("session-ownership")).toHaveTextContent(

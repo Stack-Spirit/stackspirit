@@ -166,22 +166,22 @@ auditable path: one outbound connection, one framed protocol, the same lease che
 
 ### 3.4 Components and dependency direction
 
-- `vowp-protocol::agent` — frames, enrollment, `PathRef`, policy types. No I/O.
+- `stackspirit-protocol::agent` — frames, enrollment, `PathRef`, policy types. No I/O.
 - `vowp-agent` (new crate) — transport client, spool, surface bridge, executor, path map, local
-  config. It depends on `vowp-protocol`, `vowp-adapters` and a shared surface-mapping module; it
-  **does not** depend on `vowp-store` or `vowp-core`, so the Mac cannot accidentally open a home
+  config. It depends on `stackspirit-protocol`, `stackspirit-adapters` and a shared surface-mapping module; it
+  **does not** depend on `stackspirit-store` or `stackspirit-core`, so the Mac cannot accidentally open a home
   database.
-- `vowp-core::agent` — home-side enrollment, connection registry, dispatch, offload policy, run
+- `stackspirit-core::agent` — home-side enrollment, connection registry, dispatch, offload policy, run
   fences and ingest. It depends on protocol and store.
-- `vowp-store` — new tables and store methods.
-- `vowp-cli` — `node enroll/revoke/rm/show`, `agent ...`, `offload ...` and the hidden
+- `stackspirit-store` — new tables and store methods.
+- `stackspirit-cli` — `node enroll/revoke/rm/show`, `agent ...`, `offload ...` and the hidden
   `agent gateway`.
 - The supervisor hosts the agent socket and the connection registry, and reuses `IngestSession`
   for event appends.
 - `vowp-daemon` — the existing read-only `/api/v1/nodes` keeps its v0.3 `NodePage` shape; the
   redacted `NodeCard` is a separate CLI/MCP read model. The daemon gains no agent write path.
 - A shared surface-mapping module — the pure opencode event mapping currently inside
-  `vowp-core::surface::mirror` is extracted so both the home and the agent can compile it. The
+  `stackspirit-core::surface::mirror` is extracted so both the home and the agent can compile it. The
   home validates the normalized events; it does not trust the agent's mapping blindly.
 
 The gateway connection path reuses the `session ingest` concurrency model: a per-connection store
@@ -191,9 +191,9 @@ runtime to the core.
 Dependency direction stays acyclic:
 
 ```
-vowp-protocol ──► vowp-adapters ──► vowp-agent        (Mac; no store, no core)
+stackspirit-protocol ──► stackspirit-adapters ──► vowp-agent        (Mac; no store, no core)
       │
-      └──► vowp-store ──► vowp-core ──► vowp-cli        (home)
+      └──► stackspirit-store ──► stackspirit-core ──► stackspirit-cli        (home)
 ```
 
 ## 4. Identity, tokens and leases
@@ -1637,10 +1637,10 @@ Named tests, grouped by area:
 - `node_enroll_replace_rotates_a_pending_code_and_node_rm_yes_removes_it`
 - `opencode_stdout_readiness_reaches_running_and_a_failed_start_has_a_redacted_last_error`
 
-The three named tests run in `crates/vowp-cli/tests/agent.rs`. The path-map and stdout-readiness
+The three named tests run in `crates/stackspirit-cli/tests/agent.rs`. The path-map and stdout-readiness
 tests use a real `vowp agent gateway --stdio` process and a fake `ssh` script; the stdout-readiness
 test also starts the real agent daemon against a fake `opencode` script. The node-enrollment test
-runs in-process through `vowp_cli::run` and uses neither. The path-map test counts the fake `ssh`
+runs in-process through `stackspirit_cli::run` and uses neither. The path-map test counts the fake `ssh`
 invocations and requires exactly one connection; the orchestrator fixture writes no `service.json`
 before the start, then the test asserts the home card shows `running` and only afterwards that the
 agent materialized a 0600 file from the app's stdout.
@@ -1794,10 +1794,10 @@ because both touch the shared protocol schema.
 
 | Phase | Job | Depends on | State | Merged on `main` |
 |---|---|---|---|---|
-| 0 | `v4-local-0-protocol` | `v4-a1-job-actions-api` (done) | done | `b9d25c4` vowp-protocol: add v0.4 local-node agent wire types; `90fb09e` vowp-protocol: wire SurfaceKind::Agent through downstream matches |
-| 0 | `v4-local-0-store` | `v4-local-0-protocol` | done | `f6a86db` vowp-store: add the v3 global node-enrollment schema and migration; `062bbc8` vowp-store: add node credentials, enrollment codes, paths and cards; `ca74a9a` vowp-store: test the v3 migration and node-enrollment records |
+| 0 | `v4-local-0-protocol` | `v4-a1-job-actions-api` (done) | done | `b9d25c4` stackspirit-protocol: add v0.4 local-node agent wire types; `90fb09e` stackspirit-protocol: wire SurfaceKind::Agent through downstream matches |
+| 0 | `v4-local-0-store` | `v4-local-0-protocol` | done | `f6a86db` stackspirit-store: add the v3 global node-enrollment schema and migration; `062bbc8` stackspirit-store: add node credentials, enrollment codes, paths and cards; `ca74a9a` stackspirit-store: test the v3 migration and node-enrollment records |
 | 0 | `v4-local-0-agent-client` | `v4-local-0-protocol` | done | `cff611a` vowp-agent: add the Phase 0 Mac agent client; `8cf5875` docs: regenerate the reference schema pages |
-| 0 | `v4-local-0-gateway` | `v4-local-0-store`, `v4-local-0-agent-client` | done | `4003401` vowp-core: add Phase 0 enrollment, node-key auth and gateway; `001c79e` vowp-cli: add node enroll, revoke and show plus the agent gateway |
+| 0 | `v4-local-0-gateway` | `v4-local-0-store`, `v4-local-0-agent-client` | done | `4003401` stackspirit-core: add Phase 0 enrollment, node-key auth and gateway; `001c79e` stackspirit-cli: add node enroll, revoke and show plus the agent gateway |
 
 Phase 1 is complete. The graph order is `v4-local-1a-surface-format` →
 `v4-local-1b-surface-core` → `v4-local-1c-surface-pair` → `v4-local-1d-lease-core` →
@@ -1805,14 +1805,14 @@ Phase 1 is complete. The graph order is `v4-local-1a-surface-format` →
 
 | Phase | Job | Depends on | State | Merged on `main` |
 |---|---|---|---|---|
-| 1 | `v4-local-1a-surface-format` | — | done | `8e91582` vowp-protocol: add surface pairing frames and surface types; `f91047a` vowp-store: add surface tokens and the v4 global schema |
-| 1 | `v4-local-1b-surface-core` | `v4-local-0-gateway`, `v4-local-1a-surface-format` | done | `351f8c7` vowp-core: add surface pairing and scoped surface tokens; `0ae07be` vowp-core: require an active node when redeeming a pairing code |
-| 1 | `v4-local-1c-surface-pair` | `v4-local-1b-surface-core` | done | `5297a9a` vowp-cli: add home surface pairing commands and agent pair |
-| 1 | `v4-local-1d-lease-core` | `v4-local-1c-surface-pair` | done | `8c66cc9` vowp-core: add hashed lease control over the agent gateway; `d8443d4` vowp-core: hash lease token comparisons in the orchestrator; `e0d305b` docs: document the orchestrator lease-hash path |
-| 1 | `v4-local-1e-local-chat` | `v4-local-1d-lease-core` | done | `5eb1d20` v4-local-1e: add the local agent chat slice; `4adb4c0` v4-local-1e: fix local chat replay, Mac routing and flow control; `d4b971c` vowp-cli: dispatch agent chat before home routing |
+| 1 | `v4-local-1a-surface-format` | — | done | `8e91582` stackspirit-protocol: add surface pairing frames and surface types; `f91047a` stackspirit-store: add surface tokens and the v4 global schema |
+| 1 | `v4-local-1b-surface-core` | `v4-local-0-gateway`, `v4-local-1a-surface-format` | done | `351f8c7` stackspirit-core: add surface pairing and scoped surface tokens; `0ae07be` stackspirit-core: require an active node when redeeming a pairing code |
+| 1 | `v4-local-1c-surface-pair` | `v4-local-1b-surface-core` | done | `5297a9a` stackspirit-cli: add home surface pairing commands and agent pair |
+| 1 | `v4-local-1d-lease-core` | `v4-local-1c-surface-pair` | done | `8c66cc9` stackspirit-core: add hashed lease control over the agent gateway; `d8443d4` stackspirit-core: hash lease token comparisons in the orchestrator; `e0d305b` docs: document the orchestrator lease-hash path |
+| 1 | `v4-local-1e-local-chat` | `v4-local-1d-lease-core` | done | `5eb1d20` v4-local-1e: add the local agent chat slice; `4adb4c0` v4-local-1e: fix local chat replay, Mac routing and flow control; `d4b971c` stackspirit-cli: dispatch agent chat before home routing |
 
 `v4-local-1d-lease-core` took three fix rounds: the lease-token hash change broke the orchestrator
-callers, and the fix that touched `crates/vowp-core/src/surface/orchestrator.rs` needed a planner
+callers, and the fix that touched `crates/stackspirit-core/src/surface/orchestrator.rs` needed a planner
 widening of the job's `owns` before it could pass `owns_respected`.
 
 `v4-local-1e-local-chat` also landed the Mac entry point: `vowp chat --agent` is dispatched before
@@ -1826,8 +1826,8 @@ table.
 
 | Phase | Job | Depends on | State | Merged on `main` |
 |---|---|---|---|---|
-| 2 | `v4-local-2a-offload-format` | `v4-local-1e-local-chat` | done | `a6abeb8` vowp-protocol: add the v0.4 offload wire format — `Placement`, `WaitingReason`, the token-free `AssignmentPayload`, run reject/state/resume records and the assignment, state, resume, path-map and cleanup `AgentFrame`s. |
-| 2 | `v4-local-2b-offload-store` | `v4-local-2a-offload-format` | done | `cdfd2f6` vowp-store: persist offload placement, assignments and node limits — project v2 `job_placement`, global v6 `agent_assignments` and `node_limits`, typed repository methods and migration tests; `9c88840` makes `doctor` compare the current project schema version. |
+| 2 | `v4-local-2a-offload-format` | `v4-local-1e-local-chat` | done | `a6abeb8` stackspirit-protocol: add the v0.4 offload wire format — `Placement`, `WaitingReason`, the token-free `AssignmentPayload`, run reject/state/resume records and the assignment, state, resume, path-map and cleanup `AgentFrame`s. |
+| 2 | `v4-local-2b-offload-store` | `v4-local-2a-offload-format` | done | `cdfd2f6` stackspirit-store: persist offload placement, assignments and node limits — project v2 `job_placement`, global v6 `agent_assignments` and `node_limits`, typed repository methods and migration tests; `9c88840` makes `doctor` compare the current project schema version. |
 | 2 | `v4-local-2c-offload-policy` | `v4-local-2a-offload-format`, `v4-local-2b-offload-store` | done | `1f45983`, `b9cffe4`, `7d7c285`: `[offload]` config, the pure §7.2 eligibility evaluator, `vowp offload policy`/`status` and `vowp job add --placement`; fix rounds covered implicit placement rows, sibling-project leakage and `any` + `home_only`. |
 | 2 | `v4-local-2d-agent-worktree` | `v4-local-2a-offload-format` | done | `45b9431`/`804bb4e`: confined `PathRef` resolution, one worktree per job with safe cleanup, push only `job/<id>`, check every push URL and strip credentials from remote errors. |
 | 2 | `v4-local-2e1b-assignment-remote-url` | `v4-local-2c-offload-policy` | done | `857505a`: `AssignmentPayload` carries the credential-stripped expected remote URL so the Mac can refuse a fork; replaced the cancelled `v4-local-2e1-assignment-remote-url`. |
@@ -1836,9 +1836,9 @@ table.
 | 2 | `v4-local-2g-agent-path-map` | `v4-local-2f-agent-run-loop` | done | `883334e`: persist the Mac project path map in `agent.json` (0600), validate roots and allow lists, send it at enrollment, refresh it over `PathMapUpdate`, and add the `vowp agent paths` `add`, `rm` and `ls` subcommands. |
 | 2 | `v4-local-2h-agent-harness` | `v4-local-2g-agent-path-map` | done | `9b23294`/`8302926`: the real `CoreRunHandler` resolves the path map, creates or reuses `job/<id>`, runs the adapter, streams redacted events, reports the head, pushes only the job branch and cleans up; eight named tests. |
 | 2 | `v4-local-2i-result-return` | `v4-local-2h-agent-harness` | done | `5b35893`/`edb55a9`: home fetch, head/base verification, a staging worktree outside the main checkout, authoritative `owns_respected` and `secret_scan` on `base..head`, then the normal merge path; failed pushes, head/base mismatches and gate violations settle the run, release the lease and keep the job retryable. |
-| 2 | `v4-local-2j-offload-e2e` | `v4-local-2i-result-return` | done | `6b8ceec`: `crates/vowp-core/tests/offload_e2e.rs` proves the whole loop with a fake gateway and adapter; `b2d38ac` makes a reconnect re-accept a disconnected assignment. |
+| 2 | `v4-local-2j-offload-e2e` | `v4-local-2i-result-return` | done | `6b8ceec`: `crates/stackspirit-core/tests/offload_e2e.rs` proves the whole loop with a fake gateway and adapter; `b2d38ac` makes a reconnect re-accept a disconnected assignment. |
 
-The Phase 2 exit test is `crates/vowp-core/tests/offload_e2e.rs`. Its named §14.3 test,
+The Phase 2 exit test is `crates/stackspirit-core/tests/offload_e2e.rs`. Its named §14.3 test,
 `fake_gateway_full_turn_and_job_end_to_end`, covers dispatch, acceptance, a real worktree, ordered
 events, push, home fetch/verify, the `owns_respected` and `secret_scan` gates and gating; the file
 also covers a home-only refusal, a denied kind, a pinned offline node, a mid-run disconnect with a
@@ -1859,7 +1859,7 @@ now handles attach/detach, native events, turns and MCP tool calls, including th
 layer, and `v4-p0-2-agent-bridge-pair-e2e` routes pairing through the live agent socket, auto-wires
 the opencode bridge for local hosts, and counts unsent bridge frames in `pending_spool_bytes`. The
 real-gateway multi-project E2E proof is
-[`crates/vowp-cli/tests/agent.rs`](../../../crates/vowp-cli/tests/agent.rs).
+[`crates/stackspirit-cli/tests/agent.rs`](../../../crates/stackspirit-cli/tests/agent.rs).
 
 A future agent should still start from `vowp job ls --all` and `vowp graph --json`, not from this
 table alone.
@@ -1900,7 +1900,7 @@ only in a quiet window no longer applies; `vowp capacity report` shows the effec
 whether the on-disk file differs from the applied config.
 
 **Fix-job owns handoff (open).** A fix child copies its parent's `owns` when it is created
-(`crates/vowp-core/src/loops/dispatch.rs`), so a verifier finding in a path outside that list
+(`crates/stackspirit-core/src/loops/dispatch.rs`), so a verifier finding in a path outside that list
 cannot be fixed in that child. `v4-local-1d-lease-core` hit this: fix-2 failed `owns_respected` on
 the orchestrator files, the planner widened the original job's `owns`, and the next fix round
 inherited the widened list and landed the change. The follow-up for a future job is the same

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 
 import { errorTitle, toSpiritError, type SpiritError } from "../bridge/errors";
 import type { SessionTakeoverCapability } from "../bridge/SpiritBridge";
@@ -10,8 +10,6 @@ import type {
   ChatRetryStatus,
   ChatSessionState,
   ChatUsageView,
-  ChatToolActivity,
-  ChatToolStatus,
   ChatWriterState,
   ChatWriterView,
   FleetView,
@@ -28,13 +26,17 @@ import { modelProviderLabel } from "../domain/engine";
 import { useFleet, useFleetStore } from "../state/fleetStore";
 import { ComposerBar } from "./ComposerBar";
 import { useShellUi } from "./shellUi";
-import { tokenTotal } from "./ContextMeter";
+import { tokenTotal, type TelemetryUsage } from "./ContextMeter";
 import {
   useConversations,
   type ChatMessageView,
   type SessionId,
 } from "./conversations";
 import { EmptyHero } from "./EmptyHero";
+import { CheckIcon, CopyIcon, RetryIcon, TokenIcon, useCopy } from "./MessageActions";
+import { AssistantMarkdown } from "./AssistantMarkdown";
+import { ToolActivity, TRANSCRIPT_COLUMN_STYLE, USER_BUBBLE_STYLE } from "./MessageRows";
+import { EmptyState } from "../ui";
 import { PageHeader } from "./PageHeader";
 import { TurnLoader } from "./SpiritLoader";
 import { activeRunningWorkers, openInbox, projectSummaries } from "./summary";
@@ -203,6 +205,7 @@ function StartOrchestratorCard({
     }
   }
 
+  const displayName = project === "global" ? "Global orchestrator" : project;
   const label = canResume
     ? `Resume ${project} orchestrator`
     : existing === null
@@ -211,14 +214,14 @@ function StartOrchestratorCard({
 
   return (
     <div
-      className="nx-chat__error nx-chat__start"
+      className="nx-chat__start"
       role="region"
       aria-label={`Start ${project} orchestrator`}
       data-testid="start-orchestrator"
     >
-      <strong>{project} isn’t running on this Mac yet</strong>
+      <strong>{displayName} isn’t running on this Mac yet</strong>
       <span>
-        {project} doesn’t have a local orchestrator running on this Mac yet.{" "}
+        {displayName} doesn’t have a local orchestrator running on this Mac yet.{" "}
         {canResume
           ? "Its saved orchestrator is stopped; resume it to chat right away."
           : "Start one and you can chat right away with the models you already connected."}
@@ -235,7 +238,7 @@ function StartOrchestratorCard({
       <div className="nx-chat__error-actions">
         <button
           type="button"
-          className="nx-btn nx-btn--sm"
+          className="nx-btn nx-btn--sm nx-chat__start-btn"
           onClick={canResume ? () => void resume() : onStart}
           disabled={busy}
           aria-busy={busy}
@@ -385,7 +388,7 @@ export function resolveProjectOrchestrator(
 }
 
 /**
- * The structured owner of this orchestrator's VOWP session when another surface holds
+ * The structured owner of this orchestrator's StackSpirit session when another surface holds
  * it. Returns null when there is no owner, the owner is StackSpirit, or the session
  * cannot be resolved from the last snapshot.
  */
@@ -411,8 +414,9 @@ function activityLabel(activity: string): string {
   switch (activity) {
     case "idle":
       return "Idle";
+    case "working":
     case "running":
-      return "Running";
+      return "Working";
     case "waiting":
       return "Waiting";
     default:
@@ -430,10 +434,10 @@ function whereLabel(owner: SessionOwnerView): string {
 }
 
 /**
- * A human name for the surface kind VOWP reports on a chat session owner.
+ * A human name for the surface kind StackSpirit reports on a chat session owner.
  *
- * Known VOWP kinds get their product spelling; an unknown kind is title-cased so a
- * newer VOWP still shows something readable instead of hiding the owner.
+ * Known StackSpirit kinds get their product spelling; an unknown kind is title-cased so a
+ * newer StackSpirit still shows something readable instead of hiding the owner.
  */
 function chatOwnerKindLabel(kind: string): string {
   switch (kind.trim().toLowerCase()) {
@@ -441,7 +445,19 @@ function chatOwnerKindLabel(kind: string): string {
     case "cli":
       return "CLI";
     case "opencode":
+      // Legacy rows written before the mode was recorded: unqualified.
       return "OpenCode";
+    case "opencode-desktop":
+    case "opencode_desktop":
+      return "OpenCode Desktop";
+    case "opencode-cli":
+    case "opencode_cli":
+      return "OpenCode CLI";
+    case "opencode-web":
+    case "opencode_web":
+      return "OpenCode Web";
+    case "desktop":
+      return "StackSpirit Desktop";
     case "claude-code":
     case "claude_code":
     case "claudecode":
@@ -537,22 +553,22 @@ function ReadOnlyNotice({ owner }: { owner: ChatOwnershipView | null }) {
         read-only.
       </p>
       <p className="nx-readonly__body">
-        Close the other window or end the CLI session to release it. This window becomes
-        writable again when the session is free.
+        Closing the other window does not release it: the session stays theirs until you take
+        over or they release it. This window becomes writable when the session is free.
       </p>
     </section>
   );
 }
 
 /**
- * The safe reason a writer state cannot offer Take over. It never repeats raw VOWP
+ * The safe reason a writer state cannot offer Take over. It never repeats raw StackSpirit
  * text, a command line, a path or an identifier.
  */
 function writerReasonCopy(writer: ChatWriterView): string {
   switch (writer.reason) {
     case "node_hosted":
-      return "Take over isn't available because this orchestrator runs on a node. StackSpirit can only take over a home-hosted orchestrator, so this window stays read-only.";
-    case "vowp_too_old":
+      return "Take over isn't available because this orchestrator runs on a node. StackSpirit can only take over a home-hosted orchestrator or one running on this computer, so this window stays read-only.";
+    case "stackspirit_too_old":
       return "Take over needs a newer stackspirit-agent that supports session takeover. This window stays read-only.";
     case "not_home":
       return "Take over needs StackSpirit on the same computer as the Home server; this chat is not configured for takeover here. This window stays read-only.";
@@ -617,7 +633,8 @@ function ownerLeaseIsLive(owner: ChatOwnershipView | null): boolean {
 }
 
 /** The held writer chip names StackSpirit and keeps any safe node the owner already reports. */
-function writerChipLabel(owner: ChatOwnershipView | null): string {
+function writerChipLabel(owner: ChatOwnershipView | null, isLocalHost = false): string {
+  if (isLocalHost) return "StackSpirit Desktop · this Mac";
   const label = owner?.label?.trim();
   if (label && label.toLowerCase().includes("stackspirit")) return label;
   return "StackSpirit";
@@ -641,7 +658,7 @@ function describeTakeOver(owner: ChatOwnershipView | null): ReactNode {
           ? `The previous writer left. Taking over lets this window write again.`
           : `${chatOwnerWriter(owner)} is writing in this session.${activity ? ` (${activityLabel(activity)})` : ""} Taking over makes the other app read-only.`}
       </p>
-      {!stale && activity === "running" ? (
+      {!stale && (activity === "working" || activity === "running") ? (
         <p>A turn is running. It may be interrupted after a few seconds.</p>
       ) : null}
       <p>A window that connects to the orchestrator directly may keep working until it notices.</p>
@@ -660,12 +677,14 @@ function WriterConfirmDialog({
   children,
   onCancel,
   onConfirm,
+  confirmDisabled = false,
 }: {
   title: string;
   confirmLabel: string;
   children: ReactNode;
   onCancel: () => void;
   onConfirm: () => void;
+  confirmDisabled?: boolean;
 }) {
   const titleId = useId();
   const bodyId = useId();
@@ -734,7 +753,12 @@ function WriterConfirmDialog({
           >
             Cancel
           </button>
-          <button type="button" className="nx-btn nx-btn--sm" onClick={onConfirm}>
+          <button
+            type="button"
+            className="nx-btn nx-btn--sm"
+            onClick={onConfirm}
+            disabled={confirmDisabled}
+          >
             {confirmLabel}
           </button>
         </div>
@@ -744,13 +768,13 @@ function WriterConfirmDialog({
 }
 
 /**
- * The separate writer action row. It is deliberately outside the calm read-only notice:
- * the notice never gains a button, and an ineligible session gets reason text only.
+ * The writer action. When a foreign owner's notice card is showing it renders inside that
+ * card (`embedded`), grouped with the owner and activity line; the calm read-only sentence
+ * keeps its own text and never gains a button. An ineligible session gets reason text only.
  */
 function WriterControl({
   writer,
   state,
-  ownership,
   canOfferTakeOver,
   takeOverLabel,
   capabilityReason,
@@ -760,10 +784,14 @@ function WriterControl({
   releaseRef,
   onTakeOver,
   onRelease,
+  heldLabel,
+  part,
 }: {
+  heldLabel: string;
+  /** "action" is the Take over / Release button for the header bar; "note" is the calm one-line sentence. */
+  part: "action" | "note";
   writer: ChatWriterView | null;
   state: ChatWriterState | null;
-  ownership: ChatOwnershipView | null;
   canOfferTakeOver: boolean;
   takeOverLabel: string;
   capabilityReason: string | null;
@@ -775,22 +803,15 @@ function WriterControl({
   onRelease: () => void;
 }) {
   if (!writer || state === null) return null;
+  const embeddedClass = " nx-writer--line";
+  const embeddedStyle: CSSProperties | undefined = undefined;
+  const isAction = part === "action";
 
-  if (state === "held") {
+  if (state === "held" && isAction) {
     return (
-      <div
-        className="nx-writer nx-writer--held"
-        data-testid="writer-control"
-        role="group"
-        aria-label="Session writer"
-      >
+      <span className="nx-writer-actions" data-testid="writer-actions">
         <span className="nx-writer__badge" data-testid="surface-badge">
-          Running on this Mac (Desktop)
-        </span>
-        <span className="nx-writer__status" data-testid="writer-status">
-          {canRelease
-            ? "You are writing here. Release the session to let another app write."
-            : "You are writing here."}
+          {heldLabel}
         </span>
         {canRelease ? (
           <button
@@ -803,6 +824,20 @@ function WriterControl({
             Release
           </button>
         ) : null}
+      </span>
+    );
+  }
+  if (state === "held") {
+    // The thin bar already says who is writing; the strip only appears for an error.
+    if (!error) return null;
+    return (
+      <div
+        className={`nx-writer nx-writer--held${embeddedClass}`}
+        data-testid="writer-control"
+        style={embeddedStyle}
+        role="group"
+        aria-label="Session writer"
+      >
         {error ? (
           <p className="nx-writer__error" role="alert" data-testid="writer-error" data-code={error.code}>
             {writerErrorCopy(error)}
@@ -812,42 +847,35 @@ function WriterControl({
     );
   }
 
+  // Core reports `reason: "restoring"` while a relaunch takes back a session this install
+  // held when it quit. `bridge/wire.ts` (outside this surface) does not list the reason yet,
+  // so it is compared as a plain string.
+  const restoring = state === "attaching" && (writer?.reason as string | undefined) === "restoring";
+  if (isAction && !(state !== "attaching" && state !== "releasing" && canOfferTakeOver)) return null;
   if (state === "attaching" || state === "releasing") {
     return (
       <div
-        className="nx-writer nx-writer--busy"
+        className={`nx-writer nx-writer--busy${embeddedClass}`}
         data-testid="writer-control"
+        style={embeddedStyle}
         role="status"
         data-state={state}
       >
         <span className="nx-writer__status" data-testid="writer-status">
-          {state === "attaching" ? "Taking over the session…" : "Releasing the session…"}
+          {restoring
+            ? "Restoring your session…"
+            : state === "attaching"
+              ? "Taking over the session…"
+              : "Releasing the session…"}
         </span>
       </div>
     );
   }
 
   const canOffer = canOfferTakeOver;
-  if (canOffer) {
+  if (canOffer && isAction) {
     return (
-      <div
-        className="nx-writer"
-        data-testid="writer-control"
-        role="group"
-        aria-label="Session writer"
-      >
-        <span className="nx-writer__status" data-testid="writer-status">
-          {takeOverLabel === "Pair this Mac"
-            ? "This Mac is not paired yet. Pairing happens as part of this click."
-            : ownership
-              ? "This window is read-only. Take over to write here."
-              : "No one is writing in this session."}
-        </span>
-        {capabilityReason && takeOverLabel !== "Pair this Mac" ? (
-          <span className="nx-writer__hint" data-testid="writer-capability-reason">
-            {capabilityReason}
-          </span>
-        ) : null}
+      <span className="nx-writer-actions" data-testid="writer-actions">
         <button
           ref={takeOverRef}
           type="button"
@@ -857,6 +885,29 @@ function WriterControl({
         >
           {takeOverLabel}
         </button>
+      </span>
+    );
+  }
+  if (canOffer) {
+    if (!error && !capabilityReason && takeOverLabel !== "Pair this Mac") return null;
+    return (
+      <div
+        className={`nx-writer${embeddedClass}`}
+        data-testid="writer-control"
+        style={embeddedStyle}
+        role="group"
+        aria-label="Session writer"
+      >
+        {takeOverLabel === "Pair this Mac" ? (
+        <span className="nx-writer__status" data-testid="writer-status">
+          This Mac is not paired yet. Pairing happens as part of this click.
+        </span>
+        ) : null}
+        {capabilityReason && takeOverLabel !== "Pair this Mac" ? (
+          <span className="nx-writer__hint" data-testid="writer-capability-reason">
+            {capabilityReason}
+          </span>
+        ) : null}
         {error ? (
           <p className="nx-writer__error" role="alert" data-testid="writer-error" data-code={error.code}>
             {writerErrorCopy(error)}
@@ -866,10 +917,12 @@ function WriterControl({
     );
   }
 
+  if (isAction) return null;
   return (
     <div
-      className="nx-writer nx-writer--unavailable"
+      className={`nx-writer nx-writer--unavailable${embeddedClass}`}
       data-testid="writer-control"
+        style={embeddedStyle}
       role="status"
     >
       <p className="nx-writer__reason" data-testid="writer-reason">
@@ -894,22 +947,34 @@ function isNotSupported(code: string, message: string): boolean {
  * It is display only. The one Take over action lives in WriterControl, so there is no
  * second takeover path (and no second error) to disagree with it.
  */
-function OwnershipBanner({ session }: { session: SessionId }) {
+function OwnershipBanner({
+  session,
+  takeOverAvailable = false,
+}: {
+  session: SessionId;
+  /** True when the writer view offers Take over (including a co-located node session). */
+  takeOverAvailable?: boolean;
+}) {
   const fleet = useFleetStore((state) => state.fleet);
   const found = foreignOwner(fleet, session);
   if (!found) return null;
   const { owner } = found;
+  const explanation = takeOverAvailable
+    ? `This session is active on ${whereLabel(owner)}. Take over to write from this window.`
+    : `This session is active on ${whereLabel(owner)}. This window is read-only.`;
   return (
     <div
-      className="nx-owner"
+      className="nx-owner nx-owner--line"
       data-testid="ownership-banner"
       role="region"
       aria-label="Session ownership"
+      title={explanation}
     >
       <div className="nx-owner__row">
         <span className="nx-owner__where" data-testid="ownership-where">
           Active on <strong>{whereLabel(owner)}</strong>
         </span>
+        <span aria-hidden="true" className="nx-owner__sep">·</span>
         <span
           className={`nx-owner__badge nx-owner__badge--${owner.activity}`}
           data-testid="ownership-activity"
@@ -917,6 +982,13 @@ function OwnershipBanner({ session }: { session: SessionId }) {
           {activityLabel(owner.activity)}
         </span>
       </div>
+      {takeOverAvailable ? (
+        <>
+          <span className="nx-owner__hint nx-sr-only" data-testid="ownership-takeover-hint">
+            This session is active on {whereLabel(owner)}. Take over to write from this window.
+          </span>
+        </>
+      ) : null}
     </div>
   );
 }
@@ -933,8 +1005,34 @@ function hostLabel(orchestrator: OrchestratorView): string {
   return orchestrator.node == null ? "Home" : `Local · ${orchestrator.node}`;
 }
 
-function movedNote(target: OrchestratorMoveTarget): string {
-  return `Moved to ${target.kind === "home" ? "Home" : target.node}. Reconnect the chat to use the new host.`;
+function movedNote(target: OrchestratorMoveTarget, reconnected: boolean): string {
+  const where = target.kind === "home" ? "Home" : target.node;
+  return reconnected
+    ? `Moved to ${where}. The chat reconnected to the new host.`
+    : `Moved to ${where}. Reconnect the chat to use the new host.`;
+}
+
+/** The capability chip text. Prefers the host's capabilities, else derives them from the node. */
+function capabilityChip(orchestrator: OrchestratorView): string {
+  const caps = orchestrator.capabilities;
+  const onNode = caps ? caps.location === "node" : orchestrator.node != null;
+  if (onNode) return caps && !caps.has_local_logins ? "Local" : "Local · has your logins";
+  return "Home · keeps running";
+}
+
+/** Surface kinds StackSpirit can stop remotely; every other holder is external. */
+const STOPPABLE_SURFACE_KINDS = new Set(["chat", "desktop", "desktop_ui", "agent", "mirror"]);
+
+/** The live foreign holder that a move would interrupt, if any. */
+function activeHolder(
+  fleet: FleetView | null,
+  orchestrator: OrchestratorView,
+): { label: string; stoppable: boolean } | null {
+  const owner = fleet?.session_owners?.find((row) => row.session_id === orchestrator.session_id);
+  if (!owner || owner.holder.trim().toLowerCase() === LOCAL_HOLDER) return null;
+  if (owner.state !== "active") return null;
+  if (owner.activity !== "running" && owner.activity !== "working") return null;
+  return { label: owner.label, stoppable: STOPPABLE_SURFACE_KINDS.has(owner.kind) };
 }
 
 /**
@@ -948,7 +1046,7 @@ function HostControl({
 }: {
   session: SessionId;
   attached: boolean;
-  onReconnect: () => void;
+  onReconnect: () => void | Promise<void>;
 }) {
   const fleet = useFleetStore((state) => state.fleet);
   const bridge = useFleetStore((state) => state.bridge);
@@ -958,6 +1056,8 @@ function HostControl({
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Pending confirmation: `step` 1 is the lost-access / running-surface warning, 2 the final stop.
+  const [pending, setPending] = useState<{ target: OrchestratorMoveTarget; park: boolean; step: 1 | 2 } | null>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const panelId = useId();
 
@@ -1018,6 +1118,21 @@ function HostControl({
           : "Checking the local agent…",
       };
   const rows = agentNode ? [localRow, home] : [home, localRow];
+  const holder = activeHolder(fleet, orchestrator);
+  const canPark = orchestrator.node != null;
+
+  // Every move is explicit. A move that leaves local reach, or that would interrupt a
+  // running surface, is confirmed first; nothing here is ever triggered automatically.
+  function requestMove(target: OrchestratorMoveTarget, park = false) {
+    if (!orchestrator || busy) return;
+    const leavingLocal = target.kind === "home" && orchestrator.node != null;
+    if (park || leavingLocal || holder) {
+      setOpen(false);
+      setPending({ target, park, step: 1 });
+      return;
+    }
+    void choose(target);
+  }
 
   function close() {
     setOpen(false);
@@ -1037,7 +1152,17 @@ function HostControl({
       } catch {
         // The next snapshot shows the new host; the move itself succeeded.
       }
-      setNote(movedNote(target));
+      // Reconnect through the live Home transport so no manual step is needed.
+      let reconnected = false;
+      if (attached) {
+        try {
+          await onReconnect();
+          reconnected = true;
+        } catch {
+          // Fall back to the manual Reconnect button below.
+        }
+      }
+      setNote(movedNote(target, reconnected));
     } catch (caught) {
       const failure = toSpiritError(caught);
       setError(
@@ -1052,7 +1177,7 @@ function HostControl({
 
   return (
     <div
-      className="nx-host"
+      className="nx-host nx-host--inline"
       onKeyDown={(event) => {
         if (event.key === "Escape" && open) {
           event.stopPropagation();
@@ -1061,7 +1186,6 @@ function HostControl({
       }}
     >
       <div className="nx-host__row">
-        <span className="nx-host__label">Host</span>
         <button
           ref={buttonRef}
           type="button"
@@ -1077,10 +1201,24 @@ function HostControl({
         >
           {hostLabel(orchestrator)}
         </button>
+        <span className="nx-chip nx-chip--muted" data-testid="orchestrator-host-capability">
+          {capabilityChip(orchestrator)}
+        </span>
+        {canPark ? (
+          <button
+            type="button"
+            className="nx-btn nx-btn--quiet nx-btn--sm"
+            data-testid="orchestrator-park"
+            disabled={busy}
+            onClick={() => requestMove({ kind: "home" }, true)}
+          >
+            Park on Home while I&apos;m away
+          </button>
+        ) : null}
         {note ? (
           <span className="nx-host__status" role="status" data-testid="orchestrator-host-note">
             {note}
-            {attached ? (
+            {attached && note.endsWith("new host.") && !note.includes("reconnected") ? (
               <button
                 type="button"
                 className="nx-btn nx-btn--sm"
@@ -1106,7 +1244,7 @@ function HostControl({
                 type="button"
                 className="nx-btn nx-btn--sm"
                 disabled={row.disabled || busy || !row.target}
-                onClick={() => row.target && void choose(row.target)}
+                onClick={() => row.target && requestMove(row.target)}
               >
                 {row.label}
               </button>
@@ -1114,6 +1252,58 @@ function HostControl({
             </div>
           ))}
         </div>
+      ) : null}
+      {pending ? (
+        <WriterConfirmDialog
+          title={
+            pending.step === 2
+              ? `Stop ${holder?.label ?? "the running surface"} and move?`
+              : pending.park
+                ? "Park on Home while you're away?"
+                : `Move to ${pending.target.kind === "home" ? "Home" : pending.target.node}?`
+          }
+          confirmLabel={pending.step === 1 && holder && holder.stoppable ? "Continue" : pending.target.kind === "home" ? "Move to Home" : "Move"}
+          confirmDisabled={pending.step === 1 && holder != null && !holder.stoppable}
+          onCancel={() => setPending(null)}
+          onConfirm={() => {
+            if (pending.step === 1 && holder && holder.stoppable) {
+              setPending({ ...pending, step: 2 });
+              return;
+            }
+            const target = pending.target;
+            setPending(null);
+            void choose(target);
+          }}
+        >
+          {pending.step === 2 ? (
+            <p data-testid="host-stop-confirm">
+              {holder?.label} is running a turn right now. Moving stops it and interrupts that
+              turn. This cannot be undone. Stop it and move?
+            </p>
+          ) : (
+            <>
+              {pending.target.kind === "home" && orchestrator.node != null ? (
+                <p data-testid="host-lost-local">
+                  On Home the chat keeps running while your machine sleeps, but it loses your
+                  local logins, files and tools. Nothing moves back unless you choose it.
+                </p>
+              ) : null}
+              {holder ? (
+                holder.stoppable ? (
+                  <p data-testid="host-holder-stoppable">
+                    {holder.label} is active and can be stopped from here. The next step asks you
+                    to confirm stopping it.
+                  </p>
+                ) : (
+                  <p data-testid="host-holder-external">
+                    {holder.label} is an external app that StackSpirit cannot stop remotely. Close
+                    it yourself, then try again.
+                  </p>
+                )
+              ) : null}
+            </>
+          )}
+        </WriterConfirmDialog>
       ) : null}
       {error ? (
         <p className="nx-host__error" role="alert" data-testid="orchestrator-host-error">
@@ -1136,6 +1326,10 @@ export function ChatView({
   const send = useConversations((state) => state.send);
   const stop = useConversations((state) => state.stop);
   const setModel = useConversations((state) => state.setModel);
+  const compact = useConversations((state) => state.compact);
+  const compactBusy = useConversations((state) => state.compactBusy[session] ?? false);
+  const compactError = useConversations((state) => state.compactError[session] ?? null);
+  const openSessions = useFleetStore((state) => state.openSessions);
   const replyPermission = useConversations((state) => state.replyPermission);
   const permissionBusy = useConversations((state) => state.permissionBusy[session] ?? null);
   const permissionError = useConversations((state) => state.permissionError[session] ?? null);
@@ -1148,6 +1342,13 @@ export function ChatView({
   const loadingEarlier = useConversations((state) => state.loadingEarlier[session] ?? false);
   const truncated = useConversations((state) => state.truncated[session] ?? false);
   const endRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const innerRef = useRef<HTMLDivElement>(null);
+  // The transcript follows the newest turn until the owner deliberately scrolls up.
+  const stickToEnd = useRef(true);
+  const lastScrollTop = useRef(0);
+  const programmaticScroll = useRef(false);
+  const [followingTail, setFollowingTail] = useState(true);
   const composerDraft = useShellUi((state) => state.composerDraft);
   const clearComposerDraft = useShellUi((state) => state.clearComposerDraft);
   const fleet = useFleet();
@@ -1157,6 +1358,7 @@ export function ChatView({
   const state = view?.state ?? "idle";
   const retry = view?.retry ?? null;
   const [now, setNow] = useState(() => Date.now());
+  const [defaultHarnessId, setDefaultHarnessId] = useState<string | null>(null);
   const [harnessCapture, setHarnessCapture] = useState<{
     session: SessionId;
     capture: ChatHarnessView;
@@ -1176,6 +1378,21 @@ export function ChatView({
   const takeOverRef = useRef<HTMLButtonElement>(null);
   const releaseRef = useRef<HTMLButtonElement>(null);
   const focusAfterWriterAction = useRef<"takeOver" | "release" | null>(null);
+
+  // The persisted default harness feeds the Harness selector. A failed read keeps OpenCode.
+  const readHarnessSettings = bridge?.chat?.harnessSettings;
+  useEffect(() => {
+    if (!readHarnessSettings) return;
+    let cancelled = false;
+    readHarnessSettings()
+      .then((settings) => {
+        if (!cancelled) setDefaultHarnessId(settings.default_harness_id);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [readHarnessSettings]);
 
   // The harness chip comes from the session record. A failed read just hides the chip.
   useEffect(() => {
@@ -1212,24 +1429,9 @@ export function ChatView({
     };
   }, [session, readCapability]);
 
-  // Closing the chat view or switching sessions must not keep this app's lease. This is
-  // only a release path: the Phase 3 Take over/Release controls and copy are unchanged.
-  const writerMayHoldOnUnmount = useRef(false);
-  useEffect(() => {
-    // A take-over still in flight can finish after this view unmounts; release waits
-    // behind the attach in core and is an idempotent no-op if the attach failed.
-    writerMayHoldOnUnmount.current =
-      view?.writer?.state === "held" || writerBusy === "takeOver";
-  }, [view?.writer?.state, writerBusy]);
-  useEffect(() => {
-    return () => {
-      if (!writerMayHoldOnUnmount.current) return;
-      writerMayHoldOnUnmount.current = false;
-      const chat = bridge?.chat;
-      if (!chat?.releaseWriter) return;
-      void chat.releaseWriter(session).catch(() => {});
-    };
-  }, [bridge, session]);
+  // The writer lease outlives this view (ss-255): leaving the chat, switching tabs or
+  // returning to the fleet keeps it. It ends only on an explicit Release, app quit, or a
+  // lease lost to another surface (the core watcher flips the view).
 
   useEffect(() => {
     if (retry?.next == null) return;
@@ -1237,9 +1439,107 @@ export function ChatView({
     return () => clearInterval(timer);
   }, [retry?.next]);
 
+  // Cross-surface turns: while another surface owns this orchestrator (read-only follow),
+  // keep pulling the merged Home history so its new turns show without a reopen.
+  const refreshLog = useConversations((state) => state.refreshLog);
+  const followingOther =
+    session !== "setup" &&
+    session !== "local" &&
+    Boolean(view?.attached) &&
+    view?.writer != null &&
+    view.writer.state !== "held";
   useEffect(() => {
+    if (!followingOther) return;
+    const timer = setInterval(() => {
+      if (typeof document === "undefined" || document.visibilityState !== "hidden") {
+        void refreshLog(session);
+      }
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [followingOther, session, refreshLog]);
+
+  // Opening a chat or finishing a takeover anchors the transcript to the latest turn.
+  const leaseHeld = view?.writer?.state === "held";
+  const latestMessage = messages[messages.length - 1];
+  const tailSignature = `${latestMessage?.id ?? ""}:${latestMessage?.text.length ?? 0}:${
+    latestMessage?.text[latestMessage.text.length - 1]?.length ?? 0
+  }:${latestMessage?.tools?.length ?? 0}:${
+    latestMessage?.tools?.map((tool) => tool.status).join(",") ?? ""
+  }:${state}`;
+
+  const hasMessages = messages.length > 0;
+
+  const pinToBottom = () => {
+    const scroller = scrollRef.current;
+    if (scroller && scroller.scrollHeight > scroller.clientHeight) {
+      const target = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+      if (scroller.scrollTop !== target) {
+        programmaticScroll.current = true;
+        scroller.scrollTop = target;
+      }
+      lastScrollTop.current = scroller.scrollTop;
+    }
     endRef.current?.scrollIntoView?.({ block: "end" });
-  }, [messages.length, view?.pending_permissions?.length]);
+  };
+
+  // Reset "following the tail" while rendering when the session or lease changes (derived
+  // state), and re-arm the sticky-scroll ref in an effect.
+  const tailResetKey = `${session}:${leaseHeld}`;
+  const [seenTailResetKey, setSeenTailResetKey] = useState(tailResetKey);
+  if (seenTailResetKey !== tailResetKey) {
+    setSeenTailResetKey(tailResetKey);
+    setFollowingTail(true);
+  }
+  useEffect(() => {
+    stickToEnd.current = true;
+  }, [session, leaseHeld]);
+
+  useLayoutEffect(() => {
+    if (stickToEnd.current) pinToBottom();
+  }, [session, leaseHeld, messages.length, tailSignature, view?.pending_permissions?.length]);
+
+  useEffect(() => {
+    const inner = innerRef.current;
+    if (!inner || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      if (stickToEnd.current) pinToBottom();
+    });
+    observer.observe(inner);
+    return () => observer.disconnect();
+  }, [session, hasMessages]);
+
+  function onTranscriptScroll() {
+    const element = scrollRef.current;
+    if (!element) return;
+    if (programmaticScroll.current) {
+      programmaticScroll.current = false;
+      lastScrollTop.current = element.scrollTop;
+      return;
+    }
+    const distance = element.scrollHeight - element.scrollTop - element.clientHeight;
+    lastScrollTop.current = element.scrollTop;
+    const nextStick = distance < 48;
+    stickToEnd.current = nextStick;
+    setFollowingTail((prev) => (prev === nextStick ? prev : nextStick));
+  }
+
+  function jumpToBottom() {
+    stickToEnd.current = true;
+    setFollowingTail(true);
+    const scroller = scrollRef.current;
+    if (scroller && scroller.scrollHeight > scroller.clientHeight) {
+      const target = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+      programmaticScroll.current = true;
+      if (typeof scroller.scrollTo === "function") {
+        scroller.scrollTo({ top: target, behavior: "smooth" });
+      } else {
+        scroller.scrollTop = target;
+      }
+      lastScrollTop.current = target;
+    } else {
+      endRef.current?.scrollIntoView?.({ block: "end", behavior: "smooth" });
+    }
+  }
 
   // Focus moves to the control that replaced the dialog once the action settles. Cancel
   // and Escape are handled by the dialog itself, which restores the trigger.
@@ -1260,7 +1560,8 @@ export function ChatView({
   const models: ChatModelView[] | undefined = view?.available_models;
   // The model link is honest: it appears only when the engine reports zero usable
   // models, not when an older bridge simply cannot list them.
-  const noModelsReported = isSetup && models !== undefined && models.length === 0;
+  const noModelsReported =
+    models !== undefined && models.length === 0 && !view?.model && view?.attached !== false;
   // A ready setup session without a model cannot send. The old bridge case still
   // disables send even though there is no list to prove why.
   const missingModel = isSetup && state === "ready" && !view?.model;
@@ -1290,8 +1591,10 @@ export function ChatView({
     writerBusy === null &&
     Boolean(bridge?.chat?.takeOver) &&
     writer !== null &&
-    writer.reason !== "node_hosted" &&
-    writer.reason !== "vowp_too_old" &&
+    // A remote node keeps `node_hosted` and no button. A co-located node orchestrator is
+    // reported `available` with `can_take_over`, so only that safe boolean lifts the gate.
+    (writer.reason !== "node_hosted" || writer.can_take_over) &&
+    writer.reason !== "stackspirit_too_old" &&
     ((writer.state === "available" && (writer.can_take_over || unpairedMac)) ||
       (unpairedMac && writer.state === "unavailable" && writer.reason === "not_home")) &&
     Boolean(view?.attached);
@@ -1311,6 +1614,29 @@ export function ChatView({
       message.role === "assistant" && (message.origin === "model" || message.origin === "preview")
         ? index
         : last,
+    -1,
+  );
+  // Derived telemetry: steps are the tool calls across replies; tok/s is the session's output
+  // tokens over the summed reply time. Either is left out when it cannot be computed.
+  const composerUsage: TelemetryUsage | null | undefined = (() => {
+    const usage = view?.usage;
+    if (!usage) return usage;
+    let steps = 0;
+    let elapsedMs = 0;
+    for (const message of messages) {
+      if (message.role !== "assistant") continue;
+      steps += message.tools?.length ?? 0;
+      if (message.completed_ms != null && message.completed_ms > 0) elapsedMs += message.completed_ms;
+    }
+    const output = usage.output_tokens ?? 0;
+    return {
+      ...usage,
+      steps: steps > 0 ? steps : null,
+      tokens_per_second: output > 0 && elapsedMs > 0 ? output / (elapsedMs / 1000) : null,
+    };
+  })();
+  const lastErrorIndex = visibleMessages.reduce(
+    (last, message, index) => (message.error ? index : last),
     -1,
   );
   const hasConversation = visibleMessages.some(
@@ -1345,8 +1671,9 @@ export function ChatView({
   const heroTitle = isSetup ? "StackSpirit" : sessionTitle(session);
   const error = view?.error ?? null;
   const gate = isGateError(error?.code, error?.message);
+  const orchestratorTarget = project ?? (session === "global" ? "global" : null);
   const needsStart =
-    project !== null &&
+    orchestratorTarget !== null &&
     (isNotConfiguredError(error?.code, error?.message) ||
       isStoppedOrchestratorGate(error?.code, error?.message)) &&
     !retry;
@@ -1394,6 +1721,7 @@ export function ChatView({
       useConversations.setState((current) => ({
         views: { ...current.views, [session]: next },
       }));
+      void refreshLog(session);
       focusAfterWriterAction.current = "release";
     } catch (caught) {
       setWriterError(toSpiritError(caught));
@@ -1488,12 +1816,12 @@ export function ChatView({
       : null;
   const chipLabel =
     chipLocation === "local"
-      ? "Local · this Mac"
+      ? "StackSpirit Desktop · this Mac"
       : chipLocation === "server"
         ? `Server · ${serverLabel ?? "server"}`
         : isSetup || isLocal
           ? view
-            ? "Local · this Mac"
+            ? "StackSpirit Desktop · this Mac"
             : "Starting…"
           : view?.state === "connecting"
             ? "Connecting…"
@@ -1509,22 +1837,91 @@ export function ChatView({
         ? "Runs on the server. Works while this Mac is closed."
         : "No chat transport is connected.";
 
+  const heldNode =
+    ownership?.node?.trim() ||
+    (fleet && session !== "setup" && session !== "local"
+      ? selectProjectOrchestrator(
+          fleet.orchestrators,
+          session.startsWith("project:") ? session.slice("project:".length) : null,
+        )?.node?.trim()
+      : null) ||
+    "local";
+  // Harness | Model | Effort for every chat. An orchestrator reports its own harness; the
+  // setup and Local chats default to OpenCode. A change sets the default for new chats; an
+  // attached orchestrator is display-only (switching needs the ASIF handoff, ss-251).
+  const isOrchestrator = !isSetup && !isLocal;
+  const harnessId =
+    view?.harness ?? harnessCapture?.capture.harness_id ?? defaultHarnessId ?? "opencode";
+  const setDefaultHarness = bridge?.chat?.setDefaultHarness;
+  const harnessControl = {
+    id: harnessId,
+    options: ["opencode", ...(defaultHarnessId ? [defaultHarnessId] : [])],
+    lockedReason: isOrchestrator
+      ? "This orchestrator runs on its own harness. Switching it needs the ASIF handoff, which is not available yet."
+      : null,
+    onSelect: setDefaultHarness
+      ? (id: string) => {
+          void setDefaultHarness(id)
+            .then((settings) => setDefaultHarnessId(settings.default_harness_id))
+            .catch(() => undefined);
+        }
+      : undefined,
+  };
+  const writerControl = (part: "action" | "note") => (
+    <WriterControl
+      writer={writer}
+      state={writerState}
+      canOfferTakeOver={takeoverOffered}
+      takeOverLabel={takeOverLabel}
+      capabilityReason={capability?.reason ?? null}
+      canRelease={canRelease}
+      error={writerError}
+      takeOverRef={takeOverRef}
+      releaseRef={releaseRef}
+      onTakeOver={requestTakeOver}
+      onRelease={requestRelease}
+      heldLabel={`StackSpirit Desktop · ${heldNode}`}
+      part={part}
+    />
+  );
+
+  const bannerShown =
+    session !== "setup" &&
+    session !== "local" &&
+    foreignOwner(fleet, session) !== null &&
+    !(writerHeld && view?.access === "owner");
   return (
     <section className="nx-main" aria-label={sessionTitle(session)}>
       <PageHeader
         title={sessionTitle(session)}
-        actions={
-          project && onOpenWorkers ? (
-            <button
-              type="button"
-              className="nx-btn nx-btn--quiet nx-btn--sm"
-              onClick={() => onOpenWorkers(project)}
-            >
-              Workers
-            </button>
+        note={session !== "setup" && session !== "local" ? writerControl("note") : null}
+        host={
+          session !== "setup" && session !== "local" ? (
+            <HostControl
+              session={session}
+              attached={view != null}
+              onReconnect={() => void restart(session)}
+            />
           ) : null
         }
+        actions={
+          <>
+            {project && onOpenWorkers ? (
+              <button
+                type="button"
+                className="nx-btn nx-btn--quiet nx-btn--sm"
+                onClick={() => onOpenWorkers(project)}
+              >
+                Workers
+              </button>
+            ) : null}
+            {session !== "setup" && session !== "local" ? writerControl("action") : null}
+          </>
+        }
       >
+        {bannerShown ? (
+          <OwnershipBanner session={session} takeOverAvailable={takeoverOffered} />
+        ) : !writerHeld ? (
         <span
           className={`nx-chip ${chipLocation === "local" ? "nx-chip--local" : chipLocation === "server" ? "nx-chip--server" : "nx-chip--muted"}`}
           data-testid="session-location"
@@ -1536,6 +1933,7 @@ export function ChatView({
           </span>
           {chipLabel}
         </span>
+        ) : null}
         {session === "local" && harnessCapture?.session === session ? (
           <span
             className="nx-chip nx-chip--muted"
@@ -1545,7 +1943,7 @@ export function ChatView({
             {`Harness · ${harnessName(harnessCapture.capture.harness_id)}`}
           </span>
         ) : null}
-        {ownership && !writerHeld ? (
+        {ownership && !writerHeld && !bannerShown ? (
           <span
             className="nx-chip nx-chip--owner"
             data-testid="session-ownership"
@@ -1562,10 +1960,10 @@ export function ChatView({
             title="You are writing here. Release the session to let another app write."
           >
             <span aria-hidden="true">✎</span>
-            {writerChipLabel(ownership)}
+            {writerChipLabel(ownership, chipLocation === "local")}
           </span>
         ) : null}
-        {view ? (
+        {view && !bannerShown ? (
           <span
             className={`nx-chat-state nx-chat-state--${state}`}
             data-testid="session-state"
@@ -1575,32 +1973,6 @@ export function ChatView({
         ) : null}
       </PageHeader>
 
-      {session !== "setup" && session !== "local" ? (
-        <HostControl
-          session={session}
-          attached={view != null}
-          onReconnect={() => void restart(session)}
-        />
-      ) : null}
-      {session !== "setup" && session !== "local" ? (
-        <WriterControl
-          writer={writer}
-          state={writerState}
-          ownership={ownership}
-          canOfferTakeOver={takeoverOffered}
-          takeOverLabel={takeOverLabel}
-          capabilityReason={capability?.reason ?? null}
-          canRelease={canRelease}
-          error={writerError}
-          takeOverRef={takeOverRef}
-          releaseRef={releaseRef}
-          onTakeOver={requestTakeOver}
-          onRelease={requestRelease}
-        />
-      ) : null}
-      {session !== "setup" && session !== "local" ? (
-        <OwnershipBanner session={session} />
-      ) : null}
       {confirmingTakeOver ? (
         <WriterConfirmDialog
           title={`Take over from ${
@@ -1647,11 +2019,16 @@ export function ChatView({
         ) : null}
       </div>
 
-      <div className={`nx-chat${hero ? " nx-chat--hero" : ""}`}>
+      <div
+        className={`nx-chat${hero ? " nx-chat--hero" : ""}`}
+        data-chat-following-tail={followingTail ? "" : undefined}
+      >
         {/* Kept in the tree (hidden in hero mode) so inserting the transcript never
             remounts the composer that follows it. */}
         <div
           className="nx-chat__scroll"
+          ref={scrollRef}
+          onScroll={onTranscriptScroll}
           role="group"
           aria-label="Conversation"
           tabIndex={0}
@@ -1676,35 +2053,90 @@ export function ChatView({
             </div>
           ) : null}
           {visibleMessages.length > 0 ? (
-            <div className="nx-chat__inner">
-              {visibleMessages.map((message, index) => (
-                <Message
-                  key={message.id}
-                  session={session}
-                  message={message}
-                  model={view?.model ?? null}
-                  live={state === "streaming" && index === visibleMessages.length - 1}
-                  usage={index === lastAnswerIndex ? (view?.usage ?? null) : null}
-                  onRetry={
-                    !readOnly &&
-                    state === "ready" &&
-                    retryText(visibleMessages, index)
-                      ? () => void send(session, retryText(visibleMessages, index)!)
-                      : null
-                  }
-                />
-              ))}
-              {state === "streaming" && !retry && !lastAnswered ? (
-                <div className="nx-msg__thinking">
-                  <TurnLoader />
-                </div>
+            <>
+              <div className="nx-chat__inner" ref={innerRef} style={TRANSCRIPT_COLUMN_STYLE}>
+                {visibleMessages.map((message, index) => (
+                  <Message
+                    key={message.id}
+                    session={session}
+                    message={message}
+                    model={view?.model ?? null}
+                    turnActions={
+                      message.error && index === lastErrorIndex
+                        ? {
+                            canSwitchModel: !readOnly && canSwitchModel,
+                            fallback: !readOnly ? fallbackFor(message.error, models) : null,
+                            onSwitchModel: requestModelPicker,
+                            onUseFallback: (id) => void setModel(session, id),
+                            onConnectProvider: onOpenEngineSettings,
+                          }
+                        : null
+                    }
+                    live={state === "streaming" && index === visibleMessages.length - 1}
+                    usage={index === lastAnswerIndex ? (view?.usage ?? null) : null}
+                    onRetry={
+                      !readOnly &&
+                      state === "ready" &&
+                      retryText(visibleMessages, index)
+                        ? () => void send(session, retryText(visibleMessages, index)!)
+                        : null
+                    }
+                  />
+                ))}
+                {state === "streaming" && !retry && !lastAnswered ? (
+                  <div className="nx-msg__thinking">
+                    <TurnLoader
+                      activity={
+                        [...(lastVisible?.tools ?? [])].reverse().find((tool) => tool.status === "running")?.name
+                      }
+                      streaming={
+                        lastVisible?.role === "assistant" &&
+                        lastVisible.text.some((paragraph) => paragraph.trim() !== "")
+                      }
+                    />
+                  </div>
+                ) : null}
+                <div ref={endRef} />
+              </div>
+              <div
+                className="nx-chat__turn-spacer"
+                data-active={state === "streaming" ? "" : undefined}
+                aria-hidden="true"
+              />
+            </>
+          ) : (
+            <>
+              {hasConversation && !hero ? (
+                <EmptyState title="No messages yet" description="Send a message to start this conversation." />
               ) : null}
               <div ref={endRef} />
-            </div>
-          ) : (
-            <div ref={endRef} />
+            </>
           )}
         </div>
+
+        {!followingTail && !hero && visibleMessages.length > 0 ? (
+          <div className="nx-chat__jump-slot">
+            <button
+              type="button"
+              className="nx-chat__jump"
+              data-testid="chat-jump-bottom"
+              onClick={jumpToBottom}
+              aria-label="Scroll to bottom"
+              title="Scroll to bottom"
+            >
+              <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+                <path
+                  d="M4 6.25L8 10.25L12 6.25"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </button>
+          </div>
+        ) : null}
 
         {retry ? (
           <RetryNotice
@@ -1765,6 +2197,7 @@ export function ChatView({
             }
             model={view?.model ?? null}
             models={models}
+            noModelLabel={isOrchestrator ? "Orchestrator default" : undefined}
             modelMissing={noModelsReported}
             disabled={!canWrite}
             streaming={state === "streaming" && !readOnly}
@@ -1779,12 +2212,34 @@ export function ChatView({
                 : null
             }
             onDraftApplied={clearComposerDraft}
-            usage={view?.usage}
-            onSend={(text, options) => send(session, text, options)}
+            usage={composerUsage}
+            workspace={serverLabel ?? (session.startsWith("project:") ? session.slice(8) : null)}
+            onSend={(text, options) =>
+              // An orchestrator owns its model and effort: a send never carries a variant.
+              send(
+                session,
+                text,
+                isOrchestrator && options ? { ...options, variant: undefined } : options,
+              )
+            }
             onStop={() => void stop(session)}
             onStart={() => void open(session, project, "local")}
+            readOnly={readOnly}
+            onCompact={
+              bridge?.chat?.compact && !isSetup ? () => compact(session) : undefined
+            }
+            compactBusy={compactBusy}
+            compactError={compactError}
+            onHandoff={() => openSessions("list")}
+            onOpenModelPicker={
+              allowModelSwitch || (view?.available_models !== undefined && (!isOrchestrator || !readOnly))
+                ? () => setModelPickerRequest((value) => value + 1)
+                : undefined
+            }
             onSelectModel={
-              view?.available_models !== undefined
+              // An orchestrator seat is display-only until this app holds the lease; only the
+              // writer may change the orchestrator's model.
+              view?.available_models !== undefined && (!isOrchestrator || !readOnly)
                 ? (modelId) => void setModel(session, modelId)
                 : undefined
             }
@@ -1794,13 +2249,14 @@ export function ChatView({
             }}
             showConnectServer={isSetup && !secureCardOpen}
             onOpenEngineSettings={onOpenEngineSettings}
+            harness={harnessControl}
           />
         </EmptyHero>
       </div>
 
-      {needsStart && project ? (
+      {needsStart && orchestratorTarget ? (
         <StartOrchestratorCard
-          project={project}
+          project={orchestratorTarget}
           starting={starting}
           onStart={() => void provision(session)}
           onOpenEngineSettings={onOpenEngineSettings}
@@ -1815,8 +2271,14 @@ export function ChatView({
           data-code={error.code}
           data-gate={gate ? "true" : "false"}
         >
-          <strong>{gate ? "A capability gate is not ready" : errorTitle(error)}</strong>
-          <span>{error.message}</span>
+          <strong>
+            {gate
+              ? "A capability gate is not ready"
+              : /chat_model_gated/.test(error.message)
+                ? "The orchestrator owns its model"
+                : errorTitle(error)}
+          </strong>
+          <span>{error.message.replace(/^chat_model_gated:\s*/, "")}</span>
           {error.hint ? <span>{error.hint}</span> : null}
           <div className="nx-chat__error-actions">
             {canSwitchModel ? (
@@ -1975,7 +2437,7 @@ function heroCopy(
   const summary = projectSummaries(fleet).find((item) => item.name === name);
   return {
     lede: summary
-      ? `${summary.running} running · ${summary.ready} ready · ${summary.review} in review${
+      ? `${summary.running} running · ${summary.ready} ready · ${summary.queued} queued · ${summary.review} in review${
           summary.inbox ? ` · ${summary.inbox} in inbox` : ""
         }.`
       : "This project's orchestrator.",
@@ -1990,6 +2452,125 @@ function heroCopy(
  * the composer picker, connect a provider opens Settings → Engine, and stop retrying
  * aborts the turn and returns the composer to Ready.
  */
+interface TurnErrorActions {
+  canSwitchModel: boolean;
+  fallback: ChatModelView | null;
+  onSwitchModel: () => void;
+  onUseFallback: (modelId: string) => void;
+  onConnectProvider?: () => void;
+}
+
+function turnErrorCopy(kind: string): { title: string; body: string } {
+  switch (kind) {
+    case "provider.quota":
+      return {
+        title: "This model is out of credits",
+        body: "The provider has no credit left for this request. Switch to another model or add credit with the provider, then ask again.",
+      };
+    case "provider.auth":
+      return {
+        title: "The provider did not accept the sign-in",
+        body: "The key or login for this provider was rejected. Connect the provider again or switch to another model.",
+      };
+    case "provider.rate_limit":
+      return {
+        title: "This model is busy",
+        body: "The provider is limiting requests right now. Try again shortly or switch to another model.",
+      };
+    default:
+      return {
+        title: "The model could not finish this turn",
+        body: "The turn ended with an error and produced no answer. Try again or switch to another model.",
+      };
+  }
+}
+
+/** First working model the engine reports (free first) that is not the failing one. */
+function fallbackFor(
+  error: { kind: string; model?: { provider: string; id: string } },
+  models: ChatModelView[] | undefined,
+): ChatModelView | null {
+  if (error.kind !== "provider.quota" && error.kind !== "provider.auth") return null;
+  if (!models) return null;
+  const failing = error.model;
+  const others = models.filter(
+    (model) =>
+      !(
+        failing &&
+        model.provider === failing.provider &&
+        (model.id === failing.id || model.id === `${failing.provider}/${failing.id}`)
+      ),
+  );
+  return others.find((model) => model.tier === "included") ?? others[0] ?? null;
+}
+
+function TurnErrorCard({
+  error,
+  actions,
+}: {
+  error: { kind: string; model?: { provider: string; id: string } };
+  actions: TurnErrorActions | null;
+}) {
+  const titleId = useId();
+  const copy = turnErrorCopy(error.kind);
+  return (
+    <section
+      className="nx-retry nx-turn-error"
+      aria-labelledby={titleId}
+      data-testid="turn-error"
+      data-reason={error.kind}
+    >
+      <h2 className="nx-retry__title" id={titleId}>
+        <span className="nx-retry__icon" aria-hidden="true">
+          !
+        </span>
+        {copy.title}
+      </h2>
+      {error.model ? (
+        <p className="nx-retry__detail" data-testid="turn-error-model">
+          {error.model.provider} · {error.model.id}
+        </p>
+      ) : null}
+      <p className="nx-retry__body">{copy.body}</p>
+      <p className="nx-retry__detail" data-testid="turn-error-kind">
+        {error.kind}
+      </p>
+      {actions ? (
+        <div className="nx-retry__actions">
+          {actions.fallback ? (
+            <button
+              type="button"
+              className="nx-btn nx-btn--sm"
+              data-testid="turn-error-fallback"
+              onClick={() => actions.onUseFallback(actions.fallback!.id)}
+            >
+              Use {actions.fallback.label}
+            </button>
+          ) : null}
+          {actions.canSwitchModel ? (
+            <button
+              type="button"
+              className="nx-btn nx-btn--quiet nx-btn--sm"
+              onClick={actions.onSwitchModel}
+            >
+              Switch model
+            </button>
+          ) : null}
+          {actions.onConnectProvider ? (
+            <button
+              type="button"
+              className="nx-btn nx-btn--quiet nx-btn--sm"
+              onClick={actions.onConnectProvider}
+            >
+              Connect a provider
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
 function RetryNotice({
   retry,
   now,
@@ -2067,63 +2648,6 @@ export function messageStamp(createdAt: string | undefined): string | null {
   if (Number.isNaN(at.getTime())) return null;
   const two = (n: number) => String(n).padStart(2, "0");
   return `${two(at.getMonth() + 1)}/${two(at.getDate())} ${two(at.getHours())}:${two(at.getMinutes())}`;
-}
-
-function CopyIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
-      <rect x="5" y="5" width="8" height="8" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.4" />
-      <path d="M3 10.5V4A1.5 1.5 0 0 1 4.5 2.5H11" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-function CheckIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
-      <path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-function RetryIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
-      <path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.5v3h-3" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-function TokenIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
-      <ellipse cx="8" cy="4" rx="5" ry="2" fill="none" stroke="currentColor" strokeWidth="1.3" />
-      <path d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2" fill="none" stroke="currentColor" strokeWidth="1.3" />
-    </svg>
-  );
-}
-
-/** Copy-to-clipboard with a short "copied" confirmation. */
-function useCopy(getText: () => string) {
-  const [copied, setCopied] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(
-    () => () => {
-      if (timer.current) clearTimeout(timer.current);
-    },
-    [],
-  );
-  async function copy() {
-    try {
-      await navigator.clipboard?.writeText(getText());
-    } catch {
-      return;
-    }
-    setCopied(true);
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => setCopied(false), 1800);
-  }
-  return { copied, copy };
 }
 
 /** Subtle metadata row beneath a user bubble: `MM/DD HH:MM` and an icon Copy button. */
@@ -2243,9 +2767,12 @@ function Message({
   usage,
   live,
   onRetry,
+  turnActions,
 }: {
   session: SessionId;
   message: ChatMessageView;
+  /** Actions on the latest failed turn's error card; null on older cards. */
+  turnActions: TurnErrorActions | null;
   /** True for the reply the running turn is still producing: its tool rows stay visible. */
   live: boolean;
   model: ChatModelView | null;
@@ -2254,10 +2781,17 @@ function Message({
 }) {
   const [stepsOpen, setStepsOpen] = useState(false);
   const toolsId = useId();
+  if (message.model_switch) {
+    return (
+      <div className="nx-msg-note" role="status" data-testid="model-switched">
+        Model switched to {message.model_switch.provider} · {message.model_switch.id}
+      </div>
+    );
+  }
   if (message.role === "user") {
     return (
       <div className="nx-user">
-        <div className="nx-msg nx-msg--user">
+        <div className="nx-msg nx-msg--user nx-msg--bubble" data-testid="user-message" style={USER_BUBBLE_STYLE}>
           {message.text.map((paragraph, index) => (
             <p key={index}>{paragraph}</p>
           ))}
@@ -2314,47 +2848,19 @@ function Message({
         <ToolActivity tools={message.tools} id={toolsId} />
       ) : null}
       <div className="nx-msg__body">
-        {message.text
-          .filter((paragraph) => paragraph.trim() !== "" || !message.tools?.length)
-          .map((paragraph, index) => (
-            <p key={index} className={received ? "nx-secure__outcome" : undefined}>
-              {paragraph}
-            </p>
-          ))}
+        {message.text.some((paragraph) => paragraph.trim() !== "") ? (
+          <AssistantMarkdown
+            text={message.text.join("\n\n")}
+            className={received ? "nx-secure__outcome" : undefined}
+          />
+        ) : null}
       </div>
       {received ? null : card}
+      {message.error ? <TurnErrorCard error={message.error} actions={turnActions} /> : null}
       {answered ? (
         <AnswerFooter message={message} model={model} usage={usage} onRetry={onRetry} />
       ) : null}
     </div>
-  );
-}
-
-const TOOL_STATUS_LABEL: Record<ChatToolStatus, string> = {
-  pending: "waiting",
-  running: "running",
-  completed: "done",
-  error: "failed",
-};
-
-/** Compact, calm tool-call rows. The text states the status; the dot only reinforces it. */
-function ToolActivity({ tools, id }: { tools: ChatToolActivity[]; id?: string }) {
-  return (
-    <ul id={id} className="nx-tools" aria-label="Tool activity" data-testid="tool-activity">
-      {tools.map((tool) => (
-        <li
-          key={tool.id}
-          className={`nx-tool nx-tool--${tool.status}`}
-          data-testid="tool-row"
-          data-status={tool.status}
-        >
-          <span className="nx-tool__dot" aria-hidden="true" />
-          <span className="nx-tool__name">{tool.name}</span>
-          {tool.summary ? <span className="nx-tool__summary">{tool.summary}</span> : null}
-          <span className="nx-tool__status">{TOOL_STATUS_LABEL[tool.status]}</span>
-        </li>
-      ))}
-    </ul>
   );
 }
 
@@ -2572,7 +3078,7 @@ function SecureServerCard({ session, messageId }: { session: SessionId; messageI
     label: name.slice(0, 64),
     ssh: { user: user.trim(), host: name, port: portNumber },
     identity_file: null,
-    vowp_home: null,
+    stackspirit_home: null,
     default_project: null,
   };
 

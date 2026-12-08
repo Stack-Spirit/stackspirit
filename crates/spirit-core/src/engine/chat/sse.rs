@@ -282,6 +282,34 @@ pub enum EngineEvent {
         /// Native request id, when present.
         id: Option<String>,
     },
+    /// A 2.x execution ended (`session.execution.succeeded` or `.interrupted`). It is
+    /// the v2 counterpart of `session.idle`, which 2.x marks deprecated.
+    ExecutionEnded {
+        /// Native session id, when present.
+        session_id: Option<String>,
+    },
+    /// A 2.x step or execution failed with a typed error (for example `provider.quota`).
+    TurnFailed {
+        /// Native session id, when present.
+        session_id: Option<String>,
+        /// The assistant message the failure belongs to, when the event names one.
+        message_id: Option<String>,
+        /// The engine's typed reason, when present.
+        kind: Option<String>,
+        /// Provider status code, when present.
+        status: Option<u16>,
+        /// True for `session.execution.failed`, which ends the turn by itself.
+        ends_turn: bool,
+    },
+    /// A 2.x `session.model.selected`: the seat's model changed.
+    ModelSelected {
+        /// Native session id, when present.
+        session_id: Option<String>,
+        /// Provider id.
+        provider: String,
+        /// Provider-native model id.
+        model: String,
+    },
     /// An unknown or unsupported event, ignored by the pump.
     Unknown,
 }
@@ -300,7 +328,10 @@ impl EngineEvent {
             | Self::SessionError { session_id, .. }
             | Self::ToolPartUpdated { session_id, .. }
             | Self::PermissionReplied { session_id, .. }
-            | Self::PermissionAsked { session_id, .. } => session_id.as_deref(),
+            | Self::PermissionAsked { session_id, .. }
+            | Self::ExecutionEnded { session_id }
+            | Self::TurnFailed { session_id, .. }
+            | Self::ModelSelected { session_id, .. } => session_id.as_deref(),
             Self::SessionIdle { session_id } => Some(session_id),
             Self::ServerConnected | Self::ServerHeartbeat | Self::Unknown => None,
         }
@@ -316,7 +347,15 @@ pub fn parse_engine_event(frame: &SseFrame) -> EngineEvent {
     let Some(kind) = document.get("type").and_then(Value::as_str) else {
         return EngineEvent::Unknown;
     };
-    let properties = document.get("properties").unwrap_or(&Value::Null);
+    // 1.x carries the payload in `properties`; the 2.x envelope
+    // `{id, created, type, location, data}` carries it in `data`.
+    let properties = document
+        .get("properties")
+        .or_else(|| document.get("data"))
+        .unwrap_or(&Value::Null);
+    if let Some(event) = parse_v2_event(kind, properties) {
+        return event;
+    }
     match kind {
         "server.connected" => EngineEvent::ServerConnected,
         "server.heartbeat" => EngineEvent::ServerHeartbeat,
@@ -365,6 +404,101 @@ pub fn parse_engine_event(frame: &SseFrame) -> EngineEvent {
         },
         _ => EngineEvent::Unknown,
     }
+}
+
+/// Maps the 2.x dotted session events. Returns `None` for a type the 1.x table handles.
+fn parse_v2_event(kind: &str, data: &Value) -> Option<EngineEvent> {
+    let session = || session_id(data).map(str::to_owned);
+    let assistant = || text(data, "assistantMessageID");
+    let event = match kind {
+        "session.execution.started" => EngineEvent::SessionStatus {
+            session_id: session(),
+            status: Some(EngineSessionStatus::Busy),
+        },
+        "session.execution.succeeded" | "session.execution.interrupted" => {
+            EngineEvent::ExecutionEnded {
+                session_id: session(),
+            }
+        }
+        "session.execution.failed" | "session.step.failed" => {
+            let error = data.get("error");
+            EngineEvent::TurnFailed {
+                session_id: session(),
+                message_id: assistant().map(str::to_owned),
+                kind: error
+                    .and_then(|error| text(error, "type"))
+                    .map(|kind| kind.chars().take(64).collect()),
+                status: error.and_then(error_status),
+                ends_turn: kind == "session.execution.failed",
+            }
+        }
+        // A new assistant message starts with its step; reasoning also proves one exists.
+        "session.step.started" | "session.reasoning.started" => {
+            let id = assistant()?;
+            EngineEvent::MessageUpdated {
+                message: EngineMessageUpdate {
+                    id: id.to_owned(),
+                    role: "assistant".to_owned(),
+                    session_id: session(),
+                    has_error: false,
+                    error_status: None,
+                },
+            }
+        }
+        "session.text.delta" | "session.text.ended" => {
+            let message_id = assistant()?;
+            let ordinal = data.get("ordinal").and_then(Value::as_u64).unwrap_or(0);
+            let ended = kind == "session.text.ended";
+            let body = text(data, if ended { "text" } else { "delta" });
+            EngineEvent::MessagePartUpdated {
+                part: EnginePartUpdate {
+                    id: format!("text-{ordinal}"),
+                    message_id: message_id.to_owned(),
+                    session_id: session(),
+                    text: if ended {
+                        Some(body.unwrap_or_default().to_owned())
+                    } else {
+                        None
+                    },
+                    delta: if ended { None } else { body.map(str::to_owned) },
+                },
+            }
+        }
+        "session.tool.input.started"
+        | "session.tool.called"
+        | "session.tool.success"
+        | "session.tool.failed" => EngineEvent::ToolPartUpdated {
+            session_id: session(),
+            message_id: assistant()?.to_owned(),
+        },
+        "session.retry.scheduled" => EngineEvent::SessionStatus {
+            session_id: session(),
+            status: Some(EngineSessionStatus::Retry {
+                attempt: data
+                    .get("attempt")
+                    .and_then(Value::as_u64)
+                    .and_then(|attempt| u32::try_from(attempt).ok())
+                    .unwrap_or(0),
+                message: data
+                    .get("error")
+                    .and_then(|error| text(error, "message"))
+                    .unwrap_or_default()
+                    .to_owned(),
+                next: data.get("at").and_then(Value::as_u64),
+                action: None,
+            }),
+        },
+        "session.model.selected" => {
+            let model = data.get("model")?;
+            EngineEvent::ModelSelected {
+                session_id: session(),
+                provider: text(model, "providerID")?.to_owned(),
+                model: text(model, "id")?.to_owned(),
+            }
+        }
+        _ => return None,
+    };
+    Some(event)
 }
 
 /// Parses the `SessionStatus` object OpenCode sends inside `session.status` and
@@ -425,6 +559,7 @@ fn message_updated(properties: &Value) -> EngineEvent {
 fn permission_asked(properties: &Value) -> EngineEvent {
     let patterns = properties
         .get("patterns")
+        .or_else(|| properties.get("resources"))
         .and_then(Value::as_array)
         .map(|items| {
             items
@@ -438,6 +573,7 @@ fn permission_asked(properties: &Value) -> EngineEvent {
         session_id: session_id(properties).map(str::to_owned),
         id: permission_id(properties),
         permission: text(properties, "permission")
+            .or_else(|| text(properties, "action"))
             .or_else(|| text(properties, "type"))
             .unwrap_or("permission")
             .to_owned(),
@@ -685,6 +821,101 @@ mod tests {
                 part_id: "prt_1".to_owned(),
                 field: "text".to_owned(),
                 delta: "lo".to_owned(),
+            }
+        );
+    }
+
+    fn v2(kind: &str, data: &str) -> EngineEvent {
+        parse_engine_event(&SseFrame {
+            event: None,
+            data: format!(
+                r#"{{"id":"evt_1","created":1,"type":"{kind}","location":{{}},"data":{data}}}"#
+            ),
+        })
+    }
+
+    #[test]
+    fn v2_envelope_reads_connected_and_unrouted_events() {
+        assert_eq!(v2("server.connected", "{}"), EngineEvent::ServerConnected);
+        assert_eq!(v2("skill.updated", "{}"), EngineEvent::Unknown);
+    }
+
+    #[test]
+    fn v2_text_events_map_to_part_updates() {
+        let EngineEvent::MessagePartUpdated { part } = v2(
+            "session.text.delta",
+            r#"{"sessionID":"ses_1","assistantMessageID":"msg_1","ordinal":1,"delta":"Hi"}"#,
+        ) else {
+            panic!("expected a part update");
+        };
+        assert_eq!(part.id, "text-1");
+        assert_eq!(part.delta.as_deref(), Some("Hi"));
+        assert_eq!(part.session_id.as_deref(), Some("ses_1"));
+        let EngineEvent::MessagePartUpdated { part } = v2(
+            "session.text.ended",
+            r#"{"sessionID":"ses_1","assistantMessageID":"msg_1","ordinal":1,"text":"Hi there"}"#,
+        ) else {
+            panic!("expected a part update");
+        };
+        assert_eq!(part.text.as_deref(), Some("Hi there"));
+    }
+
+    #[test]
+    fn v2_failure_model_and_execution_events_are_typed() {
+        assert_eq!(
+            v2(
+                "session.step.failed",
+                r#"{"sessionID":"ses_1","assistantMessageID":"msg_1","error":{"type":"provider.quota","message":"x","status":429}}"#
+            ),
+            EngineEvent::TurnFailed {
+                session_id: Some("ses_1".to_owned()),
+                message_id: Some("msg_1".to_owned()),
+                kind: Some("provider.quota".to_owned()),
+                status: Some(429),
+                ends_turn: false,
+            }
+        );
+        assert_eq!(
+            v2(
+                "session.model.selected",
+                r#"{"sessionID":"ses_1","model":{"id":"m","providerID":"p"}}"#
+            ),
+            EngineEvent::ModelSelected {
+                session_id: Some("ses_1".to_owned()),
+                provider: "p".to_owned(),
+                model: "m".to_owned(),
+            }
+        );
+        assert_eq!(
+            v2("session.execution.succeeded", r#"{"sessionID":"ses_1"}"#),
+            EngineEvent::ExecutionEnded {
+                session_id: Some("ses_1".to_owned())
+            }
+        );
+    }
+
+    #[test]
+    fn v2_permission_events_read_action_resources_and_request_id() {
+        assert_eq!(
+            v2(
+                "permission.asked",
+                r#"{"id":"per_42","sessionID":"ses_1","action":"bash","resources":["git status"]}"#
+            ),
+            EngineEvent::PermissionAsked {
+                session_id: Some("ses_1".to_owned()),
+                id: Some("per_42".to_owned()),
+                permission: "bash".to_owned(),
+                patterns: vec!["git status".to_owned()],
+            }
+        );
+        assert_eq!(
+            v2(
+                "permission.replied",
+                r#"{"sessionID":"ses_1","requestID":"per_42","reply":"always"}"#
+            ),
+            EngineEvent::PermissionReplied {
+                session_id: Some("ses_1".to_owned()),
+                id: Some("per_42".to_owned()),
             }
         );
     }

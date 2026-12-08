@@ -2,11 +2,12 @@
 //!
 //! A manifest describes how StackSpirit launches and signs in to one coding harness.
 //! It never contains an API key, OAuth token, password or private-key material: those
-//! live in the local key store or VOWP's `vowp secret` vault.
+//! live in the local key store or StackSpirit's `stackspirit secret` vault.
 
 use serde::{Deserialize, Serialize};
 
 use crate::error::SpiritError;
+use crate::harnesses::continuity::{HarnessContinuity, validate_continuity};
 
 /// The id of the default built-in harness.
 pub const DEFAULT_HARNESS_ID: &str = "opencode";
@@ -249,6 +250,10 @@ pub struct HarnessManifest {
     pub oauth_callback_port: Option<u16>,
     /// True only for a manifest that ships with StackSpirit.
     pub builtin: bool,
+    /// Ordered continuity tiers (`native_resume`, `transcript_read`, `capsule_seed`,
+    /// `mcp_bridge`). Empty is honest: the harness is display-only.
+    #[serde(default)]
+    pub continuity: Vec<HarnessContinuity>,
 }
 
 impl HarnessManifest {
@@ -327,6 +332,7 @@ impl HarnessManifest {
             crate::harnesses::probe::parse_auth_argv(&self.auth_cmd)?;
         }
         self.validate_chat_argv()?;
+        validate_continuity(&self.continuity)?;
         validate_text("tos_note", &self.tos_note, 1, 2000)?;
         validate_docs_url(&self.docs_url)?;
         if self.oauth_callback_port == Some(0) {
@@ -527,7 +533,7 @@ fn reject_secret_material(field: &str, value: &str) -> Result<(), SpiritError> {
 fn secret_material_error(field: &str) -> SpiritError {
     SpiritError::invalid_input(
         field,
-        "must not contain secret material; keys belong in the key store or VOWP secret vault",
+        "must not contain secret material; keys belong in the key store or StackSpirit secret vault",
     )
 }
 
@@ -572,6 +578,26 @@ fn preset(value: BuiltinPreset) -> HarnessManifest {
         docs_url: value.docs_url.to_owned(),
         oauth_callback_port: value.oauth_callback_port,
         builtin: true,
+        continuity: builtin_continuity(value.id),
+    }
+}
+
+/// The continuity tiers a built-in declares. The manifest is authoritative.
+///
+/// OpenCode resumes by HTTP session id and can use MCP. Claude Code resumes by transcript
+/// id and writes a readable JSONL transcript. Every other built-in has no proven resume
+/// path, so it declares only `capsule_seed`.
+fn builtin_continuity(id: &str) -> Vec<HarnessContinuity> {
+    match id {
+        "opencode" => vec![
+            HarnessContinuity::NativeResume,
+            HarnessContinuity::McpBridge,
+        ],
+        "claude-code" => vec![
+            HarnessContinuity::NativeResume,
+            HarnessContinuity::TranscriptRead,
+        ],
+        _ => vec![HarnessContinuity::CapsuleSeed],
     }
 }
 
@@ -993,6 +1019,7 @@ pub fn builtin_harnesses() -> Vec<HarnessManifest> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::harnesses::continuity::HarnessContinuity;
 
     #[test]
     fn every_builtin_validates_and_has_a_distinct_id() {
@@ -1121,5 +1148,36 @@ mod tests {
         let mut preset = builtin_harnesses().remove(0);
         preset.tos_note = ["-----BEGIN", "PRIVATE", "KEY-----", "not allowed"].join(" ");
         assert!(preset.validate().is_err());
+    }
+
+    #[test]
+    fn continuity_is_validated_at_load() {
+        use HarnessContinuity::{CapsuleSeed, McpBridge, NativeResume, TranscriptRead};
+        let mut preset = builtin_harnesses().remove(0);
+        preset.continuity = vec![NativeResume, TranscriptRead, CapsuleSeed, McpBridge];
+        preset.validate().unwrap();
+        preset.continuity = Vec::new();
+        preset.validate().unwrap();
+        // Duplicate tier.
+        preset.continuity = vec![NativeResume, NativeResume];
+        assert!(preset.validate().is_err());
+        // Out of canonical order.
+        preset.continuity = vec![McpBridge, NativeResume];
+        assert!(preset.validate().is_err());
+        // Unknown tier name is rejected by the parser.
+        assert!(HarnessContinuity::parse("telepathy").is_err());
+    }
+
+    #[test]
+    fn builtin_continuity_matches_the_wiring() {
+        use HarnessContinuity::{CapsuleSeed, McpBridge, NativeResume, TranscriptRead};
+        for preset in builtin_harnesses() {
+            let expected = match preset.id.as_str() {
+                "opencode" => vec![NativeResume, McpBridge],
+                "claude-code" => vec![NativeResume, TranscriptRead],
+                _ => vec![CapsuleSeed],
+            };
+            assert_eq!(preset.continuity, expected, "{}", preset.id);
+        }
     }
 }

@@ -1,4 +1,4 @@
-//! Tolerant enums for every VOWP document.
+//! Tolerant enums for every StackSpirit document.
 //!
 //! Known values are exhaustive. A value this build does not know becomes
 //! [`Unknown`](JobState::Unknown) and keeps its raw wire string, so the UI can show an
@@ -74,7 +74,7 @@ macro_rules! tolerant_enum {
 }
 
 tolerant_enum!(
-    /// Where VOWP got the answer.
+    /// Where StackSpirit got the answer.
     pub enum FleetSource {
         Local => "local",
         Remote => "remote",
@@ -214,10 +214,10 @@ tolerant_enum!(
 );
 
 tolerant_enum!(
-    /// Connection state reported by `vowp agent status --json`.
+    /// Connection state reported by `stackspirit agent status --json`.
     ///
     /// `not_installed` and `not_enrolled` are StackSpirit-side states for the two
-    /// failures that happen before VOWP can print a status document.
+    /// failures that happen before StackSpirit can print a status document.
     pub enum AgentConnectionState {
         NotInstalled => "not_installed",
         NotEnrolled => "not_enrolled",
@@ -238,7 +238,7 @@ impl Default for AgentConnectionState {
 }
 
 tolerant_enum!(
-    /// How a VOWP node is reached.
+    /// How a StackSpirit node is reached.
     pub enum NodeKind {
         Home => "home",
         Ssh => "ssh",
@@ -247,7 +247,7 @@ tolerant_enum!(
 );
 
 tolerant_enum!(
-    /// Enrollment state of a VOWP node.
+    /// Enrollment state of a StackSpirit node.
     pub enum NodeStatus {
         Pending => "pending",
         Active => "active",
@@ -256,7 +256,7 @@ tolerant_enum!(
 );
 
 tolerant_enum!(
-    /// Computed presence of a VOWP node.
+    /// Computed presence of a StackSpirit node.
     pub enum NodePresence {
         Online => "online",
         Degraded => "degraded",
@@ -360,7 +360,7 @@ tolerant_enum!(
         Opencode => "opencode",
         Cli => "cli",
         Acp => "acp",
-        Vowp => "vowp",
+        Stackspirit => "stackspirit",
     }
 );
 
@@ -375,7 +375,7 @@ tolerant_enum!(
 );
 
 tolerant_enum!(
-    /// Stable VOWP `--json` error class.
+    /// Stable StackSpirit `--json` error class.
     pub enum ErrorKind {
         InvalidInput => "invalid_input",
         NotFound => "not_found",
@@ -397,7 +397,7 @@ tolerant_enum!(
 );
 
 impl ErrorKind {
-    /// Maps a VOWP error kind to a StackSpirit error code.
+    /// Maps a StackSpirit error kind to a StackSpirit error code.
     #[must_use]
     pub fn to_spirit_code(&self) -> crate::error::SpiritErrorCode {
         use crate::error::SpiritErrorCode;
@@ -412,7 +412,7 @@ impl ErrorKind {
             Self::Timeout => SpiritErrorCode::RemoteTimeout,
             Self::Guard | Self::Refused => SpiritErrorCode::Refused,
             Self::Remote => SpiritErrorCode::Remote,
-            Self::Internal | Self::Unknown(_) => SpiritErrorCode::VowpCommand,
+            Self::Internal | Self::Unknown(_) => SpiritErrorCode::StackspiritCommand,
         }
     }
 }

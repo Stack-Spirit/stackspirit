@@ -1,10 +1,10 @@
 # Data lifecycle
 
-VOWP creates databases, session logs, blobs, run mirrors, worktrees, backups and samples. The lifecycle
+StackSpirit creates databases, session logs, blobs, run mirrors, worktrees, backups and samples. The lifecycle
 model answers one question for every file: **what is it, and may it ever be deleted?** The answer is a
-class. Four classes are permanent by construction; six are disposable and collected by vowp `gc --apply`.
+class. Four classes are permanent by construction; six are disposable and collected by stackspirit `gc --apply`.
 
-> **Status: current.** Classes, vowp `gc`, closed-session compaction, backup/restore and the nightly
+> **Status: current.** Classes, stackspirit `gc`, closed-session compaction, backup/restore and the nightly
 > GC schedule are implemented on `main`. The binding specification is
 > [`docs/design/v0.2/home-and-surfaces.md`](../design/v0.2/home-and-surfaces.md) §10.
 
@@ -15,7 +15,7 @@ class. Four classes are permanent by construction; six are disposable and collec
 | **production** | releases, rollback snapshots, serving banks, prod pointers | **Never auto-deleted** | `releases` rows, `[env.*]` paths, catalog |
 | **truth** | global and project databases, capsules, passing gate evidence, decisions and ledger, backups, archived project data | **Never auto-deleted**; backed up | database files, `capsules/`, `gate_results`, `catalog` |
 | **open work** | worktrees of unmerged or unpushed jobs, active or open sessions, orchestrator sessions, the live lock and heartbeat | **Never auto-deleted** | `jobs` state and worktree, `sessions` state, `orchestrators/` |
-| **secrets** | `~/.vowp/secrets/`, vault files | **Never auto-deleted**; **never backed up in plain text** | secrets directory, mode file |
+| **secrets** | `~/.stackspirit/secrets/`, vault files | **Never auto-deleted**; **never backed up in plain text** | secrets directory, mode file |
 | **closed session** | `log.jsonl` and blobs of an idle session whose job is done, or an explicitly closed session | Kept 30 days after the last update, then compacted to a capsule and summary | `sessions.state='closed'` or a done job |
 | **run output** | `runs/*.jsonl`, `*.stderr` | 14 days; gzip after 1 day | `runs/` and the run rows |
 | **worktree** | a job worktree | Removed after merge; a failed, cancelled or replanned job's worktree is kept 7 days | job state and worktree path |
@@ -41,8 +41,8 @@ to the closed-session class.
 
 ## `gc`
 
-vowp `gc` is a dry run by default. It lists files per class, their bytes and a five-path sample, and
-changes nothing. vowp `gc --apply` deletes only the six disposable classes once their expiry has
+stackspirit `gc` is a dry run by default. It lists files per class, their bytes and a five-path sample, and
+changes nothing. stackspirit `gc --apply` deletes only the six disposable classes once their expiry has
 passed:
 
 - **closed sessions:** compact first, then remove the full log and non-evidence blobs;
@@ -57,9 +57,9 @@ refuses to delete a classified catalog or run-output path outside the home; work
 outside the home and is checked against the main checkout instead. The `--class` filter narrows a pass
 to one class, and `--json` prints the report. `--now` exists for tests and takes an RFC 3339 instant.
 
-A nightly L9 schedule, `gc-nightly`, runs vowp `gc --apply` every 24 hours for each project. The supervisor
+A nightly L9 schedule, `gc-nightly`, runs stackspirit `gc --apply` every 24 hours for each project. The supervisor
 creates the schedule once per project if it is missing. The same tick enforces the 50 MB raw run-output
-cap; vowp `gc --apply` forces a cap scan as well.
+cap; stackspirit `gc --apply` forces a cap scan as well.
 
 The report has one row per class and the totals:
 
@@ -77,6 +77,21 @@ The report has one row per class and the totals:
 }
 ```
 
+### Rolling compaction
+
+`stackspirit session compact` (CLI) and the MCP tool `session_compact` fold the turns older than the
+last `--keep-turns` (default 12) of a live session into one cumulative capsule with
+`trigger='compact'`. Status: implemented; owner verification pending.
+
+- Raw `log.jsonl` is retained; nothing is deleted. Only a normal `capsule` event is appended.
+- The rolling capsule supersedes earlier compacted middles: each run starts from the previous compact
+  capsule, so there is one current rolling summary, not a stack.
+- `compacted_at` is set and the session's last capsule is updated.
+- It makes no model call, and turn text is secret-redacted before it is folded.
+
+Because rolling compaction also sets `sessions.compacted_at`, that field alone no longer means the log
+is gone. The signal for closed-session compaction is the absence of `log.jsonl`.
+
 ### Closed-session compaction
 
 When a session is closed and 30 days have passed since its last update, compaction:
@@ -89,19 +104,19 @@ When a session is closed and 30 days have passed since its last update, compacti
 4. deletes `log.jsonl`, `.lock` and the session's blobs, except blobs referenced by passing gate
    evidence (truth).
 
-After compaction, vowp `session tail` and vowp `session show --events` exit 3 with a message pointing
-at vowp `session show --capsule`. vowp `session show --capsule` and vowp `session export` keep working;
+After compaction, stackspirit `session tail` and stackspirit `session show --events` exit 3 with a message pointing
+at stackspirit `session show --capsule`. stackspirit `session show --capsule` and stackspirit `session export` keep working;
 an export from a compacted session carries its latest capsule, an empty event tail and `compacted_at`
 set, while the command's human output is the output path (or the bundle itself with `--out -`). There is
-no full-log replay after compaction, which is the point of the class. vowp `reindex` skips a session
+no full-log replay after compaction, which is the point of the class. stackspirit `reindex` skips a session
 with no log and reports it; it never deletes the row.
 
 ### Run output
 
-Raw harness output is useful for debugging and is not conversation content. VOWP keeps it bounded:
+Raw harness output is useful for debugging and is not conversation content. StackSpirit keeps it bounded:
 
 - a completed file is capped at 50 MB and keeps its last 50 MB, starting at a line boundary;
-- after one day, vowp `gc --apply` gzips it in place and keeps the `.gz` name plus a catalog row;
+- after one day, stackspirit `gc --apply` gzips it in place and keeps the `.gz` name plus a catalog row;
 - after fourteen days it is deleted;
 - an oversized in-flight file is truncated to zero in place, so the writer keeps the same inode and
   the canonical session log is unaffected.
@@ -142,19 +157,19 @@ directory backup contains:
 
 Without the session content a restore would keep the index rows but lose every conversation, so it is
 never optional. Secrets are never included; the manifest records that they were skipped and restore
-tells the owner to set them again with vowp `secret set`.
+tells the owner to set them again with stackspirit `secret set`.
 
-- vowp `backup [--to <path|rsync-target|git-remote>] [--offsite <target>] [--encrypt <age-recipient>] [--json]`
-- vowp `backup --restore <dir> --to-home <fresh-home> [--force]`
+- stackspirit `backup [--to <path|rsync-target|git-remote>] [--offsite <target>] [--encrypt <age-recipient>] [--json]`
+- stackspirit `backup --restore <dir> --to-home <fresh-home> [--force]`
 
-- With no destination, the backup goes to `~/.vowp/backups/<UTC timestamp>/`. Backups in that default
+- With no destination, the backup goes to `~/.stackspirit/backups/<UTC timestamp>/`. Backups in that default
   directory are rotated: the newest backup per day is a daily candidate, the newest daily candidate per
   ISO week is a weekly candidate, and the union of the newest 7 daily and 4 weekly backups is kept.
 - `--to` may be a directory, a `.db` file (legacy single global-DB copy), a `user@host:path`, an
   `rsync://` target or a `git:<remote>` target. Only the `git:` prefix selects git; other remote-looking
   targets go to rsync. `--offsite` is an explicit alias for an offsite target.
 - `--encrypt` runs the external `age` binary. A missing `age`, `rsync` or `git` is a clear exit 5 naming
-  the binary it needs; VOWP never silently writes an unencrypted copy.
+  the binary it needs; StackSpirit never silently writes an unencrypted copy.
 - `--restore` stages into a sibling directory of `--to-home`, verifies every hash and row count, runs
   `integrity_check`, and only then swaps the verified home into place. It refuses to overwrite an
   existing home without `--force` and refuses to restore over the home that is serving the command.
@@ -165,15 +180,15 @@ backup test and still opens as an unbound global handle; it is not a full home b
 
 ## Migration and the archive
 
-vowp `migrate` (also run automatically by `stackspirit up` unless `--no-migrate`) splits a v0.1 home into the global
+stackspirit `migrate` (also run automatically by `stackspirit up` unless `--no-migrate`) splits a v0.1 home into the global
 database and one database per project. It writes a pre-migration backup first, refuses to run while a
 supervisor is up, verifies row counts per table and records the result in `migration.json` while the
-operation is in flight. vowp `migrate --dry-run` reports what would change; vowp `migrate --rollback <backup>`
+operation is in flight. stackspirit `migrate --dry-run` reports what would change; stackspirit `migrate --rollback <backup>`
 restores the pre-migration backup instead of migrating. A failed or interrupted migration is
 reconciled on the next startup; it does not leave two half-live databases.
 
-vowp `project rm <name> --yes` archives the project directory under
-`~/.vowp/archive/projects/<name>-<timestamp>/` and removes the registry row. The archive is truth and
+stackspirit `project rm <name> --yes` archives the project directory under
+`~/.stackspirit/archive/projects/<name>-<timestamp>/` and removes the registry row. The archive is truth and
 is never deleted by GC. Production catalog rows that mention the project are kept.
 
 ## Retention at a glance

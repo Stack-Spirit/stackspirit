@@ -45,7 +45,7 @@ describe("D6 local orchestrator Engine panel", () => {
     );
     expect(within(panel).getByTestId("local-orchestrator-create")).toBeDisabled();
     expect(within(panel).getByTestId("local-orchestrator-pair")).toBeDisabled();
-    expect(screen.queryByTestId("local-orchestrator-row-vowp-local")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("local-orchestrator-row-stackspirit-local")).not.toBeInTheDocument();
     expect(bridge.recordedLocalCalls()).toEqual([]);
   });
 
@@ -56,11 +56,11 @@ describe("D6 local orchestrator Engine panel", () => {
     const local = screen.getByTestId("gate-card-local");
     expect(within(local).getByText("Incompatible")).toBeInTheDocument();
     expect(within(local).getByRole("button", { name: "Run locally" })).toBeDisabled();
-    expect(within(local).getAllByText(/vowp-agent\/0/).length).toBeGreaterThan(0);
+    expect(within(local).getAllByText(/stackspirit-agent\/0/).length).toBeGreaterThan(0);
 
     const panel = screen.getByTestId("local-orchestrator-panel");
     expect(within(panel).getByTestId("local-orchestrator-reason")).toHaveTextContent(
-      /vowp-agent\/0/,
+      /stackspirit-agent\/0/,
     );
     expect(within(panel).getByTestId("local-orchestrator-create")).toBeDisabled();
     expect(within(panel).getByTestId("local-orchestrator-pair")).toBeDisabled();
@@ -99,14 +99,14 @@ describe("D6 local orchestrator Engine panel", () => {
 
     const panel = screen.getByTestId("local-orchestrator-panel");
     expect(within(panel).getAllByText("mac-studio").length).toBeGreaterThan(0);
-    expect(within(panel).getAllByText("vowp-agent/1").length).toBeGreaterThan(0);
+    expect(within(panel).getAllByText("stackspirit-agent/1").length).toBeGreaterThan(0);
     expect(within(panel).getByText(/re-checks the gate/)).toBeInTheDocument();
 
-    const running = await screen.findByTestId("local-orchestrator-row-vowp-local");
+    const running = await screen.findByTestId("local-orchestrator-row-stackspirit-local");
     expect(within(running).getByText("Running")).toBeInTheDocument();
     expect(within(running).getByText("StackSpirit Desktop")).toBeInTheDocument();
     expect(within(running).getByText("mac-studio")).toBeInTheDocument();
-    expect(within(running).getByText("vowp-agent/1")).toBeInTheDocument();
+    expect(within(running).getByText("stackspirit-agent/1")).toBeInTheDocument();
 
     expect(
       within(await screen.findByTestId("local-orchestrator-row-chat-local")).getByText(
@@ -144,7 +144,7 @@ describe("D6 local orchestrator Engine panel", () => {
       name: "Create local orchestrator",
     });
     await user.clear(within(create).getByLabelText("Project"));
-    await user.type(within(create).getByLabelText("Project"), "vowp");
+    await user.type(within(create).getByLabelText("Project"), "stackspirit");
     await user.type(within(create).getByLabelText("Name"), "docs-local-2");
     await user.click(within(create).getByTestId("local-orchestrator-create-submit"));
     await waitFor(() => {
@@ -166,7 +166,7 @@ describe("D6 local orchestrator Engine panel", () => {
       "pairing-code-placeholder",
     );
     expect(within(pairingResult).getByTestId("local-pairing-command")).toHaveTextContent(
-      /vowp agent pair --code-file -/,
+      /stackspirit agent pair --code-file -/,
     );
     await user.click(within(pairingResult).getByTestId("local-pairing-agent"));
     await waitFor(() => {
@@ -174,12 +174,12 @@ describe("D6 local orchestrator Engine panel", () => {
     });
 
     // Stop and resume; rotate and revoke; each one is re-checked by the bridge.
-    const runningRow = screen.getByTestId("local-orchestrator-row-vowp-local");
-    await user.click(within(runningRow).getByTestId("local-orchestrator-stop-vowp-local"));
+    const runningRow = screen.getByTestId("local-orchestrator-row-stackspirit-local");
+    await user.click(within(runningRow).getByTestId("local-orchestrator-stop-stackspirit-local"));
     await waitFor(() => {
       expect(within(runningRow).getByText("Stopped")).toBeInTheDocument();
     });
-    await user.click(within(runningRow).getByTestId("local-orchestrator-resume-vowp-local"));
+    await user.click(within(runningRow).getByTestId("local-orchestrator-resume-stackspirit-local"));
     await waitFor(() => {
       expect(within(runningRow).getByText("Running")).toBeInTheDocument();
     });

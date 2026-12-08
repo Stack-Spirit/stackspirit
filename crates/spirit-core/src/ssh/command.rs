@@ -4,6 +4,7 @@
 //! The remote command is one string built by single-quoting every argument. User text
 //! can therefore contain spaces or quotes without splitting or injecting a command.
 
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::error::SpiritError;
@@ -168,50 +169,155 @@ pub fn remote_command(argv: &[String]) -> Result<String, SpiritError> {
 
 /// Preferred engine binary name.
 pub const ENGINE_BINARY: &str = "stackspirit";
-/// Legacy engine binary name that existing homes keep using.
-pub const LEGACY_ENGINE_BINARY: &str = "vowp";
 /// Preferred project config file name.
 pub const ENGINE_CONFIG_FILE: &str = "stackspirit.toml";
-/// Legacy project config file name.
-pub const LEGACY_ENGINE_CONFIG_FILE: &str = "vowp.toml";
 /// Preferred home environment variable.
 pub const ENGINE_HOME_ENV: &str = "STACKSPIRIT_HOME";
-/// Legacy home environment variable.
-pub const LEGACY_ENGINE_HOME_ENV: &str = "VOWP_HOME";
 
-/// Returns the engine home from an environment lookup: `STACKSPIRIT_HOME` first, then
-/// `VOWP_HOME`. Empty values are ignored.
+/// Returns the engine home from an environment lookup (`STACKSPIRIT_HOME`).
+/// Empty values are ignored.
 pub fn engine_home_from_env(get: impl Fn(&str) -> Option<String>) -> Option<String> {
-    [ENGINE_HOME_ENV, LEGACY_ENGINE_HOME_ENV]
-        .into_iter()
-        .find_map(|key| get(key).filter(|value| !value.is_empty()))
+    get(ENGINE_HOME_ENV).filter(|value| !value.is_empty())
 }
 
-/// Picks the project config file name: `stackspirit.toml` when `has_file` reports it,
-/// otherwise the legacy `vowp.toml`.
-pub fn engine_config_file(has_file: impl Fn(&str) -> bool) -> &'static str {
-    if has_file(ENGINE_CONFIG_FILE) {
-        ENGINE_CONFIG_FILE
-    } else {
-        LEGACY_ENGINE_CONFIG_FILE
+/// Environment variable that pins the engine to one absolute path.
+pub const ENGINE_PATH_ENV: &str = "STACKSPIRIT_ENGINE";
+
+/// Directories searched after the process `PATH`, in order. `~/.local/bin` comes first
+/// and is expanded from the home directory.
+const KNOWN_ENGINE_DIRS: [&str; 4] = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"];
+
+/// The engine binary was not found; lists the directories that were tried.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EngineNotFound {
+    /// Directories searched, in order (no secrets, no tokens).
+    pub tried: Vec<PathBuf>,
+    /// Why `STACKSPIRIT_ENGINE` was not used, when it was set.
+    pub override_problem: Option<String>,
+}
+
+impl std::fmt::Display for EngineNotFound {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "the StackSpirit command was not found")?;
+        if let Some(problem) = &self.override_problem {
+            write!(f, "; {ENGINE_PATH_ENV} {problem}")?;
+        }
+        let dirs: Vec<String> = self.tried.iter().map(|d| d.display().to_string()).collect();
+        write!(f, " (looked in {})", dirs.join(", "))
     }
 }
 
-/// Resolves the local engine program: `stackspirit` when an executable of that name is on
-/// the given `PATH` value, otherwise `vowp`.
-#[must_use]
-pub fn resolve_local_engine_binary(path_env: Option<&str>) -> &'static str {
-    let found = path_env.is_some_and(|path| {
-        std::env::split_paths(path).any(|dir| {
+impl std::error::Error for EngineNotFound {}
+
+/// Inputs for locating the engine binary; explicit so tests need no process state.
+#[derive(Debug, Clone, Default)]
+pub struct EngineSearch {
+    /// Value of `STACKSPIRIT_ENGINE`, when set.
+    pub engine_override: Option<String>,
+    /// The `PATH` to search first.
+    pub path_env: Option<String>,
+    /// The user's home directory, for `~/.local/bin`.
+    pub home: Option<PathBuf>,
+    /// Search only `path_env`: no override, home or known install directories. Used when a
+    /// caller pins the child `PATH` explicitly (hermetic tests).
+    pub path_only: bool,
+}
+
+impl EngineSearch {
+    /// Reads the override and home from the process environment, with an explicit `PATH`.
+    #[must_use]
+    pub fn from_process(path_env: Option<&str>) -> Self {
+        Self {
+            engine_override: std::env::var("STACKSPIRIT_ENGINE")
+                .ok()
+                .filter(|v| !v.is_empty()),
+            path_env: path_env.map(str::to_owned),
+            home: std::env::var_os("HOME")
+                .filter(|h| !h.is_empty())
+                .map(PathBuf::from),
+            path_only: false,
+        }
+    }
+
+    /// A search restricted to the given `PATH` value.
+    #[must_use]
+    pub fn only_path(path_env: &str) -> Self {
+        Self {
+            engine_override: None,
+            path_env: Some(path_env.to_owned()),
+            home: None,
+            path_only: true,
+        }
+    }
+
+    /// Finds the engine as an absolute path, independent of the child `PATH`.
+    ///
+    /// Order: `STACKSPIRIT_ENGINE` (absolute only), the supplied `PATH`, then the known
+    /// install directories, each for the `stackspirit` name.
+    ///
+    /// # Errors
+    /// Returns [`EngineNotFound`] listing every directory tried.
+    pub fn resolve(&self) -> Result<PathBuf, EngineNotFound> {
+        let mut override_problem = None;
+        if let Some(value) = self.engine_override.as_deref().filter(|_| !self.path_only) {
+            let candidate = PathBuf::from(value);
+            if !candidate.is_absolute() {
+                override_problem = Some("must be an absolute path and was ignored".to_owned());
+            } else if is_executable_file(&candidate) {
+                return Ok(candidate);
+            } else {
+                override_problem =
+                    Some("does not point at an executable and was ignored".to_owned());
+            }
+        }
+        let mut dirs: Vec<PathBuf> = Vec::new();
+        if let Some(path) = self.path_env.as_deref() {
+            dirs.extend(std::env::split_paths(path).filter(|d| d.is_absolute()));
+        }
+        if !self.path_only {
+            if let Some(home) = &self.home {
+                dirs.push(home.join(".local").join("bin"));
+            }
+            dirs.extend(KNOWN_ENGINE_DIRS.iter().map(PathBuf::from));
+        }
+        let mut seen: Vec<PathBuf> = Vec::new();
+        dirs.retain(|d| {
+            if seen.contains(d) {
+                false
+            } else {
+                seen.push(d.clone());
+                true
+            }
+        });
+        for dir in &dirs {
             let candidate = dir.join(ENGINE_BINARY);
-            std::fs::metadata(&candidate).is_ok_and(|meta| meta.is_file() && is_executable(&meta))
+            if is_executable_file(&candidate) {
+                return Ok(candidate);
+            }
+        }
+        Err(EngineNotFound {
+            tried: dirs,
+            override_problem,
         })
-    });
-    if found {
-        ENGINE_BINARY
-    } else {
-        LEGACY_ENGINE_BINARY
     }
+}
+
+fn is_executable_file(path: &Path) -> bool {
+    std::fs::metadata(path).is_ok_and(|meta| meta.is_file() && is_executable(&meta))
+}
+
+/// Resolves the local engine to an absolute path, or `None` when it is not installed.
+#[must_use]
+pub fn resolve_local_engine_path(path_env: Option<&str>) -> Option<PathBuf> {
+    EngineSearch::from_process(path_env).resolve().ok()
+}
+
+/// Resolves the local engine to an absolute path with a typed not-found error.
+///
+/// # Errors
+/// Returns [`EngineNotFound`] listing the directories tried.
+pub fn require_local_engine_path(path_env: Option<&str>) -> Result<PathBuf, EngineNotFound> {
+    EngineSearch::from_process(path_env).resolve()
 }
 
 #[cfg(unix)]
@@ -225,49 +331,28 @@ fn is_executable(_meta: &std::fs::Metadata) -> bool {
     true
 }
 
-/// Resolves the local engine program from the process `PATH`.
+/// Resolves the local engine program for a spawn: the absolute path when found, otherwise
+/// the bare `stackspirit` name so the spawn fails with a clear "not installed" error.
 #[must_use]
-pub fn local_engine_binary() -> &'static str {
+pub fn local_engine_binary() -> String {
     let path = std::env::var_os("PATH").map(|path| path.to_string_lossy().into_owned());
-    resolve_local_engine_binary(path.as_deref())
+    resolve_local_engine_path(path.as_deref()).map_or_else(
+        || ENGINE_BINARY.to_owned(),
+        |found| found.display().to_string(),
+    )
 }
 
 /// Resolves the engine home directory from the process environment
-/// (`STACKSPIRIT_HOME`, then `VOWP_HOME`).
+/// (`STACKSPIRIT_HOME`).
 #[must_use]
 pub fn engine_home_from_process_env() -> Option<String> {
     engine_home_from_env(|key| std::env::var(key).ok())
 }
 
-/// Process-wide record of which engine binary each SSH destination answered to.
-///
-/// The remote command stays a plain single-quoted argv (no shell operators), so the
-/// binary is chosen up front: `stackspirit` until a command saw that only `vowp` exists.
-static REMOTE_ENGINE_BINARIES: std::sync::Mutex<Vec<(String, &'static str)>> =
-    std::sync::Mutex::new(Vec::new());
-
-/// Returns the engine program to run on `destination`: `stackspirit` unless a command
-/// found that only the legacy `vowp` exists there.
+/// Returns the engine program to run on `destination`.
 #[must_use]
-pub fn engine_binary_for(destination: &str) -> &'static str {
-    REMOTE_ENGINE_BINARIES
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .iter()
-        .find(|(host, _)| host == destination)
-        .map_or(ENGINE_BINARY, |(_, binary)| *binary)
-}
-
-/// Records the engine program that works on `destination`.
-pub fn set_engine_binary_for(destination: &str, binary: &'static str) {
-    let mut guard = REMOTE_ENGINE_BINARIES
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    if let Some(entry) = guard.iter_mut().find(|(host, _)| host == destination) {
-        entry.1 = binary;
-    } else {
-        guard.push((destination.to_owned(), binary));
-    }
+pub fn engine_binary_for(_destination: &str) -> &'static str {
+    ENGINE_BINARY
 }
 
 #[cfg(test)]
@@ -291,60 +376,113 @@ mod tests {
 
     #[test]
     fn remote_command_has_no_shell_operators() {
-        let argv = vec!["vowp".to_owned(), "job".to_owned(), "retry".to_owned()];
+        let argv = vec![
+            "stackspirit".to_owned(),
+            "job".to_owned(),
+            "retry".to_owned(),
+        ];
         let command = remote_command(&argv).unwrap();
-        assert_eq!(command, "'vowp' 'job' 'retry'");
+        assert_eq!(command, "'stackspirit' 'job' 'retry'");
         assert!(!command.contains(';'));
         assert!(!command.contains("&&"));
         assert!(!command.contains('|'));
     }
 
-    #[test]
-    fn remote_binary_defaults_to_stackspirit_until_vowp_is_recorded() {
-        assert_eq!(engine_binary_for("ss129-host"), "stackspirit");
-        set_engine_binary_for("ss129-host", LEGACY_ENGINE_BINARY);
-        assert_eq!(engine_binary_for("ss129-host"), "vowp");
-        set_engine_binary_for("ss129-host", ENGINE_BINARY);
-        assert_eq!(engine_binary_for("ss129-host"), "stackspirit");
-        assert_eq!(engine_binary_for("ss129-other"), "stackspirit");
-    }
-
-    #[test]
-    fn local_binary_prefers_stackspirit_when_on_path() {
-        let dir = std::env::temp_dir().join(format!("ss129-bin-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.display().to_string();
-        assert_eq!(resolve_local_engine_binary(Some(&path)), "vowp");
-        std::fs::write(dir.join("stackspirit"), b"").unwrap();
+    fn make_exe(dir: &Path, name: &str) -> PathBuf {
+        std::fs::create_dir_all(dir).unwrap();
+        let file = dir.join(name);
+        std::fs::write(&file, b"").unwrap();
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            let file = dir.join("stackspirit");
-            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
-            assert_eq!(resolve_local_engine_binary(Some(&path)), "vowp");
             std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
         }
-        assert_eq!(resolve_local_engine_binary(Some(&path)), "stackspirit");
-        assert_eq!(resolve_local_engine_binary(None), "vowp");
-        std::fs::remove_dir_all(&dir).unwrap();
+        file
+    }
+
+    fn scratch(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("ss245-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
     }
 
     #[test]
-    fn config_file_prefers_stackspirit_toml() {
-        assert_eq!(engine_config_file(|_| true), "stackspirit.toml");
-        assert_eq!(engine_config_file(|name| name == "vowp.toml"), "vowp.toml");
-        assert_eq!(engine_config_file(|_| false), "vowp.toml");
-    }
-
-    #[test]
-    fn home_env_prefers_stackspirit_home() {
-        let both = |key: &str| Some(format!("/{key}"));
-        assert_eq!(
-            engine_home_from_env(both).as_deref(),
-            Some("/STACKSPIRIT_HOME")
+    fn finds_local_bin_with_a_minimal_path() {
+        let home = scratch("home");
+        let exe = make_exe(&home.join(".local/bin"), "stackspirit");
+        let search = EngineSearch {
+            engine_override: None,
+            path_env: Some("/usr/bin:/bin".to_owned()),
+            home: Some(home.clone()),
+            path_only: false,
+        };
+        let found = search.resolve().unwrap();
+        println!(
+            "PATH=/usr/bin:/bin HOME={} -> {}",
+            home.display(),
+            found.display()
         );
-        let legacy = |key: &str| (key == "VOWP_HOME").then(|| "/old".to_owned());
-        assert_eq!(engine_home_from_env(legacy).as_deref(), Some("/old"));
+        assert_eq!(found, exe);
+        assert!(found.is_absolute());
+        std::fs::remove_dir_all(&home).unwrap();
+    }
+
+    #[test]
+    fn override_wins_and_relative_is_refused() {
+        let home = scratch("ovr");
+        make_exe(&home.join(".local/bin"), "stackspirit");
+        let pinned = make_exe(&home.join("pinned"), "my-engine");
+        let mut search = EngineSearch {
+            engine_override: Some(pinned.display().to_string()),
+            path_env: None,
+            home: Some(home.clone()),
+            path_only: false,
+        };
+        assert_eq!(search.resolve().unwrap(), pinned);
+        search.engine_override = Some("relative/engine".to_owned());
+        // A relative value is ignored; resolution falls through to the known dirs.
+        assert_eq!(
+            search.resolve().unwrap(),
+            home.join(".local/bin/stackspirit")
+        );
+        search.home = None;
+        search.path_env = None;
+        if let Err(err) = search.resolve() {
+            assert!(
+                err.override_problem
+                    .as_deref()
+                    .unwrap()
+                    .contains("absolute")
+            );
+        }
+        std::fs::remove_dir_all(&home).unwrap();
+    }
+
+    #[test]
+    fn missing_engine_lists_directories_tried() {
+        let home = scratch("none");
+        let search = EngineSearch {
+            engine_override: None,
+            path_env: Some("/usr/bin:/bin".to_owned()),
+            home: Some(home.clone()),
+            path_only: false,
+        };
+        // Only meaningful when the host has no real engine in the system directories.
+        if let Err(err) = search.resolve() {
+            let text = err.to_string();
+            assert!(text.contains(&home.join(".local/bin").display().to_string()));
+            assert!(text.contains("/opt/homebrew/bin"));
+            assert!(text.contains("/usr/local/bin"));
+            assert!(!text.contains("STACKSPIRIT"));
+        }
+        std::fs::remove_dir_all(&home).unwrap();
+    }
+
+    #[test]
+    fn home_env_reads_stackspirit_home() {
+        let set = |key: &str| (key == "STACKSPIRIT_HOME").then(|| "/home".to_owned());
+        assert_eq!(engine_home_from_env(set).as_deref(), Some("/home"));
         let empty = |key: &str| (key == "STACKSPIRIT_HOME").then(String::new);
         assert_eq!(engine_home_from_env(empty), None);
     }

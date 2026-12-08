@@ -70,7 +70,7 @@ Exported by `stackspirit schema CatalogEntry` and generated from the protocol ty
       "type": "string"
     },
     "ProjectName": {
-      "description": "Project name slug, for example `vowp`.\n\n`_node` is the reserved project that owns project-less session runs.",
+      "description": "Project name slug, for example `stackspirit`.\n\n`_node` is the reserved project that owns project-less session runs.",
       "type": "string"
     },
     "SessionId": {

@@ -20,23 +20,23 @@ export interface GateCardProps {
 
 function localDetail(gates: GateSnapshot): string | null {
   const gate = gates.local_orchestrator;
-  if (gate.state === "waiting_for_vowp_phase3") {
-    return `Waiting for VOWP Phase 2/3 · detected ${gate.detected_version ?? "unknown"}`;
+  if (gate.state === "waiting_for_stackspirit_phase3") {
+    return `Waiting for StackSpirit Phase 2/3 · detected ${gate.detected_version ?? "unknown"}`;
   }
   if (gate.state === "incompatible") {
     return `Detected ${gate.detected}; required ${gate.required}.`;
   }
   if (gate.state === "unreachable") return gate.detail;
   if (gate.state === "ready") {
-    return `VOWP node ${gate.node ?? "unknown"} · ${gate.agent_protocol}`;
+    return `StackSpirit node ${gate.node ?? "unknown"} · ${gate.agent_protocol}`;
   }
   return null;
 }
 
 function asifDetail(gates: GateSnapshot): string | null {
   const gate = gates.asif;
-  if (gate.state === "waiting_for_vowp_asif") {
-    return `Waiting for VOWP ASIF · detected ${gate.detected_version ?? "unknown"}`;
+  if (gate.state === "waiting_for_stackspirit_asif") {
+    return `Waiting for StackSpirit ASIF · detected ${gate.detected_version ?? "unknown"}`;
   }
   if (gate.state === "incompatible") {
     return `Detected ${gate.detected}; required ${gate.required}.`;
@@ -55,10 +55,10 @@ export function GateCard({ kind, gates, onDetails, onRunLocally }: GateCardProps
   const asifBadge = asifGateBadge(gates);
   const missing =
     kind === "local"
-      ? local.state === "waiting_for_vowp_phase3"
+      ? local.state === "waiting_for_stackspirit_phase3"
         ? gateMissingMilestones(gates).local
         : []
-      : asif.state === "waiting_for_vowp_asif"
+      : asif.state === "waiting_for_stackspirit_asif"
         ? gateMissingMilestones(gates).asif
         : [];
 
@@ -87,7 +87,7 @@ export function GateCard({ kind, gates, onDetails, onRunLocally }: GateCardProps
       ) : null}
       {kind === "local" ? (
         <div className="engine-actions">
-          <span className="muted small">Local VOWP agent:</span>
+          <span className="muted small">Local StackSpirit agent:</span>
           <Badge tone={gates.local_agent.state === "connected" ? "ok" : "warn"}>
             {localAgentLabel(gates.local_agent)}
           </Badge>

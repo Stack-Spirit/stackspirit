@@ -1,6 +1,6 @@
 # Work → Production
 
-VOWP separates "the code is merged" from "the change is live". A change that passed every gate still goes
+StackSpirit separates "the code is merged" from "the change is live". A change that passed every gate still goes
 through environment guards, a snapshot of what is actually serving, a diff of the intended change, a
 human approval by default, a deploy and a post-deploy probe. Every step is recorded, and every successful
 deploy leaves behind the command that can undo it.
@@ -53,7 +53,7 @@ rollback = "./scripts/rollback.sh"                    # optional explicit comman
 5. **Deploy.** The environment's `deploy` commands run in its checkout.
 6. **Probe.** The post-deploy probe runs and must pass.
 7. **Record.** The release row stores the from/to commits, guard results, snapshot path, rollback command,
-   probe output and approver, and a line is appended to `~/.vowp/releases.log`.
+   probe output and approver, and a line is appended to `~/.stackspirit/releases.log`.
 
 A guard or diff failure exits 5 and records the release as `refused`. A deploy or probe failure records
 `failed` and leaves the rollback available. A release waiting for approval exits 0 and prints the inbox
@@ -117,7 +117,7 @@ The design is stricter for three reasons:
   files) can make the deployed artifact differ from the local checkout. The `upload_set` guard, the diff
   and the probe catch it.
 - **A refused deploy must stay refused.** Working around a guard during an unattended run is how a bad
-  deploy becomes a worse next day. VOWP records the refusal and asks the owner.
+  deploy becomes a worse next day. StackSpirit records the refusal and asks the owner.
 
 ## Commands
 
@@ -129,7 +129,7 @@ stackspirit rollback <release> --yes
 ```
 
 `stackspirit releases` lists `ID ENV CHANGE STATE FROM→TO CREATED`. With `--json` the release objects are the
-protocol types. A deployment is a public action: nothing in VOWP deploys, publishes or flips visibility
+protocol types. A deployment is a public action: nothing in StackSpirit deploys, publishes or flips visibility
 without an approval item answered by a human, unless the environment is explicitly configured with
 `approval = "policy"` and the operator passes `--yes`.
 

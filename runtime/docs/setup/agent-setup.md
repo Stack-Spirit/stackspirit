@@ -1,6 +1,6 @@
-# Agent setup contract — VOWP 0.4.0
+# Agent setup contract — StackSpirit 0.4.0
 
-> **Status: current — VOWP 0.4.0.** This is the contract the README prompt points to. The setup,
+> **Status: current — StackSpirit 0.4.0.** This is the contract the README prompt points to. The setup,
 > control, fleet, capacity, secret and verification commands described here are implemented. Nothing on
 > this page asks for, prints or stores a secret value.
 
@@ -14,7 +14,7 @@ you do not improvise around the plan.
 
 ## 1. What you are setting up
 
-VOWP 0.4 has one **home** and, usually, one **control machine**; a Mac or Linux machine can also join
+StackSpirit 0.4 has one **home** and, usually, one **control machine**; a Mac or Linux machine can also join
 as an **agent node**:
 
 | Term | Meaning in this contract |
@@ -68,7 +68,7 @@ Confirm these before you ask the owner:
 
 - You can run commands on this computer.
 - `ssh` is available.
-- VOWP 0.4 documents Linux homes on `x86_64` or `arm64`; macOS is supported as a control machine
+- StackSpirit 0.4 documents Linux homes on `x86_64` or `arm64`; macOS is supported as a control machine
   and, separately, as an agent node. This contract installs the home and control machine. If the
   owner's target is something else, stop and ask.
 
@@ -88,7 +88,7 @@ Send one message. Keep the five numbered questions, but write them in the owner'
 style. Ask for **names**, not values.
 
 ```text
-I can set up VOWP 0.4.0 for you. Before I show you the plan, I need five answers:
+I can set up StackSpirit 0.4.0 for you. Before I show you the plan, I need five answers:
 
 1. Home SSH target. Which `user@host` (or `~/.ssh/config` alias) should I use for the VPS?
    You need to log in with an SSH key, not a password; I will check that without changing anything.
@@ -102,7 +102,7 @@ I can set up VOWP 0.4.0 for you. Before I show you the plan, I need five answers
 5. Control machine. Should this computer be a control machine (snapshot cache, tunnels and the
    orchestrator surface)? Default yes.
 
-If `vowp` is not already installed on this computer, I will install the pinned 0.4.0 binary
+If `stackspirit` is not already installed on this computer, I will install the pinned 0.4.0 binary
 under `~/.local/bin` (no service, no cron, no watchdog) so I can show you the plan. That is the
 only change before you approve the plan.
 ```
@@ -120,27 +120,27 @@ repository.
   Those are hand-offs (§7), not questions.
 - Do not ask for the VPS provider's console password or the root password.
 - Do not ask a question that this page already answers.
-- Do not ask the owner to choose a flag spelling or a path inside `~/.vowp`; the setup plan owns
+- Do not ask the owner to choose a flag spelling or a path inside `~/.stackspirit`; the setup plan owns
   those details.
 
 ## 4. Step 2 — Bootstrap the CLI, then check without changing anything
 
 ### 4.1 Bootstrap the local CLI
 
-The setup commands run on the control machine. If `vowp` is not already on `PATH`, install the same
+The setup commands run on the control machine. If `stackspirit` is not already on `PATH`, install the same
 pinned version from the release the prompt names. The owner was told about this line in §3.2. It
 installs the per-user binary under `~/.local/bin`, and enables no service, no cron and no watchdog.
 
 ```sh
-if ! command -v vowp >/dev/null 2>&1; then
-  curl -fsSL "https://raw.githubusercontent.com/syver777/vowp/v0.4.0/scripts/install.sh" \
+if ! command -v stackspirit >/dev/null 2>&1; then
+  curl -fsSL "https://raw.githubusercontent.com/syver777/stackspirit/v0.4.0/scripts/install.sh" \
     | sh -s -- --download --version 0.4.0 --no-service --no-cron --no-watchdog
 fi
-command -v vowp >/dev/null 2>&1 || export PATH="$HOME/.local/bin:$PATH"
+command -v stackspirit >/dev/null 2>&1 || export PATH="$HOME/.local/bin:$PATH"
 stackspirit --version
 ```
 
-The last command must print `vowp 0.4.0` for the version in the prompt. If it prints a different
+The last command must print `stackspirit 0.4.0` for the version in the prompt. If it prints a different
 version, stop and report the mismatch; do not continue with a mixed install. If the archive for this
 OS or architecture does not exist, stop and ask; do not build from an unrelated checkout.
 
@@ -185,15 +185,15 @@ stackspirit setup plan --target <ssh-target> ... --json
 
 `plan` opens read-only SSH probes on the home. The probes check the OS and architecture, the login
 user and home, free disk, whether `git`, `tmux`, `curl`, `systemctl`, `loginctl`, the harnesses and
-`vowp` are present, the sudo mode, and whether the chosen harnesses appear signed in. The command
+`stackspirit` are present, the sudo mode, and whether the chosen harnesses appear signed in. The command
 prints only the plan: it does not print a separate probe report. A failed requirement becomes a
 hand-off in that plan (for example install `git`, sign in to a harness or free disk space); the probe
-values are not otherwise echoed. It writes nothing. A missing `vowp` on the home is the install
+values are not otherwise echoed. It writes nothing. A missing `stackspirit` on the home is the install
 phase, not an error.
 
 What the plan contains:
 
-- the target and the VOWP version;
+- the target and the StackSpirit version;
 - every phase, every command (argv, no shell interpolation) and every file it will touch;
 - the `requires` entries: `sudo`, `network`, `systemd`, `login:<harness>`, `provider:<name>`,
   `secret:<NAME>` (name only), `ssh-key-login` and `owner-answer:<question>`;
@@ -225,8 +225,8 @@ Show the full text plan, not a summary that hides a phase. Then add a short plai
 
 ```text
 This is the whole plan for <ssh-target>. It has <n> phases and will:
-- install VOWP 0.4.0 on the home;
-- create the non-root `vowp` user if passwordless sudo is available, or use no-sudo mode;
+- install StackSpirit 0.4.0 on the home;
+- create the non-root `stackspirit` user if passwordless sudo is available, or use no-sudo mode;
 - create the home, the global database, the service and the vault (or basic secret mode);
 - register <repositories>;
 - set up this computer as a control machine.
@@ -280,19 +280,19 @@ The phases are:
 | Phase | What it does | Changes |
 |---|---|---|
 | **preflight** | SSH key login, OS/arch, disk (at least 5 GiB), `git`, `tmux`, `curl` and harness presence. Never reads a secret. | Nothing. |
-| **user** | Creates the non-root `vowp` user and copies the login user's authorized keys when sudo is passwordless; otherwise runs as the login user and records no-sudo mode. Then checks the harness sign-in as that user. | A Unix user and its SSH key, or a recorded mode. |
-| **install** | Runs the pinned release installer (`--download --version <version> --no-service --no-cron --no-watchdog`) and verifies the installed version. | The `vowp` binary under the effective user's `~/.local/bin`. |
-| **home** | Creates `~/.vowp/`, the global database, `config.toml`, `vowp.toml` and the reserved `_node` project database; runs `vowp doctor`. | The home directory and database files. Existing config files are not overwritten. |
-| **service** | Installs the user unit `vowp.service`, enables linger and starts it when systemd is available. | A user service. A missing systemd is a warning, not a silent success. |
+| **user** | Creates the non-root `stackspirit` user and copies the login user's authorized keys when sudo is passwordless; otherwise runs as the login user and records no-sudo mode. Then checks the harness sign-in as that user. | A Unix user and its SSH key, or a recorded mode. |
+| **install** | Runs the pinned release installer (`--download --version <version> --no-service --no-cron --no-watchdog`) and verifies the installed version. | The `stackspirit` binary under the effective user's `~/.local/bin`. |
+| **home** | Creates `~/.stackspirit/`, the global database, `config.toml`, `stackspirit.toml` and the reserved `_node` project database; runs `stackspirit doctor`. | The home directory and database files. Existing config files are not overwritten. |
+| **service** | Installs the user unit `stackspirit.service`, enables linger and starts it when systemd is available. | A user service. A missing systemd is a warning, not a silent success. |
 | **vault** | Creates the vault user and helper when sudo is passwordless; otherwise uses basic secret mode and writes no `secrets/mode` marker. Never stores a secret value. | A vault user/helper, or basic mode. |
-| **projects** | Registers the repositories the owner named. Each must already exist on the home and contain `vowp.toml`. | Project registry rows and project databases. |
+| **projects** | Registers the repositories the owner named. Each must already exist on the home and contain `stackspirit.toml`. | Project registry rows and project databases. |
 | **tunnels** | None by default. Tunnels are opened from the control machine when needed. | Nothing by default. |
 
 The result is a `SetupOutcome` with `status`, `phase`, `changed`, `handoff` and `checks`. Treat any
 `handoff` as a stop; go to §7. `stackspirit doctor` is reported as a check: a warning or failure does not
 stop the phase, but you must report it and not call it a success.
 
-`setup home` writes `~/.vowp-control/setup.json` on the control machine so the next step knows the
+`setup home` writes `~/.stackspirit-control/setup.json` on the control machine so the next step knows the
 target and the home path it actually used.
 
 ### 6.2 Run the control phase
@@ -305,12 +305,12 @@ stackspirit setup control --apply
 stackspirit setup control --apply --json
 ```
 
-It reuses the target from the home run or an existing `~/.vowp-control/control.json`; pass
+It reuses the target from the home run or an existing `~/.stackspirit-control/control.json`; pass
 `--target <ssh-target>` if this is a different control machine or there is no saved state. `--name`
 sets the home node name. `--force` retargets an existing control configuration and is never used
 without the owner's explicit yes.
 
-It writes `~/.vowp-control/` (`control.json` at mode 0600, the spool, the node mirror, the surface
+It writes `~/.stackspirit-control/` (`control.json` at mode 0600, the spool, the node mirror, the surface
 and tunnel tables, the setup record) and, when the home has one, fetches `snapshot.json` into the
 snapshot cache with an `as of` time. It installs no supervisor. If the control configuration already
 points at another home, the command exits 4 unless `--force` is given. Never point it at a different
@@ -342,8 +342,8 @@ command. Never start a new plan unless the hand-off changed one of the five answ
 | **approval** | Reads the whole plan and says yes. | Show the plan; run `setup home --apply --yes` only after the yes. | Pass `--yes` before approval; run a subset. |
 | **sudo command** | Runs the exact command setup printed in their own terminal on the home. | Give the command; wait for "done"; re-run setup. | Ask for the password in chat; store it; echo it; put it in a file. |
 | **harness login** | Opens the harness's device-code URL or signs in on the home with the harness's own flow. | Relay the URL or code if the plan asks you to; wait; re-run setup. | Ask for the account password or token; copy `~/.claude` or opencode credential files. |
-| **secret value** | Enters it with `stackspirit secret set NAME` (hidden prompt) or `stackspirit secret request NAME` (one-time link). | Tell them the name and the safe method; wait for "saved"; check the name and last-4 only. | Ask them to paste it in chat; put it in argv, an environment variable or a file; read `~/.vowp/secrets`. |
-| **owner answer** | Answers the `owner-answer:<question>` from the plan, for example a repository without `vowp.toml`. | Use the answer; re-run the plan if it changes the plan. | Guess; pick a default the plan did not state; edit the repository yourself. |
+| **secret value** | Enters it with `stackspirit secret set NAME` (hidden prompt) or `stackspirit secret request NAME` (one-time link). | Tell them the name and the safe method; wait for "saved"; check the name and last-4 only. | Ask them to paste it in chat; put it in argv, an environment variable or a file; read `~/.stackspirit/secrets`. |
+| **owner answer** | Answers the `owner-answer:<question>` from the plan, for example a repository without `stackspirit.toml`. | Use the answer; re-run the plan if it changes the plan. | Guess; pick a default the plan did not state; edit the repository yourself. |
 | **GitHub remote** | Adds the remote and pushes `main` after setup. | Report the recommendation. | Push, create a repository or change visibility. |
 
 Setup never asks for the sudo password. When sudo asks for a password, it runs in no-sudo mode and
@@ -394,10 +394,10 @@ Give the owner a short report in the chat. If they ask for a file, write it outs
 repository; never commit it.
 
 ```text
-VOWP 0.4.0 setup — <home name or ssh target>
+StackSpirit 0.4.0 setup — <home name or ssh target>
 
 Home: <host> (<os>/<arch>), home at <path>, supervisor: <running/stopped>
-Control: <this computer>, ~/.vowp-control, snapshot as of <time or "not verified">
+Control: <this computer>, ~/.stackspirit-control, snapshot as of <time or "not verified">
 Projects: <names and paths, or "none yet">
 Harnesses/providers: <names only>
 Secrets: <names and mode (vault user or basic), last-4 only if shown>
@@ -410,7 +410,7 @@ Next for you: <join the orchestrator from the desktop or phone; add a project; s
 
 Rules for the report:
 
-- Give versions of the local `vowp`, the home `vowp`, `git` and `tmux`, and the OS/arch of the home.
+- Give versions of the local `stackspirit`, the home `stackspirit`, `git` and `tmux`, and the OS/arch of the home.
 - Count the checks; do not paste a wall of JSON.
 - Say what is running and how the owner reaches it.
 - Put the owner's next actions last and make them concrete.
@@ -436,7 +436,7 @@ Refuse, and explain why, when asked to:
 
 - put a secret, password, token or private key in the chat, an argument, an environment variable or
   a file in the repository;
-- read `~/.vowp/secrets`, `.env`, SSH private keys or harness credential stores;
+- read `~/.stackspirit/secrets`, `.env`, SSH private keys or harness credential stores;
 - edit a database, a session log, a capsule, a report or the control cache by hand;
 - run as root, change the firewall or DNS, open a public port, or change SSH server hardening;
 - push, publish, deploy, change repository visibility, or create cloud or provider accounts or SSH
@@ -453,7 +453,7 @@ setup agent does not handle private keys.
 
 ```sh
 # 1. Create a key if you do not already have one. Skip if you do.
-ssh-keygen -t ed25519 -C "vowp-home"
+ssh-keygen -t ed25519 -C "stackspirit-home"
 
 # 2. Copy the public key to the home. This asks for the login password once.
 ssh-copy-id <user>@<host>
@@ -471,14 +471,14 @@ use the provider's console to add the public key; do not re-enable password logi
 An SSH config alias keeps the target short and makes the key explicit:
 
 ```sshconfig
-Host vowp-home
+Host stackspirit-home
   HostName <host>
   User <user>
   IdentityFile ~/.ssh/id_ed25519
   IdentitiesOnly yes
 ```
 
-Then use `vowp-home` as `<ssh-target>`. Do not use `sshpass`, do not store a password in a script,
+Then use `stackspirit-home` as `<ssh-target>`. Do not use `sshpass`, do not store a password in a script,
 and do not send the private key anywhere.
 
 ## 12. Command reference
@@ -496,16 +496,16 @@ The answer flags are `--version`, `--name`, `--repository` (`--repo`), `--harnes
 
 | Command | Changes anything? | Notes |
 |---|---|---|
-| `setup plan` | No. | Prints every phase, command and file; the only remote actions are read-only probes. A missing remote `vowp` is the install phase, not an error. |
+| `setup plan` | No. | Prints every phase, command and file; the only remote actions are read-only probes. A missing remote `stackspirit` is the install phase, not an error. |
 | `setup home --apply` | Yes. | Idempotent. Runs the eight phases in §6.1. A hand-off exits 5. |
-| `setup control --apply` | Yes, on this computer. | Writes `~/.vowp-control/` and fetches the snapshot cache; no supervisor. Run after the home succeeds. |
+| `setup control --apply` | Yes, on this computer. | Writes `~/.stackspirit-control/` and fetches the snapshot cache; no supervisor. Run after the home succeeds. |
 | `setup verify` | Runs a temporary fixture on the home. | Prints `ok|warn|fail` per check; exits 1 on a fail, 0 otherwise. |
 
 The JSON shapes are the spec's `SetupPlan` (`target`, `version`, `phases`, `handoffs`),
 `SetupPhase` (`id`, `title`, `commands`, `files`, `requires`, `idempotent`), `SetupHandoff`
 (`phase`, `kind`, `prompt`), `SetupOutcome` (`status`, `phase`, `changed`, `handoff`, `checks`) and
 `SetupCheck` (`name`, `status`, `detail`). A plan never contains a secret value, a token or a private
-key; `requires` names a secret by `<NAME>` only. Errors are the usual VOWP JSON error document:
+key; `requires` names a secret by `<NAME>` only. Errors are the usual StackSpirit JSON error document:
 `{"error":{"kind","message","hint"}}`.
 
 Relevant exit codes:
@@ -525,7 +525,7 @@ amendment will align the two.
 
 ## 13. What setup does not do
 
-- It does not clone a repository, run `vowp init` for you, or change a project's `vowp.toml`. It
+- It does not clone a repository, run `stackspirit init` for you, or change a project's `stackspirit.toml`. It
   registers an existing checkout; `stackspirit init` is offered as a hand-off, never forced.
 - It does not push, create a GitHub repository or change visibility. `--github-remote` only adds
   the recommendation.
@@ -535,5 +535,23 @@ amendment will align the two.
   systemd is available.
 - It does not edit the owner's databases, session logs or repositories. It never reads or prints a
   secret value; secret files move only through the documented secret store and upgrade path.
-- It does not create a second home. VOWP 0.4 has one home, and a control machine or agent node holds
+- It does not create a second home. StackSpirit 0.4 has one home, and a control machine or agent node holds
   no truth.
+
+## Orchestrator app processes: identity, adopt and reap
+
+Each orchestrator app is started with `STACKSPIRIT_ORCHESTRATOR=<name>` and
+`STACKSPIRIT_AGENT_HOME=<state dir>` in its environment, in its own process group. The agent
+identifies its own app processes only by those two variables (never by command line):
+
+- Linux reads `/proc/<pid>/environ`.
+- macOS reads `ps -Eww` and extracts just those two variables.
+- Other platforms cannot prove ownership: `stackspirit agent orchestrator reap` refuses there.
+
+Only the two variables are read; the rest of the environment is never kept or logged. The
+`opencode serve --service` desktop engine and any process without both markers are never touched.
+
+On start the agent adopts a live app that `host.json` names (by pid, or by the port in
+`service.json` when the recorded pid is gone). If a second live process carries the same
+orchestrator marker, the agent keeps the one `host.json` (or the port) identifies, terminates the
+other process group, and writes one `note` to the session log naming the kept and removed pids.

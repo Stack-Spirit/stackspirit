@@ -5,7 +5,7 @@ export interface DraftErrors {
   host?: string;
   user?: string;
   port?: string;
-  vowp_home?: string;
+  stackspirit_home?: string;
   default_project?: string;
 }
 
@@ -33,8 +33,8 @@ export function validateDraft(draft: HostDraft): DraftErrors {
   ) {
     errors.port = "Port must be between 1 and 65535.";
   }
-  if (draft.vowp_home && !draft.vowp_home.startsWith("/")) {
-    errors.vowp_home = "VOWP home must be an absolute path, or empty.";
+  if (draft.stackspirit_home && !draft.stackspirit_home.startsWith("/")) {
+    errors.stackspirit_home = "StackSpirit home must be an absolute path, or empty.";
   }
   if (draft.default_project && !/^[a-z0-9][a-z0-9._-]*$/i.test(draft.default_project)) {
     errors.default_project = "Use a project slug, or leave it empty.";
@@ -158,23 +158,23 @@ export function HostDraftFields({
       </label>
 
       <label className="field">
-        <span className="field__label">VOWP home</span>
+        <span className="field__label">StackSpirit home</span>
         <input
           className="input mono"
-          value={draft.vowp_home ?? ""}
+          value={draft.stackspirit_home ?? ""}
           disabled={disabled}
-          aria-invalid={Boolean(errors.vowp_home)}
-          placeholder="/home/owner/.vowp (remote default when empty)"
+          aria-invalid={Boolean(errors.stackspirit_home)}
+          placeholder="/home/owner/.stackspirit (remote default when empty)"
           onChange={(event) =>
-            patch({ vowp_home: event.target.value === "" ? null : event.target.value })
+            patch({ stackspirit_home: event.target.value === "" ? null : event.target.value })
           }
         />
-        {errors.vowp_home ? (
+        {errors.stackspirit_home ? (
           <span className="field__error" role="alert">
-            {errors.vowp_home}
+            {errors.stackspirit_home}
           </span>
         ) : null}
-        <span className="field__hint">Passed to VOWP as `--home`.</span>
+        <span className="field__hint">Passed to StackSpirit as `--home`.</span>
       </label>
 
       <label className="field">
@@ -207,7 +207,7 @@ export function emptyDraft(): HostDraft {
     label: "",
     ssh: { user: "", host: "", port: 22 },
     identity_file: null,
-    vowp_home: null,
+    stackspirit_home: null,
     default_project: null,
   };
 }

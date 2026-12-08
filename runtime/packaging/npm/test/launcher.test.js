@@ -46,7 +46,7 @@ hostTest("launcher_resolves_the_platform_package", () => {
   assert.equal(result.stdout.trim(), `${f.HOST_KEY}:stackspirit [--version]`);
 });
 
-hostTest("launcher_runs_all_four_command_names", () => {
+hostTest("launcher_runs_both_command_names", () => {
   const cwd = project();
   for (const name of f.BINARIES) {
     const result = npx(cwd, [name, "a"]);
@@ -99,8 +99,8 @@ hostTest("launcher_refuses_a_version_mismatch", () => {
 
 hostTest("launcher_reports_a_platform_package_without_the_binary", () => {
   const cwd = project();
-  fs.rmSync(path.join(cwd, "node_modules", "@stackspirit", f.HOST_KEY, "bin", "vowp-daemon"));
-  const result = npx(cwd, ["vowp-daemon"]);
+  fs.rmSync(path.join(cwd, "node_modules", "@stackspirit", f.HOST_KEY, "bin", "stackspirit-daemon"));
+  const result = npx(cwd, ["stackspirit-daemon"]);
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /does not contain bin\/vowp-daemon/);
+  assert.match(result.stderr, /does not contain bin\/stackspirit-daemon/);
 });

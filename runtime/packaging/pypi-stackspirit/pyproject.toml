@@ -17,9 +17,7 @@ classifiers = ["Private :: Do Not Upload"]
 
 [project.scripts]
 stackspirit = "stackspirit.launcher:main_stackspirit"
-vowp = "stackspirit.launcher:main_vowp"
 stackspirit-daemon = "stackspirit.launcher:main_stackspirit_daemon"
-vowp-daemon = "stackspirit.launcher:main_vowp_daemon"
 
 [tool.setuptools.packages.find]
 where = ["src"]

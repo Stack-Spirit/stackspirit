@@ -260,8 +260,8 @@ Exported by `stackspirit schema CapacityReport` and generated from the protocol 
           "type": "string"
         },
         {
-          "const": "vowp",
-          "description": "Events VOWP itself writes (system events, shell and gate runs).",
+          "const": "stackspirit",
+          "description": "Events StackSpirit itself writes (system events, shell and gate runs).",
           "type": "string"
         }
       ]
@@ -295,6 +295,16 @@ Exported by `stackspirit schema CapacityReport` and generated from the protocol 
         },
         "disk_free_worktrees_bytes": {
           "description": "Free bytes on the filesystem that holds worktrees, when different.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "disk_total_home_bytes": {
+          "default": null,
+          "description": "Total bytes of the filesystem that holds the home, when `df -Pk` reported it.\n\nAbsent on samples recorded before the column existed.",
           "format": "uint64",
           "minimum": 0,
           "type": [
@@ -578,7 +588,7 @@ Exported by `stackspirit schema CapacityReport` and generated from the protocol 
       ]
     },
     "ProjectName": {
-      "description": "Project name slug, for example `vowp`.\n\n`_node` is the reserved project that owns project-less session runs.",
+      "description": "Project name slug, for example `stackspirit`.\n\n`_node` is the reserved project that owns project-less session runs.",
       "type": "string"
     },
     "RunningCapacity": {
@@ -837,7 +847,7 @@ Exported by `stackspirit schema CapacityReport` and generated from the protocol 
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "Output of `vowp capacity show` and `vowp capacity report`.",
+  "description": "Output of `stackspirit capacity show` and `stackspirit capacity report`.",
   "properties": {
     "brakes": {
       "$ref": "#/$defs/BrakeState",

@@ -4,11 +4,14 @@ import { toSpiritError } from "../bridge/errors";
 import type { InboxItemView } from "../bridge/wire";
 import { formatAgeParts } from "../domain/format";
 import { useFleet, useFleetStore, useMutationsAllowed } from "../state/fleetStore";
+import { EmptyState, Toolbar } from "../ui";
 import { useShellUi } from "./shellUi";
 import { openInbox } from "./summary";
 
 export type InboxScope = "all" | { project: string };
 
+/** Cards are tall; render a page at a time so 100+ items stay responsive. */
+const INBOX_PAGE_SIZE = 50;
 const MAX_ANSWER_BYTES = 10_000;
 const UTF8 = new TextEncoder();
 
@@ -52,6 +55,7 @@ export function InboxView({
   const mutationsAllowed = useMutationsAllowed();
   const [filter, setFilter] = useState<string>("all");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [limit, setLimit] = useState(INBOX_PAGE_SIZE);
   const [error, setError] = useState<string | null>(null);
   const [confirmations, setConfirmations] = useState<Confirmation[]>([]);
 
@@ -158,19 +162,25 @@ export function InboxView({
       ) : null}
 
       {scope === "all" && scoped.length > 0 ? (
-        <div className="nx-segment nx-inbox__chips" role="group" aria-label="Filter inbox">
-          {chips.map((chip) => (
+        <Toolbar
+          label="Filter inbox"
+          title="Filter"
+          actions={chips.map((chip) => (
             <button
               key={chip.key}
               type="button"
+              className="nx-btn nx-btn--quiet nx-btn--sm"
               aria-pressed={activeFilter === chip.key}
-              onClick={() => setFilter(chip.key)}
+              onClick={() => {
+                setFilter(chip.key);
+                setLimit(INBOX_PAGE_SIZE);
+              }}
             >
               {chip.label}
               <span className="nx-segment__count">{chip.count}</span>
             </button>
           ))}
-        </div>
+        />
       ) : null}
 
       {error ? (
@@ -192,12 +202,12 @@ export function InboxView({
       </div>
 
       {visible.length === 0 ? (
-        <p className="nx-inbox__empty" data-testid="inbox-empty">
-          All clear — nothing waiting for you
-        </p>
+        <div data-testid="inbox-empty">
+          <EmptyState title="All clear — nothing waiting for you" description="Decisions and questions from your orchestrators land here." />
+        </div>
       ) : (
         <ul className="nx-inbox__list">
-          {visible.map((item) => (
+          {visible.slice(0, limit).map((item) => (
             <li key={item.id}>
               <InboxCard
                 item={item}
@@ -212,6 +222,11 @@ export function InboxView({
           ))}
         </ul>
       )}
+      {visible.length > limit ? (
+        <button type="button" className="nx-btn nx-btn--quiet nx-btn--sm" onClick={() => setLimit((n) => n + INBOX_PAGE_SIZE)}>
+          Show more ({visible.length - limit} left)
+        </button>
+      ) : null}
     </section>
   );
 }

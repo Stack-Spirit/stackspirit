@@ -55,13 +55,13 @@ describe("engine domain helpers", () => {
   it("gate missing milestones never adds capabilities the probe did not report", () => {
     const gates: GateSnapshot = readyAsifGates();
     gates.local_orchestrator = {
-      state: "waiting_for_vowp_phase3",
+      state: "waiting_for_stackspirit_phase3",
       missing: ["local cache"],
       detected_version: "0.4.0",
-      evidence: ["vowp agent surface start --help: exit 2"],
+      evidence: ["stackspirit agent surface start --help: exit 2"],
     };
     gates.asif = {
-      state: "waiting_for_vowp_asif",
+      state: "waiting_for_stackspirit_asif",
       missing: ["v4-asif-cli"],
       detected_version: "0.4.0",
       evidence: ["session export --format asif: exit 2"],
@@ -152,7 +152,7 @@ describe("engine domain helpers", () => {
     const local = readyLocalGates();
     local.local_agent.state = "connected";
     local.local_agent.node = "mac-studio";
-    local.local_agent.protocol = "vowp-agent/1";
+    local.local_agent.protocol = "stackspirit-agent/1";
     expect(gateActionReason(local, "local_orchestrator")).toBe(
       GATE_NOT_IMPLEMENTED_LOCAL,
     );
@@ -168,7 +168,7 @@ describe("engine domain helpers", () => {
   it("waiting gates name the exact missing milestone", () => {
     const gates: GateSnapshot = readyAsifGates();
     gates.asif = {
-      state: "waiting_for_vowp_asif",
+      state: "waiting_for_stackspirit_asif",
       missing: ["v4-asif-core", "v4-asif-cli"],
       detected_version: "0.4.0",
       evidence: ["session export --format asif: exit 2"],

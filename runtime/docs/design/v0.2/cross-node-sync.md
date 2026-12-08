@@ -52,12 +52,12 @@ not move it; you move the executor. The bundle is the escape hatch, not the ever
 
 ## Existing crates it builds on
 
-- `vowp-core::session::bundle` — `vowp-bundle-v1`, checksum, capsule, tail and inline blobs.
-- `vowp-core::session::service` — import creates a child session and seeds the first turn.
-- `vowp-store::session_log` and `vowp-store::reindex` — the log is authoritative and the index is
+- `stackspirit-core::session::bundle` — `vowp-bundle-v1`, checksum, capsule, tail and inline blobs.
+- `stackspirit-core::session::service` — import creates a child session and seeds the first turn.
+- `stackspirit-store::session_log` and `stackspirit-store::reindex` — the log is authoritative and the index is
   rebuildable.
-- `vowp-cli::remote` — `build_ssh_argv`, `strip_node_flag` and the exit-code mapping.
-- `vowp-cli::cmd::session` — `remote_export`, `remote_import` and `remote_switch` already stream a
+- `stackspirit-cli::remote` — `build_ssh_argv`, `strip_node_flag` and the exit-code mapping.
+- `stackspirit-cli::cmd::session` — `remote_export`, `remote_import` and `remote_switch` already stream a
   bundle over SSH.
 - The `nodes` table — name, SSH target, capabilities and last-seen time.
 

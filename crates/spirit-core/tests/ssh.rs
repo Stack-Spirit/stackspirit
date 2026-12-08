@@ -10,13 +10,13 @@ use spirit_core::ssh::command::{
 use spirit_core::ssh::{
     CommandRunner, FakeCommandRunner, SshOptions, SshTarget, SystemCommandRunner, ssh_command,
 };
-use spirit_core::vowp::{SshVowpClient, VowpClient};
+use spirit_core::stackspirit::{SshStackspiritClient, StackspiritClient};
 use spirit_core::wire::TargetMode;
 
-const FRESH: &str = include_str!("../fixtures/vowp/fleet-status-fresh.json");
-const CAPACITY: &str = include_str!("../fixtures/vowp/capacity-report-full.json");
-const QUEUE: &str = include_str!("../fixtures/vowp/fleet-queue.json");
-const INBOX: &str = include_str!("../fixtures/vowp/fleet-inbox.json");
+const FRESH: &str = include_str!("../fixtures/stackspirit/fleet-status-fresh.json");
+const CAPACITY: &str = include_str!("../fixtures/stackspirit/capacity-report-full.json");
+const QUEUE: &str = include_str!("../fixtures/stackspirit/fleet-queue.json");
+const INBOX: &str = include_str!("../fixtures/stackspirit/fleet-inbox.json");
 
 fn target() -> SshTarget {
     SshTarget::new("owner", "192.0.2.10", 2222).unwrap()
@@ -28,7 +28,7 @@ fn options(identity: bool) -> SshOptions {
 }
 
 fn ssh_argv() -> Vec<String> {
-    vec!["vowp".to_owned(), "--version".to_owned()]
+    vec!["stackspirit".to_owned(), "--version".to_owned()]
 }
 
 #[test]
@@ -42,7 +42,7 @@ fn ssh_local_process_uses_an_argv_array() {
     .unwrap();
     assert_eq!(spec.program, "ssh");
     assert!(spec.args.iter().all(|arg| !arg.contains('\n')));
-    assert_eq!(spec.args.last().unwrap(), "'vowp' '--version'");
+    assert_eq!(spec.args.last().unwrap(), "'stackspirit' '--version'");
     assert!(!spec.args.iter().any(|arg| arg == "-c"));
     // The destination is a separate argv element, not a shell word.
     let destination = spec
@@ -56,9 +56,9 @@ fn ssh_local_process_uses_an_argv_array() {
 #[test]
 fn ssh_remote_command_quotes_dynamic_arguments() {
     let argv = vec![
-        "vowp".to_owned(),
+        "stackspirit".to_owned(),
         "--project".to_owned(),
-        "vowp".to_owned(),
+        "stackspirit".to_owned(),
         "--json".to_owned(),
         "inbox".to_owned(),
         "answer".to_owned(),
@@ -67,19 +67,19 @@ fn ssh_remote_command_quotes_dynamic_arguments() {
     ];
     let command = remote_command(&argv).unwrap();
     assert!(command.contains("'a reason with spaces and '\\''quotes'\\'''"));
-    assert!(command.starts_with("'vowp'"));
+    assert!(command.starts_with("'stackspirit'"));
 }
 
 #[test]
 fn ssh_remote_command_has_no_pipeline_or_operators() {
-    let argv = vec!["vowp".to_owned(), "--version".to_owned()];
+    let argv = vec!["stackspirit".to_owned(), "--version".to_owned()];
     let command = remote_command(&argv).unwrap();
     for forbidden in ['|', '&', ';', '<', '>', '$', '`'] {
         assert!(!command.contains(forbidden), "unexpected {forbidden}");
     }
     // User text with metacharacters remains inside a single quoted argument.
     let argv = vec![
-        "vowp".to_owned(),
+        "stackspirit".to_owned(),
         "job".to_owned(),
         "retry".to_owned(),
         "x; rm -rf /".to_owned(),
@@ -144,18 +144,18 @@ fn ssh_argv_uses_strict_host_key_checking() {
 }
 
 #[tokio::test]
-async fn ssh_read_command_uses_the_expected_vowp_json_forms() {
+async fn ssh_read_command_uses_the_expected_stackspirit_json_forms() {
     let fake = Arc::new(FakeCommandRunner::new(vec![
         CommandOutput::ok(FRESH),
         CommandOutput::ok(CAPACITY),
         CommandOutput::ok(QUEUE),
         CommandOutput::ok(INBOX),
     ]));
-    let client = SshVowpClient::new(
+    let client = SshStackspiritClient::new(
         fake.clone(),
         target(),
         options(false),
-        Some("/srv/vowp-home".to_owned()),
+        Some("/srv/stackspirit-home".to_owned()),
     );
     client.fleet_status().await.unwrap();
     client.capacity_report().await.unwrap();
@@ -167,7 +167,7 @@ async fn ssh_read_command_uses_the_expected_vowp_json_forms() {
         .iter()
         .map(|call| call.args.last().unwrap().clone())
         .collect();
-    assert!(commands[0].contains("'--home' '/srv/vowp-home' '--json' 'fleet' 'status'"));
+    assert!(commands[0].contains("'--home' '/srv/stackspirit-home' '--json' 'fleet' 'status'"));
     assert!(commands[1].contains("'--json' 'capacity' 'report'"));
     assert!(commands[2].contains("'--json' 'fleet' 'queue'"));
     assert!(commands[3].contains("'--json' 'fleet' 'inbox' '--all'"));
@@ -184,7 +184,7 @@ async fn initial_fleet_status_uses_the_initial_timeout_and_polls_use_the_read_ti
         CommandOutput::ok(FRESH),
         CommandOutput::ok(FRESH),
     ]));
-    let client = SshVowpClient::new(fake.clone(), target(), options(false), None);
+    let client = SshStackspiritClient::new(fake.clone(), target(), options(false), None);
     client.fleet_status_initial().await.unwrap();
     client.fleet_status().await.unwrap();
     let calls = fake.calls();
@@ -226,7 +226,7 @@ async fn live_client_keeps_parse_warnings_until_the_caller_drains_them() {
         CommandOutput::ok(queue_body),
         CommandOutput::ok(inbox_body),
     ]));
-    let client = SshVowpClient::new(fake, target(), options(false), None);
+    let client = SshStackspiritClient::new(fake, target(), options(false), None);
 
     let _ = client.fleet_status().await.unwrap();
     let warnings = client.take_warnings();
@@ -283,10 +283,10 @@ async fn ssh_write_commands_quote_user_text_and_validate_input() {
             .unwrap(),
         ),
     ]));
-    let client = SshVowpClient::new(fake.clone(), target(), options(false), None);
+    let client = SshStackspiritClient::new(fake.clone(), target(), options(false), None);
     client
         .job_action(
-            "vowp",
+            "stackspirit",
             "ss-1-core",
             spirit_core::wire::JobAction::Retry,
             None,
@@ -295,7 +295,7 @@ async fn ssh_write_commands_quote_user_text_and_validate_input() {
         .unwrap();
     client
         .job_action(
-            "vowp",
+            "stackspirit",
             "ss-2-desktop-shell",
             spirit_core::wire::JobAction::Park,
             Some("owner asked"),
@@ -308,17 +308,17 @@ async fn ssh_write_commands_quote_user_text_and_validate_input() {
         .unwrap();
     let calls = fake.calls();
     let job = calls[0].args.last().unwrap();
-    assert!(job.contains("'--project' 'vowp' '--json' 'job' 'retry' 'ss-1-core'"));
+    assert!(job.contains("'--project' 'stackspirit' '--json' 'job' 'retry' 'ss-1-core'"));
     let park = calls[1].args.last().unwrap();
     assert!(park.contains(
-        "'--project' 'vowp' '--json' 'job' 'park' 'ss-2-desktop-shell' '--reason' 'owner asked'"
+        "'--project' 'stackspirit' '--json' 'job' 'park' 'ss-2-desktop-shell' '--reason' 'owner asked'"
     ));
     let target_call = calls[2].args.last().unwrap();
     assert!(target_call.contains("'--target' '9' '--mode' 'fixed' '--override'"));
     assert!(target_call.contains("'--reason' 'owner asked' '--by' 'stackspirit'"));
     let missing_reason = client
         .job_action(
-            "vowp",
+            "stackspirit",
             "ss-2-desktop-shell",
             spirit_core::wire::JobAction::Park,
             None,
@@ -371,7 +371,7 @@ async fn ssh_transport_failure_maps_to_remote_or_host_key_errors() {
         255,
         "Host key verification failed.",
     )]));
-    let client = SshVowpClient::new(fake, target(), options(false), None);
+    let client = SshStackspiritClient::new(fake, target(), options(false), None);
     let error = client.probe().await.unwrap_err();
     assert_eq!(error.code, SpiritErrorCode::HostKeyMismatch);
 }
@@ -383,7 +383,7 @@ async fn refused_and_invalid_input_exits_are_not_retryable() {
         CommandOutput::fail(2, "invalid capacity mode"),
         CommandOutput::fail(7, "remote failure"),
     ]));
-    let client = SshVowpClient::new(fake, target(), options(false), None);
+    let client = SshStackspiritClient::new(fake, target(), options(false), None);
 
     let error = client.fleet_queue().await.unwrap_err();
     assert_eq!(error.code, SpiritErrorCode::Refused);
@@ -410,45 +410,23 @@ fn ssh_target_validation_rejects_injection_shapes() {
 }
 
 #[tokio::test]
-async fn remote_engine_falls_back_to_vowp_on_exit_127_and_records_it() {
-    use spirit_core::ssh::SshRemote;
-    use spirit_core::ssh::command::engine_binary_for;
-
-    let target = SshTarget::new("fallback", "192.0.2.77", 22).unwrap();
-    let destination = target.destination();
-    assert_eq!(engine_binary_for(&destination), "stackspirit");
-    let runner = Arc::new(FakeCommandRunner::new(vec![
-        CommandOutput::fail(127, b"stackspirit: command not found".to_vec()),
-        CommandOutput::ok(b"vowp 0.4.0\n".to_vec()),
-        CommandOutput::ok(b"vowp 0.4.0\n".to_vec()),
+async fn ssh_engine_command_retries_with_user_bin_path_on_exit_127() {
+    let fake = Arc::new(FakeCommandRunner::new(vec![
+        CommandOutput::fail(127, "bash: stackspirit: command not found"),
+        CommandOutput::ok("stackspirit 0.6.1\n"),
     ]));
-    let remote = SshRemote::new(runner.clone(), target, options(false));
-    let argv = vec!["stackspirit".to_owned(), "--version".to_owned()];
-
-    let output = remote.run(&argv).await.expect("fallback succeeds");
+    let remote = spirit_core::ssh::SshRemote::new(fake.clone(), target(), options(false));
+    let output = remote
+        .run(&["stackspirit".to_owned(), "--version".to_owned()])
+        .await
+        .unwrap();
     assert!(output.success());
-    let calls = runner.calls();
-    assert_eq!(calls.len(), 2);
+    assert_eq!(output.stdout_text().trim(), "stackspirit 0.6.1");
+    let calls = fake.calls();
+    assert_eq!(calls.len(), 2, "must retry once with user-bin PATH");
+    let retry_cmd = calls[1].args.last().unwrap();
     assert!(
-        calls[0]
-            .args
-            .last()
-            .unwrap()
-            .contains("'stackspirit' '--version'")
-    );
-    assert!(calls[1].args.last().unwrap().contains("'vowp' '--version'"));
-    assert_eq!(engine_binary_for(&destination), "vowp");
-
-    // The recorded binary is used first on the next call.
-    remote.run(&argv).await.expect("second run");
-    assert_eq!(runner.call_count(), 3);
-    assert!(
-        runner
-            .last_call()
-            .unwrap()
-            .args
-            .last()
-            .unwrap()
-            .contains("'vowp' '--version'")
+        retry_cmd.contains("$HOME/.local/bin:$HOME/.cargo/bin:/opt/homebrew/bin:$PATH"),
+        "retry command must prepend user-local bin dirs: {retry_cmd}"
     );
 }

@@ -98,7 +98,7 @@ describe("StackSpirit account client", () => {
               id: "mch_1",
               name: "contabo-1",
               status: "online",
-              project: "vowp",
+              project: "stackspirit",
               last_seen_at: "2026-11-26T10:00:00.000Z",
             },
             {
@@ -187,7 +187,7 @@ describe("StackSpirit account client", () => {
             name: "contabo-1",
             key_id: "ed25519:test-machine-key",
             public_key: "test-machine-key",
-            project: "vowp",
+            project: "stackspirit",
           },
         }),
       );

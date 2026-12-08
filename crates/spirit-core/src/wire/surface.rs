@@ -1,6 +1,6 @@
 //! Orchestrator cards. The merged v0.4 protocol adds an optional `node`; an installed
 //! build may omit it and a v0.2 card legitimately has `None`. StackSpirit displays it
-//! when present and never infers a node from its absence (`VOWP-CONTRACT.md` §11.3.3).
+//! when present and never infers a node from its absence (`STACKSPIRIT-CONTRACT.md` §11.3.3).
 
 use serde::{Deserialize, Serialize};
 
@@ -14,11 +14,11 @@ pub struct JoinInstructions {
     pub desktop: String,
     /// Command or steps for the phone.
     pub phone: String,
-    /// Command for `vowp chat`.
+    /// Command for `stackspirit chat`.
     pub chat: String,
 }
 
-/// One orchestrator as shown by `vowp orchestrator ls` and the snapshot.
+/// One orchestrator as shown by `stackspirit orchestrator ls` and the snapshot.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct OrchestratorCard {
     /// Orchestrator name.

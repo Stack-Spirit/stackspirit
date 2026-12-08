@@ -117,8 +117,8 @@ export function InboxDrawer({ open, onClose }: { open: boolean; onClose: () => v
             title={tab === "open" ? "Inbox is clear" : "No inbox items"}
             body={
               tab === "open"
-                ? "Questions and review requests from VOWP appear here."
-                : "VOWP has not returned any inbox items."
+                ? "Questions and review requests from StackSpirit appear here."
+                : "StackSpirit has not returned any inbox items."
             }
           />
         ) : (

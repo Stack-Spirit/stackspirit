@@ -320,7 +320,7 @@ Exported by `stackspirit schema JobPatch` and generated from the protocol types 
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "Partial update for `vowp job update`. `None` leaves a field unchanged.\n\nState is not updatable here: state changes go through the graph state machine.",
+  "description": "Partial update for `stackspirit job update`. `None` leaves a field unchanged.\n\nState is not updatable here: state changes go through the graph state machine.",
   "properties": {
     "add_needs": {
       "description": "Edges to add.",

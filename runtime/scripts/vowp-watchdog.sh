@@ -10,7 +10,7 @@
 #
 # Spec: docs/design/loops.md §10 (L8 — watchdog); heartbeat layout:
 # docs/design/architecture.md §3. Keep this script in sync with
-# vowp_core::loops::l8::CRON_CHECK_SH.
+# stackspirit_core::loops::l8::CRON_CHECK_SH.
 
 set -eu
 

@@ -1,4 +1,4 @@
-//! Deterministic projection of VOWP capacity documents into the rail view.
+//! Deterministic projection of StackSpirit capacity documents into the rail view.
 //!
 //! Every value carries its source. The view never invents a missing sample, estimate,
 //! waiting reason or provider cap.
@@ -13,7 +13,7 @@ use crate::wire::{
     UsageEstimate, WaitingJob,
 };
 
-/// Resource severity used only for gauge colour. VOWP's brake and waiting data remain
+/// Resource severity used only for gauge colour. StackSpirit's brake and waiting data remain
 /// authoritative.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -22,7 +22,7 @@ pub enum ResourceState {
     Ok,
     /// Close to the reserve.
     Warn,
-    /// Below the reserve; VOWP may stop admitting runs.
+    /// Below the reserve; StackSpirit may stop admitting runs.
     Critical,
     /// No sample or not enough information.
     Unknown,
@@ -76,7 +76,7 @@ pub struct RunningCapacityView {
     pub cpu_p90_cores: f64,
 }
 
-/// The current target plus VOWP's advice.
+/// The current target plus StackSpirit's advice.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TargetView {
     /// `auto` or `fixed`.

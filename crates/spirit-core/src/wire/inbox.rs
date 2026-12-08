@@ -1,4 +1,4 @@
-//! The full inbox item returned by `vowp --json fleet inbox --all`.
+//! The full inbox item returned by `stackspirit --json fleet inbox --all`.
 
 use serde::{Deserialize, Serialize};
 

@@ -1,0 +1,3 @@
+[mcp_servers.stackspirit]
+command = "<STACKSPIRIT_BIN>"
+args = ["mcp", "--agent-socket", "<AGENT_SOCKET>", "--surface", "<SURFACE_ID>"]

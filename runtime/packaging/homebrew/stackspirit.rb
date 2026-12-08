@@ -1,9 +1,9 @@
 # typed: false
 # frozen_string_literal: true
 
-# Private formula for StackSpirit (formerly VOWP): stackspirit, vowp and both daemons.
-# Nothing publishes this file; pass a SHA256SUMS file or set
-# STACKSPIRIT_RELEASE_BASE_URL to fill it.
+# Formula for StackSpirit: the stackspirit CLI and the stackspirit-daemon.
+# Nothing publishes this file; update.sh fills the version and hashes from a
+# release SHA256SUMS file.
 class Stackspirit < Formula
   desc "StackSpirit: local-first supervisor for AI coding agents"
   homepage "https://github.com/Stack-Spirit/stackspirit"
@@ -35,8 +35,8 @@ class Stackspirit < Formula
   def install
     first = Dir["stackspirit-*/stackspirit"].first
     root = first ? File.dirname(first) : "."
-    # Both CLIs and both daemons; the archive carries all four.
-    %w[stackspirit vowp stackspirit-daemon vowp-daemon].each do |name|
+    # The archive carries the CLI and the daemon.
+    %w[stackspirit stackspirit-daemon].each do |name|
       bin.install File.join(root, name)
     end
     %w[README.md LICENSE].each do |name|
@@ -47,6 +47,5 @@ class Stackspirit < Formula
 
   test do
     assert_match "stackspirit #{version}", shell_output("#{bin}/stackspirit --version")
-    assert_match "vowp #{version}", shell_output("#{bin}/vowp --version")
   end
 end

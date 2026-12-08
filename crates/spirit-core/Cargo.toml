@@ -1,6 +1,6 @@
 [package]
 name = "spirit-core"
-description = "Headless Rust core for StackSpirit: VOWP wire model, SSH transport, host store, views, engine and gates"
+description = "Headless Rust core for StackSpirit: STACKSPIRIT wire model, SSH transport, host store, views, engine and gates"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -10,7 +10,7 @@ repository.workspace = true
 [dependencies]
 async-trait.workspace = true
 serde.workspace = true
-serde_json.workspace = true
+serde_json = { workspace = true, features = ["preserve_order"] }
 thiserror.workspace = true
 time.workspace = true
 tokio.workspace = true
@@ -24,6 +24,8 @@ ssh-key = { version = "0.6.7", default-features = false, features = [
     "encryption",
     "getrandom",
 ] }
+portable-pty = "0.9.0"
+base64 = "0.23.1"
 
 [features]
 default = []

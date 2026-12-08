@@ -1,6 +1,6 @@
 # The agent node
 
-> **VOWP compatibility.** Commands are shown as `stackspirit`; `vowp` works identically. An existing `vowp-agent` unit and `~/.vowp-agent` state are updated in place; renaming the unit is the explicit `--rename-unit` step. See the [StackSpirit migration guide](stackspirit-migration.md) and the [deprecation policy](../deprecation-policy.md).
+> **StackSpirit compatibility.** Commands are shown as `stackspirit`; `stackspirit` works identically. An existing `stackspirit-agent` unit and `~/.stackspirit-agent` state are updated in place; renaming the unit is the explicit `--rename-unit` step. See the [StackSpirit migration guide](stackspirit-migration.md) and the [deprecation policy](../deprecation-policy.md).
 
 An **agent node** is a Mac or Linux machine that dials the home and runs local surfaces or
 offloaded jobs. It is not a second home: the home still owns the database, the session log and
@@ -15,11 +15,11 @@ tokens, and reaches the home over SSH stdio by default or through an owner-manag
 
 ## What the node needs
 
-- macOS or Linux, `git`, and the `vowp` binary you intend to run. Build it from this repository
+- macOS or Linux, `git`, and the `stackspirit` binary you intend to run. Build it from this repository
   with `cargo build --release --workspace` and install the binary where the service can find it.
-- Its own harness login and its own provider environment. VOWP never copies the owner's login or
+- Its own harness login and its own provider environment. StackSpirit never copies the owner's login or
   a provider key to a node.
-- A state directory: `~/.vowp-agent` by default, or `VOWP_AGENT_HOME`. The directory is 0700;
+- A state directory: `~/.stackspirit-agent` by default, or `STACKSPIRIT_AGENT_HOME`. The directory is 0700;
   its private files are 0600.
 - Network access to the home through SSH, or through the HTTPS endpoint that fronts the optional
   WSS listener.
@@ -40,15 +40,15 @@ The command prints the 52-character code once and the matching `stackspirit agen
 expires after ten minutes and is stored only as a hash. Then, on the node:
 
 ```sh
-stackspirit agent enroll --target <home-ssh-target> --code-file - --project ~/src/vowp
+stackspirit agent enroll --target <home-ssh-target> --code-file - --project ~/src/stackspirit
 ```
 
 `--project` is repeatable and maps one local checkout; the project name comes from its
-`vowp.toml`, and the worktree root defaults to `<checkout>/.vowp/worktrees`. The checkout must
+`stackspirit.toml`, and the worktree root defaults to `<checkout>/.stackspirit/worktrees`. The checkout must
 already exist. Without `--project`, enrollment reuses the saved map. `--code-file -` reads the
 code from stdin; the code is never in argv, `ps` or a log line.
 
-Enrollment writes `~/.vowp-agent/agent.json` (0600) and the node key pair. It then connects and
+Enrollment writes `~/.stackspirit-agent/agent.json` (0600) and the node key pair. It then connects and
 performs the `AgentHello` → `HomeChallenge` → `AgentAuth` → `HomeWelcome` handshake. The node is
 ready when `stackspirit agent status` shows a connection and a key fingerprint:
 
@@ -73,7 +73,7 @@ never put in a status snapshot or a frame that carries a job.
 SSH stdio is the default and needs no home listener:
 
 ```sh
-stackspirit agent enroll --target <home-ssh-target> --code-file - --project ~/src/vowp
+stackspirit agent enroll --target <home-ssh-target> --code-file - --project ~/src/stackspirit
 ```
 
 The agent runs this forced command on the home:
@@ -83,11 +83,11 @@ ssh -T -o BatchMode=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=3 <targ
 ```
 
 WSS is the optional alternative for a network that blocks outbound SSH. It carries the same
-frames over a TLS reverse proxy that you operate; VOWP itself opens only a loopback listener.
+frames over a TLS reverse proxy that you operate; StackSpirit itself opens only a loopback listener.
 Enroll with the proxy URL instead of an SSH target:
 
 ```sh
-stackspirit agent enroll --wss wss://home.example.com/agent/v1 --code-file - --project ~/src/vowp
+stackspirit agent enroll --wss wss://home.example.com/agent/v1 --code-file - --project ~/src/stackspirit
 ```
 
 The URL must be exactly `wss://host[:port]/agent/v1`: no `ws://`, query, fragment, user-info or
@@ -125,7 +125,7 @@ process reconnects with exponential backoff (1, 2, 4 … 60 seconds with jitter)
 superseded connection exits 4.
 
 For a node that must survive a reboot, logout and crash, install the service manager unit. The
-agent never runs as root and VOWP never installs a system-wide unit.
+agent never runs as root and StackSpirit never installs a system-wide unit.
 
 ```sh
 stackspirit agent service install --print
@@ -137,18 +137,18 @@ stackspirit agent service status
 manager commands. `install` without `--now` writes exactly one unit file and prints what to run;
 `--now` also runs the current user's manager commands. On systemd, `install` prints, but never
 runs, `loginctl enable-linger <user>` — run that yourself if the unit must survive logout.
-`--force` replaces a file at the unit path that VOWP did not generate; without it the install
+`--force` replaces a file at the unit path that StackSpirit did not generate; without it the install
 refuses (exit 4) rather than overwrite a foreign file.
 
 | Platform | Unit | Path |
 |---|---|---|
-| macOS | launchd `LaunchAgent` | `~/Library/LaunchAgents/dev.vowp.agent.plist` |
-| Linux | systemd user unit | `$XDG_CONFIG_HOME/systemd/user/vowp-agent.service`, else `~/.config/systemd/user/vowp-agent.service` |
+| macOS | launchd `LaunchAgent` | `~/Library/LaunchAgents/dev.stackspirit.agent.plist` |
+| Linux | systemd user unit | `$XDG_CONFIG_HOME/systemd/user/stackspirit-agent.service`, else `~/.config/systemd/user/stackspirit-agent.service` |
 
 The unit is 0600, owned by the installing user, and carries only the binary path,
-`agent run --foreground --service`, `VOWP_AGENT_HOME` and the installing shell's `PATH`. It
+`agent run --foreground --service`, `STACKSPIRIT_AGENT_HOME` and the installing shell's `PATH`. It
 carries no token, code, key, provider value or project path. The launchd job also uses
-`~/.vowp-agent/run` as its restart marker; the agent writes it during `--service` startup and
+`~/.stackspirit-agent/run` as its restart marker; the agent writes it during `--service` startup and
 removes it after `Revoked` or `Superseded`, so a terminal revocation stops the job and a crash
 restarts it. The systemd unit uses `RestartPreventExitStatus=4 5` instead.
 
@@ -158,7 +158,7 @@ Stop and remove the unit without deleting the node key or any token:
 stackspirit agent service uninstall --yes
 ```
 
-`uninstall` stops the unit first and removes only a file carrying the VOWP marker. A missing or
+`uninstall` stops the unit first and removes only a file carrying the StackSpirit marker. A missing or
 foreign unit is not removed. `agent service status` prints the unit path, whether the manager has
 it loaded, the reported pid and the last exit status; with `--json` it reports the same fields
 and `available: false` when no manager is available.
@@ -189,7 +189,7 @@ path roots. `--json` adds a `surfaces` array:
   "connection": "connected",
   "node": "mac-studio",
   "home": "home-1",
-  "protocol": "vowp-agent/1",
+  "protocol": "stackspirit-agent/1",
   "last_heartbeat": "2026-11-16T10:00:00.000Z",
   "last_error": null,
   "pending_spool_bytes": 42,
@@ -205,9 +205,9 @@ path roots. `--json` adds a `surfaces` array:
   ],
   "paths": [
     {
-      "project": "vowp",
-      "local_root": "/Users/me/src/vowp",
-      "worktree_root": "/Users/me/src/vowp/.vowp/worktrees",
+      "project": "stackspirit",
+      "local_root": "/Users/me/src/stackspirit",
+      "worktree_root": "/Users/me/src/stackspirit/.stackspirit/worktrees",
       "allow": []
     }
   ]
@@ -220,7 +220,7 @@ A token that expires within seven days prints one warning line, and `agent docto
 same warning without failing.
 
 `agent doctor` is a local warning list, not a gate: `state_dir`, `service`, `surfaces` and
-`logins`. It reports a foreign or loose state directory, a missing or not-loaded VOWP unit, a
+`logins`. It reports a foreign or loose state directory, a missing or not-loaded StackSpirit unit, a
 leftover or missing launchd run marker, a `needs_pair` surface, an expired or soon-expiring token,
 and copied login material (`.ssh`, `.claude`, `.env`, `.git-credentials`, `auth.json`) **by name
 only**. It does not inspect a foreign unit's marker. It exits 0 when there are no failures
@@ -245,7 +245,7 @@ stackspirit agent pair --code-file - --surface <surface-id> --session <session-i
 ```
 
 Run that line on the node and paste the code on stdin. `agent pair` stores the token at
-`~/.vowp-agent/surfaces/<surface-id>/token` (0600, in a 0700 directory) and prints the surface
+`~/.stackspirit-agent/surfaces/<surface-id>/token` (0600, in a 0700 directory) and prints the surface
 id, token path and expiry; it never prints the token.
 
 ```sh
@@ -323,19 +323,19 @@ node, not a second role on the same node. The account owns its state directory, 
 worktrees, harness login and provider environment. The owner's account keeps the home SSH key,
 the home checkout and the home secrets.
 
-Create the node on the home as usual, then enroll and install the service **as that user**. VOWP
+Create the node on the home as usual, then enroll and install the service **as that user**. StackSpirit
 never calls `sudo`, changes uid or writes another user's home; the `sudo -iu` below is the
 owner's action:
 
 ```sh
-sudo -iu vowp-agent -- stackspirit agent enroll --target <home-ssh-target> --code-file -
-sudo -iu vowp-agent -- stackspirit agent service install --now
-sudo -iu vowp-agent -- stackspirit agent status
-loginctl enable-linger vowp-agent
+sudo -iu stackspirit-agent -- stackspirit agent enroll --target <home-ssh-target> --code-file -
+sudo -iu stackspirit-agent -- stackspirit agent service install --now
+sudo -iu stackspirit-agent -- stackspirit agent status
+loginctl enable-linger stackspirit-agent
 ```
 
 `loginctl enable-linger` is printed by `agent service install` on Linux and never run with
-`sudo` by VOWP. On macOS a dedicated standard user is a `LaunchAgent` in that user's GUI session;
+`sudo` by StackSpirit. On macOS a dedicated standard user is a `LaunchAgent` in that user's GUI session;
 the user must log in once after a reboot, or the owner bootstraps the job in that user's GUI
 domain. A root `LaunchDaemon` or a system-wide systemd unit is unsupported.
 
@@ -356,7 +356,7 @@ challenge as SSH.
 
 ### 1. Configure the home listener
 
-Add the ingress table to the home's `~/.vowp/config.toml`:
+Add the ingress table to the home's `~/.stackspirit/config.toml`:
 
 ```toml
 [ingress.wss]
@@ -417,7 +417,7 @@ location / { return 404; }
 The proxy is a trusted home component: it sees the decrypted frames, including a surface token,
 a lease token, prompts and tool output. Treat a compromised proxy as a home compromise, rotate
 the affected surface tokens and revoke the node. Keep its access logs free of frame bodies, and
-do not put it on shared infrastructure. VOWP never runs ACME, stores a proxy private key or
+do not put it on shared infrastructure. StackSpirit never runs ACME, stores a proxy private key or
 writes proxy configuration.
 
 ### 4. Enroll and verify
@@ -427,7 +427,7 @@ stackspirit agent enroll --wss wss://home.example.com/agent/v1 --code-file -
 stackspirit agent status
 ```
 
-The agent offers the `vowp-agent/1` subprotocol on every connection. A missing or different
+The agent offers the `stackspirit-agent/1` subprotocol on every connection. A missing or different
 subprotocol is refused before the first frame; an unknown path is `404`, a plain `GET` without
 the upgrade is `426`, and a binary message is refused. The WebSocket carries one text message per
 `AgentFrame`; there is no compression and no query-string credential. A second connection for the
@@ -468,7 +468,7 @@ enabled = true
 default = "any"
 result_transport = "bundle"
 
-[offload.projects.vowp]
+[offload.projects.stackspirit]
 placement = "any"
 ```
 
@@ -503,7 +503,7 @@ The two failure classes are different:
 | `bundle_rejected` | The bytes are well-formed but not the assigned result: `git bundle verify` failed, a foreign ref or head, the base is not a prerequisite, the head is not the reported head or not a descendant. | No project ref and no staging file after settle; the job stays retryable. |
 
 A bundle that passes verification but then fails a gate leaves both the inspection
-`refs/vowp/jobs/<id>` and the local `job/<id>` branch in place; the branch stays for inspection
+`refs/stackspirit/jobs/<id>` and the local `job/<id>` branch in place; the branch stays for inspection
 and only the staging worktree is removed. It never merges. The durable result record carries
 `bundle_bytes` and `bundle_sha256` beside `transport = "bundle"`, `base_commit` and `head_commit`;
 it carries no path, token or secret. See

@@ -160,7 +160,7 @@ async function expectReadOnlyLocationChip(page: Page, chip: Locator) {
   expect(await chip.evaluate((element) => element.tagName)).toBe("SPAN");
   await expect(chip).not.toHaveAttribute("role");
   await expect(chip).not.toHaveAttribute("tabindex");
-  // A move/switch control is a VOWP 0.5 gate; Meadow must not offer one yet.
+  // A move/switch control is a STACKSPIRIT 0.5 gate; Meadow must not offer one yet.
   await expect(
     page.getByRole("button", {
       name: /move (this )?session|switch to (local|server)|run on (local|server)/i,

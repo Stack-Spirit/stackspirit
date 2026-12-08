@@ -7,3 +7,7 @@ apps/spirit-desktop/src-tauri/binaries/
 apps/spirit-desktop/src-tauri/gen/
 /.vowp/
 .vowp/tmp/
+
+# StackSpirit project store (local job metadata, never tracked)
+/.stackspirit/
+.stackspirit/tmp/

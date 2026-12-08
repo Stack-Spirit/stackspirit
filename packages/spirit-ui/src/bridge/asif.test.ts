@@ -37,7 +37,7 @@ describe("ASIF sessions bridge", () => {
     const gates = await bridge.gates.get();
     expect(gates.features.asif_actions).toBe(true);
     expect(gates.features.local_orchestrator_actions).toBe(false);
-    expect(gates.asif.state).toBe("waiting_for_vowp_asif");
+    expect(gates.asif.state).toBe("waiting_for_stackspirit_asif");
 
     await expect(bridge.sessions.exportAsif(SESSION, {})).rejects.toMatchObject({
       code: "gate",
@@ -70,7 +70,7 @@ describe("ASIF sessions bridge", () => {
       "cwd-omitted",
       "contexts-reconstructed",
     ]);
-    expect(result?.unsupported).toContain("vowp.jobs");
+    expect(result?.unsupported).toContain("stackspirit.jobs");
     const serialized = JSON.stringify(result);
     expect(serialized).not.toContain("/srv");
     expect(serialized).not.toContain("/tmp");
@@ -97,7 +97,7 @@ describe("ASIF sessions bridge", () => {
     expect(bridge.recordedActions()).toEqual([]);
 
     const serialized = JSON.stringify(result);
-    expect(serialized).not.toContain("/srv/vowp");
+    expect(serialized).not.toContain("/srv/stackspirit");
     expect(serialized).not.toContain('"cwd":');
   });
 
@@ -138,7 +138,7 @@ describe("ASIF sessions bridge", () => {
       } as unknown as AsifExportOptions),
     ).rejects.toMatchObject({ code: "invalid_input" });
     await expect(
-      bridge.sessions.importAsif({ cwd: "/srv/vowp" } as unknown as AsifImportOptions),
+      bridge.sessions.importAsif({ cwd: "/srv/stackspirit" } as unknown as AsifImportOptions),
     ).rejects.toMatchObject({ code: "invalid_input" });
     expect(bridge.recordedAsifCalls()).toHaveLength(0);
   });

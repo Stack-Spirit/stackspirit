@@ -168,7 +168,7 @@ pub fn ssh_command_with_output_cap(
 /// Builds the local `ssh` command for the one hidden-prompt write.
 ///
 /// `-tt` forces a remote pty even though StackSpirit's stdin is a pipe, which is what
-/// `vowp secret set` checks before it hides echo. Every other command keeps
+/// `stackspirit secret set` checks before it hides echo. Every other command keeps
 /// [`ssh_command`]: a pty would merge streams and translate line endings for no reason.
 /// `BatchMode`, strict host-key checking, the app-private `known_hosts`, the normal
 /// timeouts and keepalives, and `IdentitiesOnly` when an identity file is selected are
@@ -267,11 +267,11 @@ impl SshRemote {
         self.run_with_timeout(argv, READ_TIMEOUT).await
     }
 
-    /// Rewrites an engine program in `argv[0]` (`vowp` or `stackspirit`) to the binary
-    /// recorded for this destination. Returns `None` when `argv[0]` is not the engine.
+    /// Rewrites an engine program in `argv[0]` to the engine binary for this destination.
+    /// Returns `None` when `argv[0]` is not the engine.
     fn engine_argv(&self, argv: &[String]) -> Option<Vec<String>> {
         let first = argv.first()?;
-        if first != command::ENGINE_BINARY && first != command::LEGACY_ENGINE_BINARY {
+        if first != command::ENGINE_BINARY {
             return None;
         }
         let mut resolved = argv.to_vec();
@@ -279,8 +279,10 @@ impl SshRemote {
         Some(resolved)
     }
 
-    /// Runs `argv` once; when the preferred `stackspirit` binary is missing (exit 127)
-    /// retries with the legacy `vowp` and remembers it for this destination.
+    /// Runs `argv` with the engine program resolved for this destination. When an engine
+    /// invocation exits 127 (not found on the remote host's default non-login SSH `PATH`),
+    /// retries once with `$HOME/.local/bin`, `$HOME/.cargo/bin`, and `/opt/homebrew/bin`
+    /// prepended so user-local installs work without requiring `sudo` symlinks.
     async fn run_engine_aware<F, Fut>(
         &self,
         argv: &[String],
@@ -290,25 +292,14 @@ impl SshRemote {
         F: FnMut(Vec<String>) -> Fut,
         Fut: std::future::Future<Output = Result<CommandOutput, SpiritError>>,
     {
-        let Some(resolved) = self.engine_argv(argv) else {
-            return run(argv.to_vec()).await;
-        };
-        let used_preferred = resolved[0] == command::ENGINE_BINARY;
-        let first = run(resolved.clone()).await;
-        if used_preferred && matches!(&first, Ok(output) if output.status == 127) {
-            let mut legacy = resolved;
-            legacy[0] = command::LEGACY_ENGINE_BINARY.to_owned();
-            if let Ok(output) = run(legacy).await {
-                if output.status != 127 {
-                    command::set_engine_binary_for(
-                        &self.target.destination(),
-                        command::LEGACY_ENGINE_BINARY,
-                    );
-                    return Ok(output);
-                }
-            }
+        let resolved = self.engine_argv(argv);
+        let is_engine = resolved.is_some();
+        let initial = resolved.unwrap_or_else(|| argv.to_vec());
+        let output = run(initial.clone()).await?;
+        if is_engine && output.status == 127 {
+            return run(with_user_bin_path(&initial)).await;
         }
-        first
+        Ok(output)
     }
 
     /// Runs a fixed remote argv array with an explicit timeout.
@@ -384,9 +375,17 @@ impl SshRemote {
         input: &[u8],
         timeout: Duration,
     ) -> Result<CommandOutput, SpiritError> {
-        let argv = self.engine_argv(argv).unwrap_or_else(|| argv.to_vec());
-        let spec = ssh_command_with_pty(&self.target, &self.options, &argv, timeout)?;
-        self.runner.run_with_prompt(&spec, prompt, input).await
+        let resolved = self.engine_argv(argv);
+        let is_engine = resolved.is_some();
+        let initial = resolved.unwrap_or_else(|| argv.to_vec());
+        let spec = ssh_command_with_pty(&self.target, &self.options, &initial, timeout)?;
+        let output = self.runner.run_with_prompt(&spec, prompt, input).await?;
+        if is_engine && output.status == 127 {
+            let fallback = with_user_bin_path(&initial);
+            let spec = ssh_command_with_pty(&self.target, &self.options, &fallback, timeout)?;
+            return self.runner.run_with_prompt(&spec, prompt, input).await;
+        }
+        Ok(output)
     }
 
     /// Returns the known_hosts path.
@@ -394,4 +393,19 @@ impl SshRemote {
     pub fn known_hosts_path(&self) -> &Path {
         &self.options.known_hosts
     }
+}
+
+/// Wraps a remote argv so user-local install directories (`~/.local/bin`, `~/.cargo/bin`,
+/// `/opt/homebrew/bin`) are on `PATH` during non-login SSH invocations. Every argument
+/// stays single-quoted by [`remote_command`] and is passed via positional `"$@"`.
+pub(crate) fn with_user_bin_path(argv: &[String]) -> Vec<String> {
+    let mut wrapped = Vec::with_capacity(argv.len() + 4);
+    wrapped.push("sh".to_owned());
+    wrapped.push("-c".to_owned());
+    wrapped.push(
+        "PATH=\"$HOME/.local/bin:$HOME/.cargo/bin:/opt/homebrew/bin:$PATH\" exec \"$@\"".to_owned(),
+    );
+    wrapped.push("sh".to_owned());
+    wrapped.extend_from_slice(argv);
+    wrapped
 }

@@ -1,4 +1,4 @@
-"""Sound for the VOWP explainer: a cue sheet taken from the scenes, a small
+"""Sound for the StackSpirit explainer: a cue sheet taken from the scenes, a small
 chiptune synth, and a mixer that builds three soundtracks.
 
     python3 -I sound.py OUT_DIR [--mcp DIR] [--only A|B|C] [--mux VIDEO OUT.mp4]

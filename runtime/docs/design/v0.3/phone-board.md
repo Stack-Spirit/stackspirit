@@ -33,10 +33,10 @@ the board and inbox endpoints from [`http-api.md`](http-api.md); the data must m
 ## Existing crates it builds on
 
 - [`web-window.md`](web-window.md) — app shell and routing; the PWA manifest there is still planned.
-- `vowp-core::ledger::BoardSnapshot` — the exact fields to show.
-- `vowp_store::Store::list_inbox` and `Store::answer_inbox` — `answer_inbox` is the first write once
+- `stackspirit-core::ledger::BoardSnapshot` — the exact fields to show.
+- `stackspirit_store::Store::list_inbox` and `Store::answer_inbox` — `answer_inbox` is the first write once
   writes are added; the first slice is read-only and does not answer inbox items.
-- `vowp-protocol::InboxItem`, `Job`, `Run`, `Limit`, `Cost`.
+- `stackspirit-protocol::InboxItem`, `Job`, `Run`, `Limit`, `Cost`.
 
 ## Design notes
 
@@ -78,9 +78,9 @@ never the only signal. A failed fetch shows an error line and keeps the last boa
 visible. With JavaScript disabled, `<noscript>` says the board requires JavaScript. The page never
 embeds a home path, a token or a provider secret.
 
-The implementation is one hand-written `crates/vowp-daemon/web/index.html` embedded with
+The implementation is one hand-written `crates/stackspirit-daemon/web/index.html` embedded with
 `include_str!`, with no build step. The HTTP-only test is
-`crates/vowp-daemon/tests/phone_board.rs`: it starts a real `127.0.0.1:0` listener over a temporary
+`crates/stackspirit-daemon/tests/phone_board.rs`: it starts a real `127.0.0.1:0` listener over a temporary
 home and asserts the card markup, the field labels, the `<noscript>` text, the narrow-viewport rule,
 and the fixture's running job, limit reset and unknown cost from the same API.
 

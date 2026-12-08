@@ -8,8 +8,8 @@ const path = require("node:path");
 const { targetFor, unsupportedMessage } = require("./targets");
 
 /**
- * Run the vendored binary `name` (stackspirit, vowp, stackspirit-daemon or
- * vowp-daemon) with this process's arguments and stdio, and exit with its code.
+ * Run the vendored binary `name` (stackspirit or stackspirit-daemon) with this
+ * process's arguments and stdio, and exit with its code.
  */
 function launch(name) {
   const binary = path.join(__dirname, "..", "vendor", name);

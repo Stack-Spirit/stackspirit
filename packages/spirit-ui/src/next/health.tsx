@@ -12,12 +12,10 @@ export interface ServerHealth {
   ramText: string;
   diskText: string;
   diskFloorText: string | null;
-  cpuRatio: number | null;
-  cpuText: string;
-  /** True when load1 is above cpu_count, so the clamped ratio hides the real figure. */
-  cpuOver: boolean;
-  /** The most pressing of RAM and CPU, so one number can stand for "load". */
-  load: { ratio: number; source: "RAM" | "CPU" } | null;
+  /** CPU cores in use, e.g. "2.4 / 8 cores used". Informational only: no bar, no limit. */
+  coresUsedText: string | null;
+  /** RAM share used, the one number the sidebar card shows as "load". */
+  load: { ratio: number; source: "RAM" } | null;
   /** Short disk number for compact places, e.g. "42 GiB free". */
   diskShort: string;
   brake: boolean;
@@ -25,40 +23,25 @@ export interface ServerHealth {
   stale: boolean;
 }
 
-/** The slice of a host sample the CPU line needs. */
+/** The slice of a host sample the cores line needs. */
 export interface CpuSample {
   load1: number;
   cpu_count: number;
-  pressure_cpu_avg10?: number | null;
+  cpu_quota_cores?: number | null;
 }
 
 /**
- * CPU numbers for display. `ratio` is Linux PSI CPU pressure (avg10 / 100) when present,
- * else the 1-minute load average divided by cores, clamped to 1 for the bar only; `text` always keeps the real figures, so
- * `10.3 / 8 cores` is never shown as a flat 100%. No sample (or no core count) gives
- * `null` and `—`, never a made-up `0%`.
+ * Cores in use as a quiet subline under RAM, e.g. `2.4 / 8 cores used`. The 1-minute load
+ * average stands for cores busy; the total is the cgroup quota when set, else the core
+ * count. No sample (or no core count) gives `null`, never a made-up `0 cores`.
  */
-export function cpuDisplay(sample: CpuSample | null | undefined): {
-  ratio: number | null;
-  text: string;
-  over: boolean;
-} {
-  if (!sample || !(sample.cpu_count > 0) || !Number.isFinite(sample.load1)) {
-    return { ratio: null, text: "—", over: false };
-  }
-  const raw = sample.load1 / sample.cpu_count;
-  const pressure = sample.pressure_cpu_avg10;
-  const load = `load ${sample.load1.toFixed(1)} / ${sample.cpu_count} cores`;
-  if (pressure != null && Number.isFinite(pressure)) {
-    // Real stall time (PSI) drives the bar: load1 counts runnable threads, so parallel
-    // builds can read 100% load while the CPU is barely stalled.
-    return {
-      ratio: Math.min(1, Math.max(0, pressure / 100)),
-      text: `${Math.round(pressure)}% pressure · ${load}`,
-      over: raw > 1,
-    };
-  }
-  return { ratio: Math.min(1, Math.max(0, raw)), text: load, over: raw > 1 };
+export function coresUsedDisplay(sample: CpuSample | null | undefined, runningCores?: number | null): string | null {
+  if (!sample) return null;
+  const total = sample.cpu_quota_cores && sample.cpu_quota_cores > 0 ? sample.cpu_quota_cores : sample.cpu_count;
+  const used = runningCores != null && Number.isFinite(runningCores) ? runningCores : sample.load1;
+  if (!(total > 0) || !Number.isFinite(used)) return null;
+  const totalText = Number.isInteger(total) ? String(total) : total.toFixed(1);
+  return `${Math.max(0, used).toFixed(1)} / ${totalText} cores used`;
 }
 
 export function useServerHealth(): ServerHealth {
@@ -71,15 +54,7 @@ export function useServerHealth(): ServerHealth {
   // only honest source here; a missing sample gives "unknown", never "0 B free".
   const diskFree = sample?.disk_free_home_bytes ?? null;
   const ramRatio = usedRatio(sample?.mem_available_bytes, sample?.mem_total_bytes);
-  const cpuPressure = capacity?.cpu?.pressure_avg10 ?? null;
-  const cpu = cpuDisplay(sample && sample.pressure_cpu_avg10 == null && cpuPressure != null ? { ...sample, pressure_cpu_avg10: cpuPressure } : sample);
-  const cpuRatio = cpu.ratio;
-  const load =
-    ramRatio == null && cpuRatio == null
-      ? null
-      : (cpuRatio ?? -1) > (ramRatio ?? -1)
-        ? { ratio: cpuRatio ?? 0, source: "CPU" as const }
-        : { ratio: ramRatio ?? 0, source: "RAM" as const };
+  const load = ramRatio == null ? null : { ratio: ramRatio, source: "RAM" as const };
   return {
     running,
     target,
@@ -93,9 +68,7 @@ export function useServerHealth(): ServerHealth {
       : "—",
     diskText: diskFree != null ? `${formatGiB(diskFree)} free` : "unknown",
     diskFloorText: capacity ? `keeps ${formatGiB(capacity.disk.floor_bytes)} free` : null,
-    cpuRatio,
-    cpuText: cpu.text,
-    cpuOver: cpu.over,
+    coresUsedText: coresUsedDisplay(sample),
     brake: capacity?.brake.active ?? false,
     brakeReasons: capacity?.brake.reasons.map((reason) => reason.detail || reason.code) ?? [],
     stale: fleet?.stale ?? false,
@@ -106,11 +79,14 @@ export function Meter({
   label,
   ratio,
   value,
+  detail,
   compact = false,
 }: {
   label: string;
   ratio: number | null;
   value: string;
+  /** Quiet secondary line under the meter (no bar, no tone). */
+  detail?: string | null;
   compact?: boolean;
 }) {
   const tone = meterTone(ratio);
@@ -135,6 +111,7 @@ export function Meter({
           />
         </div>
       ) : null}
+      {detail ? <span className="nx-meter__detail">{detail}</span> : null}
     </div>
   );
 }

@@ -126,7 +126,7 @@ export function ClusterSection({ onFormCluster, onPromote }: ClusterSectionProps
               </span>
             ) : null}
             <span className="nx-cluster__source">
-              {pooled.source === "vowp_cluster"
+              {pooled.source === "stackspirit_cluster"
                 ? "StackSpirit reported the pooled totals."
                 : "Pooled totals computed from Home and the visible worker nodes."}
             </span>

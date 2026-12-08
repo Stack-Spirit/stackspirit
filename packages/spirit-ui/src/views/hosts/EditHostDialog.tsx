@@ -24,7 +24,7 @@ export function EditHostDialog({
     label: host.label,
     ssh: { ...host.ssh },
     identity_file: host.identity_file,
-    vowp_home: host.vowp_home,
+    stackspirit_home: host.stackspirit_home,
     default_project: host.default_project,
   });
   const [errors, setErrors] = useState<DraftErrors>({});

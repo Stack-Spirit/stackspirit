@@ -19,7 +19,7 @@ async function expectNoWcagViolations(page: Page) {
 }
 
 for (const theme of ["light", "dark"] as const) {
-  test(`the Server page shows live Memory, Disk and CPU (${theme})`, async ({ page }) => {
+  test(`the Server page shows live Memory, Disk and cores used (${theme})`, async ({ page }) => {
     await page.goto(`/?scenario=owner-idle&theme=${theme}`);
     await page.getByTestId("sidebar-connect").click();
     await page.getByTestId("health-card").click();
@@ -30,7 +30,8 @@ for (const theme of ["light", "dark"] as const) {
       server.locator(".nx-card", { has: page.locator(".nx-card__label", { hasText: label }) });
     await expect(card("Memory")).toContainText(/\d+(\.\d+)? GiB of \d+(\.\d+)? GiB/);
     await expect(card("Disk")).toContainText(/\d+(\.\d+)? GiB free/);
-    await expect(card("CPU")).not.toContainText("—");
+    await expect(card("Memory")).toContainText(/\d+(\.\d+)? \/ \d+(\.\d+)? cores used/);
+    await expect(server.locator(".nx-card__label", { hasText: "CPU" })).toHaveCount(0);
     await expectNoWcagViolations(page);
   });
 

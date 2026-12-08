@@ -14,7 +14,7 @@ Exported by `stackspirit schema OrchestratorCard` and generated from the protoco
       "description": "Join instructions for the three ways to reach an orchestrator.",
       "properties": {
         "chat": {
-          "description": "Command for `vowp chat`.",
+          "description": "Command for `stackspirit chat`.",
           "type": "string"
         },
         "desktop": {
@@ -52,7 +52,7 @@ Exported by `stackspirit schema OrchestratorCard` and generated from the protoco
         },
         {
           "const": "chat",
-          "description": "The `vowp chat` fallback.",
+          "description": "The `stackspirit chat` fallback.",
           "type": "string"
         }
       ]
@@ -93,7 +93,7 @@ Exported by `stackspirit schema OrchestratorCard` and generated from the protoco
       ]
     },
     "ProjectName": {
-      "description": "Project name slug, for example `vowp`.\n\n`_node` is the reserved project that owns project-less session runs.",
+      "description": "Project name slug, for example `stackspirit`.\n\n`_node` is the reserved project that owns project-less session runs.",
       "type": "string"
     },
     "SessionId": {
@@ -102,7 +102,7 @@ Exported by `stackspirit schema OrchestratorCard` and generated from the protoco
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "One orchestrator as shown by `vowp orchestrator ls` and the snapshot.",
+  "description": "One orchestrator as shown by `stackspirit orchestrator ls` and the snapshot.",
   "properties": {
     "app": {
       "$ref": "#/$defs/OrchestratorApp",

@@ -28,7 +28,7 @@ export interface ExportPanelProps {
 /**
  * One export flow. The bridge opens the native save dialog, so a `null` result means
  * the user cancelled and nothing was written. The full declared-loss list is shown after
- * VOWP writes the summary; no summary is claimed before VOWP produces one.
+ * StackSpirit writes the summary; no summary is claimed before StackSpirit produces one.
  */
 export function ExportPanel({ bridge, session, snapshotAt, onBack }: ExportPanelProps) {
   const [policy, setPolicy] = useState<AsifLossPolicyChoice>(DEFAULT_ASIF_LOSS_POLICY);
@@ -119,7 +119,7 @@ export function ExportPanel({ bridge, session, snapshotAt, onBack }: ExportPanel
             onChange={setPolicy}
           />
           <p className="muted small">
-            The native save dialog chooses the local file. VOWP writes a private package on
+            The native save dialog chooses the local file. StackSpirit writes a private package on
             the VPS and StackSpirit copies it over SSH after a size check.
           </p>
           <div className="inline-actions">
@@ -196,7 +196,7 @@ export function ExportPanel({ bridge, session, snapshotAt, onBack }: ExportPanel
           />
           <AsifUnsupported direction="export" unsupported={result.unsupported} />
           <p className="notice notice--warn">
-            VOWP declared the losses above. The package is not an exact copy of the
+            StackSpirit declared the losses above. The package is not an exact copy of the
             session, and StackSpirit never presents it as one.
           </p>
         </div>

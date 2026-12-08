@@ -1,6 +1,6 @@
 # Release process
 
-How a VOWP release is built, checked, published and rolled back. The release
+How a StackSpirit release is built, checked, published and rolled back. The release
 workflow has not run on GitHub yet; it was validated locally as described under
 [Validation performed](#validation-performed). The first manual dispatch is the
 real end-to-end test.
@@ -13,28 +13,28 @@ contains exactly:
 
 | Asset | Contents |
 |---|---|
-| `vowp-X.Y.Z-x86_64-unknown-linux-gnu.tar.gz` | `vowp-X.Y.Z-x86_64-unknown-linux-gnu/{vowp,LICENSE,README.md,THIRD-PARTY-LICENSES.md}` |
-| `vowp-X.Y.Z-aarch64-unknown-linux-gnu.tar.gz` | `vowp-X.Y.Z-aarch64-unknown-linux-gnu/{vowp,LICENSE,README.md,THIRD-PARTY-LICENSES.md}` |
-| `vowp-X.Y.Z-x86_64-apple-darwin.tar.gz` | `vowp-X.Y.Z-x86_64-apple-darwin/{vowp,LICENSE,README.md,THIRD-PARTY-LICENSES.md}` |
-| `vowp-X.Y.Z-aarch64-apple-darwin.tar.gz` | `vowp-X.Y.Z-aarch64-apple-darwin/{vowp,LICENSE,README.md,THIRD-PARTY-LICENSES.md}` |
-| `vowp-X.Y.Z-<target>.tar.gz.sha256` | One per archive, `<hash>  <archive name>` |
+| `stackspirit-X.Y.Z-x86_64-unknown-linux-gnu.tar.gz` | `stackspirit-X.Y.Z-x86_64-unknown-linux-gnu/{stackspirit,LICENSE,README.md,THIRD-PARTY-LICENSES.md}` |
+| `stackspirit-X.Y.Z-aarch64-unknown-linux-gnu.tar.gz` | `stackspirit-X.Y.Z-aarch64-unknown-linux-gnu/{stackspirit,LICENSE,README.md,THIRD-PARTY-LICENSES.md}` |
+| `stackspirit-X.Y.Z-x86_64-apple-darwin.tar.gz` | `stackspirit-X.Y.Z-x86_64-apple-darwin/{stackspirit,LICENSE,README.md,THIRD-PARTY-LICENSES.md}` |
+| `stackspirit-X.Y.Z-aarch64-apple-darwin.tar.gz` | `stackspirit-X.Y.Z-aarch64-apple-darwin/{stackspirit,LICENSE,README.md,THIRD-PARTY-LICENSES.md}` |
+| `stackspirit-X.Y.Z-<target>.tar.gz.sha256` | One per archive, `<hash>  <archive name>` |
 | `SHA256SUMS` | All four archive hashes, same format, one line each |
 
 For the first release (`0.1.0`) the four archive names are:
 
 ```
-vowp-0.1.0-x86_64-unknown-linux-gnu.tar.gz
-vowp-0.1.0-aarch64-unknown-linux-gnu.tar.gz
-vowp-0.1.0-x86_64-apple-darwin.tar.gz
-vowp-0.1.0-aarch64-apple-darwin.tar.gz
+stackspirit-0.1.0-x86_64-unknown-linux-gnu.tar.gz
+stackspirit-0.1.0-aarch64-unknown-linux-gnu.tar.gz
+stackspirit-0.1.0-x86_64-apple-darwin.tar.gz
+stackspirit-0.1.0-aarch64-apple-darwin.tar.gz
 ```
 
 Download URL pattern:
 
 ```
-https://github.com/syver777/vowp/releases/download/vX.Y.Z/vowp-X.Y.Z-<target>.tar.gz
-https://github.com/syver777/vowp/releases/download/vX.Y.Z/vowp-X.Y.Z-<target>.tar.gz.sha256
-https://github.com/syver777/vowp/releases/download/vX.Y.Z/SHA256SUMS
+https://github.com/syver777/stackspirit/releases/download/vX.Y.Z/stackspirit-X.Y.Z-<target>.tar.gz
+https://github.com/syver777/stackspirit/releases/download/vX.Y.Z/stackspirit-X.Y.Z-<target>.tar.gz.sha256
+https://github.com/syver777/stackspirit/releases/download/vX.Y.Z/SHA256SUMS
 ```
 
 ## What the workflow does
@@ -49,12 +49,12 @@ https://github.com/syver777/vowp/releases/download/vX.Y.Z/SHA256SUMS
    `ubuntu-22.04` (x86_64 Linux), `ubuntu-22.04-arm` (aarch64 Linux),
    `macos-15-intel` (x86_64 macOS) and `macos-15` (aarch64 macOS). The Linux
    archives are built against Ubuntu 22.04's glibc 2.35. It builds with
-   `cargo build --release --locked -p vowp-cli --bin vowp --target <target>`,
-   runs `vowp --version` and compares it with the release version. The
+   `cargo build --release --locked -p stackspirit-cli --bin stackspirit --target <target>`,
+   runs `stackspirit --version` and compares it with the release version. The
    x86_64 Linux runner also checks the third-party licence bundle is current,
    then every runner creates the archive with
    `scripts/release/package-archive.sh`, the per-archive `.sha256`, and uploads
-   both as a workflow artifact. The archive contains `vowp`, `LICENSE`,
+   both as a workflow artifact. The archive contains `stackspirit`, `LICENSE`,
    `README.md` and `THIRD-PARTY-LICENSES.md`.
 3. **checksums** downloads all four build artifacts, writes `SHA256SUMS`, runs
    `sha256sum --check` against every `.sha256`, and uploads the complete set as
@@ -151,7 +151,7 @@ machine with Docker and `act`, this runs the manual-dispatch path locally:
 act workflow_dispatch \
   -W .github/workflows/release.yml \
   --input version=0.1.0 \
-  --artifact-server-path /tmp/vowp-act-artifacts
+  --artifact-server-path /tmp/stackspirit-act-artifacts
 ```
 
 The Linux jobs run in containers. The macOS jobs cannot run under `act`; use a
@@ -170,12 +170,12 @@ repository is touched.
 The orchestrator runs these after the release commit is on `main`:
 
 ```sh
-git tag -a v0.1.0 -m "VOWP 0.1.0"
+git tag -a v0.1.0 -m "StackSpirit 0.1.0"
 git push origin v0.1.0
 ```
 
 The tag push starts the workflow. When it finishes, the release is a draft at
-`https://github.com/syver777/vowp/releases` with the notes from
+`https://github.com/syver777/stackspirit/releases` with the notes from
 `docs/release/0.1.0.md` (or `CHANGELOG.md`) and the assets listed at the top of
 this page.
 
@@ -185,9 +185,9 @@ Verify every asset before publishing. Download the draft's assets and check
 both the combined checksum file and the per-archive files:
 
 ```sh
-mkdir -p /tmp/vowp-release
-gh release download v0.1.0 --dir /tmp/vowp-release
-cd /tmp/vowp-release
+mkdir -p /tmp/stackspirit-release
+gh release download v0.1.0 --dir /tmp/stackspirit-release
+cd /tmp/stackspirit-release
 sha256sum -c SHA256SUMS
 sha256sum -c ./*.tar.gz.sha256
 ```
@@ -195,13 +195,13 @@ sha256sum -c ./*.tar.gz.sha256
 Check the archive layout and run the native binary:
 
 ```sh
-tar -tzf vowp-0.1.0-x86_64-unknown-linux-gnu.tar.gz
-tar -xzf vowp-0.1.0-x86_64-unknown-linux-gnu.tar.gz
-./vowp-0.1.0-x86_64-unknown-linux-gnu/vowp --version
+tar -tzf stackspirit-0.1.0-x86_64-unknown-linux-gnu.tar.gz
+tar -xzf stackspirit-0.1.0-x86_64-unknown-linux-gnu.tar.gz
+./stackspirit-0.1.0-x86_64-unknown-linux-gnu/stackspirit --version
 ```
 
-Expected: the archive lists `vowp`, `LICENSE`, `README.md` and
-`THIRD-PARTY-LICENSES.md`, and the binary prints `vowp 0.1.0`. On macOS use the
+Expected: the archive lists `stackspirit`, `LICENSE`, `README.md` and
+`THIRD-PARTY-LICENSES.md`, and the binary prints `stackspirit 0.1.0`. On macOS use the
 matching `apple-darwin` archive.
 
 Publish the draft only after those checks pass:
@@ -220,12 +220,12 @@ use the same release assets.
 the `.sha256`, extracts it in a temporary directory, checks that the binary
 reports the requested version, and installs it to `~/.local/bin`
 (or `--prefix DIR`). It refuses unsupported platforms, never uses `sudo`, and
-never pipes downloaded data to a shell. `VOWP_VERSION` pins a release; with no
+never pipes downloaded data to a shell. `STACKSPIRIT_VERSION` pins a release; with no
 version it resolves the latest release.
 
 ```sh
-VOWP_VERSION=0.1.0 ./scripts/install.sh --no-service --no-cron
-VOWP_VERSION=0.1.0 ./scripts/install.sh --dry-run --no-service --no-cron
+STACKSPIRIT_VERSION=0.1.0 ./scripts/install.sh --no-service --no-cron
+STACKSPIRIT_VERSION=0.1.0 ./scripts/install.sh --dry-run --no-service --no-cron
 ```
 
 From a source checkout with a built binary, `./scripts/install.sh` installs
@@ -236,12 +236,12 @@ prebuilt path.
 To test the download path without GitHub, serve a fake release tree:
 
 ```sh
-mkdir -p /tmp/vowp-release/v0.1.0
+mkdir -p /tmp/stackspirit-release/v0.1.0
 # put the four archives, their .sha256 files and SHA256SUMS in that directory
-python3 -m http.server 18765 --directory /tmp/vowp-release
+python3 -m http.server 18765 --directory /tmp/stackspirit-release
 # in another terminal:
-HOME=/tmp/vowp-home VOWP_VERSION=0.1.0 \
-  VOWP_RELEASE_BASE_URL=http://localhost:18765 \
+HOME=/tmp/stackspirit-home STACKSPIRIT_VERSION=0.1.0 \
+  STACKSPIRIT_RELEASE_BASE_URL=http://localhost:18765 \
   ./scripts/install.sh --no-service --no-cron
 ```
 
@@ -249,9 +249,9 @@ A checksum mismatch stops the install and leaves the prefix unchanged.
 
 ## Homebrew
 
-The formula template is `packaging/homebrew/vowp.rb`; run
+The formula template is `packaging/homebrew/stackspirit.rb`; run
 `packaging/homebrew/update.sh <version>` to fill it from the release
-`SHA256SUMS` before copying it to the tap. The tap repository `homebrew-vowp`
+`SHA256SUMS` before copying it to the tap. The tap repository `homebrew-stackspirit`
 is created by the owner, not by this repository. The full commands, including
 `brew tap` and the update step, are in
 [`packaging/homebrew/README.md`](../../packaging/homebrew/README.md).
@@ -273,7 +273,7 @@ Nothing before the draft is published changes public state.
   ```sh
   git push origin :refs/tags/v0.1.0
   git tag -d v0.1.0
-  git tag -a v0.1.0 -m "VOWP 0.1.0"
+  git tag -a v0.1.0 -m "StackSpirit 0.1.0"
   git push origin v0.1.0
   ```
 
@@ -302,7 +302,7 @@ sh -n packaging/homebrew/update.sh
 docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:latest -color
 docker run --rm -v "$PWD:/mnt" -w /mnt koalaman/shellcheck:stable -s sh \
   scripts/install.sh packaging/homebrew/update.sh
-docker run --rm -v "$PWD:/mnt" -w /mnt ruby:3-alpine ruby -c packaging/homebrew/vowp.rb
+docker run --rm -v "$PWD:/mnt" -w /mnt ruby:3-alpine ruby -c packaging/homebrew/stackspirit.rb
 ```
 
 Every `run:` block in the workflow was extracted and checked with `bash -n`.
@@ -317,19 +317,19 @@ scripts/release/generate-third-party-licenses.py --check
 scripts/audit/licenses.sh
 scripts/audit/scan.sh --worktree
 tmp=$(mktemp -d)
-printf '#!/bin/sh\necho "vowp 0.1.0"\n' > "$tmp/vowp"
-chmod +x "$tmp/vowp"
+printf '#!/bin/sh\necho "stackspirit 0.1.0"\n' > "$tmp/stackspirit"
+chmod +x "$tmp/stackspirit"
 scripts/release/package-archive.sh --version 0.1.0 \
-  --target x86_64-unknown-linux-gnu --binary "$tmp/vowp" --dist "$tmp/dist"
+  --target x86_64-unknown-linux-gnu --binary "$tmp/stackspirit" --dist "$tmp/dist"
 mkdir "$tmp/extract"
-tar -xzf "$tmp/dist/vowp-0.1.0-x86_64-unknown-linux-gnu.tar.gz" -C "$tmp/extract"
-for file in vowp LICENSE README.md THIRD-PARTY-LICENSES.md; do
-  test -s "$tmp/extract/vowp-0.1.0-x86_64-unknown-linux-gnu/$file"
+tar -xzf "$tmp/dist/stackspirit-0.1.0-x86_64-unknown-linux-gnu.tar.gz" -C "$tmp/extract"
+for file in stackspirit LICENSE README.md THIRD-PARTY-LICENSES.md; do
+  test -s "$tmp/extract/stackspirit-0.1.0-x86_64-unknown-linux-gnu/$file"
 done
-(cd "$tmp/dist" && sha256sum -c vowp-0.1.0-x86_64-unknown-linux-gnu.tar.gz.sha256)
+(cd "$tmp/dist" && sha256sum -c stackspirit-0.1.0-x86_64-unknown-linux-gnu.tar.gz.sha256)
 ```
 
-The extracted archive contained non-empty `vowp`, `LICENSE`, `README.md` and
+The extracted archive contained non-empty `stackspirit`, `LICENSE`, `README.md` and
 `THIRD-PARTY-LICENSES.md`; the per-archive checksum verified. The notice index
 matched the 160 packages in `scripts/audit/THIRD-PARTY-LICENSES.md`.
 

@@ -8,7 +8,7 @@ import {
   type ViteServer,
 } from "./support";
 
-// The lifecycle spec uses a local preview bridge wrapper: no real lease, VOWP home,
+// The lifecycle spec uses a local preview bridge wrapper: no real lease, STACKSPIRIT home,
 // token, engine or window close is involved. The wrapper keeps every MockBridge surface
 // and adds only the safe writer view shapes the real core returns.
 test.describe.configure({ mode: "serial", lock: E2E_LOCK, timeout: E2E_TIMEOUT });
@@ -183,7 +183,7 @@ test("switching sessions releases the held writer before the next view opens", a
 
   // Expand the project and open its orchestrator: NextShell remounts ChatView with a new
   // session key, so the global view unmounts.
-  await page.locator(".nx-proj__row").filter({ hasText: "vowp" }).first().click();
+  await page.locator(".nx-proj__row").filter({ hasText: "stackspirit" }).first().click();
   await page.getByRole("button", { name: "Orchestrator", exact: true }).click();
   await expect
     .poll(async () => (await takeoverLog(page)).releases, { timeout: 5_000 })

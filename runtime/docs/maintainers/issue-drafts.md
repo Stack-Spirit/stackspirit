@@ -13,20 +13,20 @@ harness account or a network test.
 
 ---
 
-## 1. `vowp graph --json` should print JSON
+## 1. `stackspirit graph --json` should print JSON
 
 **Labels:** `good first issue`, `cli`, `bug`
 
 ### Context
 
 The CLI contract says every command supports `--json`
-(`docs/design/architecture.md` and `docs/design/cli.md` §1). `vowp graph` currently ignores the global
+(`docs/design/architecture.md` and `docs/design/cli.md` §1). `stackspirit graph` currently ignores the global
 flag: the normal read path always prints ASCII, and `--mermaid` always prints Mermaid. A script that
 asks for machine-readable graph data gets text.
 
 ### What to do
 
-In `crates/vowp-cli/src/cmd/graph.rs`, make the normal read path emit one JSON document when
+In `crates/stackspirit-cli/src/cmd/graph.rs`, make the normal read path emit one JSON document when
 `ctx.json()` is true:
 
 ```json
@@ -39,21 +39,21 @@ an input error or include the Mermaid text in the document; document the choice 
 
 ### Acceptance
 
-- `vowp graph --json` prints valid JSON and no human text.
-- The jobs are the same objects as `vowp job ls --json`, and the edges include every kind.
-- `vowp graph` and `vowp graph --mermaid` still print exactly the current output.
-- Add an integration test in `crates/vowp-cli/tests/graph.rs`.
+- `stackspirit graph --json` prints valid JSON and no human text.
+- The jobs are the same objects as `stackspirit job ls --json`, and the edges include every kind.
+- `stackspirit graph` and `stackspirit graph --mermaid` still print exactly the current output.
+- Add an integration test in `crates/stackspirit-cli/tests/graph.rs`.
 
 ---
 
-## 2. Show configured gates in `vowp job show --gates`
+## 2. Show configured gates in `stackspirit job show --gates`
 
 **Labels:** `good first issue`, `cli`
 
 ### Context
 
-`vowp job show <id> --gates` prints only recorded gate results
-(`crates/vowp-cli/src/cmd/job.rs`, around the `if args.gates` block). Before the first run the section
+`stackspirit job show <id> --gates` prints only recorded gate results
+(`crates/stackspirit-cli/src/cmd/job.rs`, around the `if args.gates` block). Before the first run the section
 is empty, so a reader cannot tell which gates the job will run or whether the configured set is what
 they expected.
 
@@ -76,7 +76,7 @@ gates:
 
 - A freshly added job lists every configured gate as `not run`.
 - After a run, each gate shows its recorded pass/fail, duration and evidence tail.
-- Add a test in `crates/vowp-cli/tests/job.rs` that covers both states.
+- Add a test in `crates/stackspirit-cli/tests/job.rs` that covers both states.
 
 ---
 
@@ -86,7 +86,7 @@ gates:
 
 ### Context
 
-`check_providers` in `crates/vowp-cli/src/cmd/doctor.rs` collects every provider from every profile and
+`check_providers` in `crates/stackspirit-cli/src/cmd/doctor.rs` collects every provider from every profile and
 warns when `<PROVIDER>_API_KEY` is absent. Claude Code normally uses its own signed-in login, so a
 healthy setup gets a `CLAUDE_API_KEY: absent` warning even though no key is needed. The warning is
 misleading for new users.
@@ -106,7 +106,7 @@ harness-owned rung. Do not weaken `doctor_never_prints_env_values`.
 - A project whose only ladder is `claude-code:...` and whose environment has no `CLAUDE_API_KEY` gets
   an `ok` providers check.
 - A project with an opencode rung still reports the missing key.
-- Add a test to `crates/vowp-cli/tests/doctor.rs` using the fake `PATH`.
+- Add a test to `crates/stackspirit-cli/tests/doctor.rs` using the fake `PATH`.
 
 ---
 
@@ -116,8 +116,8 @@ harness-owned rung. Do not weaken `doctor_never_prints_env_values`.
 
 ### Context
 
-`vowp session watch --once` imports Claude Code transcripts, but the implementation in
-`crates/vowp-cli/src/cmd/session.rs` stores a processed **line count**, re-reads the whole file every
+`stackspirit session watch --once` imports Claude Code transcripts, but the implementation in
+`crates/stackspirit-cli/src/cmd/session.rs` stores a processed **line count**, re-reads the whole file every
 time, and rejects `--follow` for a TTY. A line inserted anywhere in the transcript shifts the count.
 `docs/design/sessions.md` §7 specifies a byte offset, whole-line increments and a two-second poll.
 
@@ -130,7 +130,7 @@ time, and rejects `--follow` for a TTY. A line inserted anywhere in the transcri
   scripts and tests.
 - Never write to Claude's transcript directory; open it read-only.
 
-The optional `ClaudeTranscriptImporter` sketch in `docs/design/crates/vowp-core.md` is not shipped; do
+The optional `ClaudeTranscriptImporter` sketch in `docs/design/crates/stackspirit-core.md` is not shipped; do
 not add a stub that pretends to work.
 
 ### Acceptance
@@ -138,7 +138,7 @@ not add a stub that pretends to work.
 - Append lines between two `--once` runs: only the new events are appended.
 - A growing fixture imported with `--follow` produces no duplicates.
 - A partial final line is not imported before its newline arrives.
-- Add tests in `crates/vowp-cli/tests/session.rs` with a temporary transcript directory; no real
+- Add tests in `crates/stackspirit-cli/tests/session.rs` with a temporary transcript directory; no real
   `~/.claude` and no network.
 
 ---
@@ -150,7 +150,7 @@ not add a stub that pretends to work.
 ### Context
 
 `ScheduleSpec::parse` has no anchor and `interval_next_after` aligns `every <n>` to the Unix epoch
-(`crates/vowp-core/src/schedules/spec.rs`). The design (`docs/design/loops.md` §11) says the anchor is
+(`crates/stackspirit-core/src/schedules/spec.rs`). The design (`docs/design/loops.md` §11) says the anchor is
 the schedule's `created_at`. A schedule created at 10:07 with `every 30m` currently fires at 10:30,
 not 10:37.
 
@@ -166,19 +166,19 @@ not 10:37.
 
 - A schedule created at 10:07 with `every 30m` next runs at 10:37.
 - A restart before 10:37 does not move the next run.
-- Add tests in `crates/vowp-core/tests/schedules_spec.rs` and
-  `crates/vowp-core/tests/schedules_engine.rs` using a fake clock.
+- Add tests in `crates/stackspirit-core/tests/schedules_spec.rs` and
+  `crates/stackspirit-core/tests/schedules_engine.rs` using a fake clock.
 
 ---
 
-## 6. Add state colours to `vowp graph --mermaid`
+## 6. Add state colours to `stackspirit graph --mermaid`
 
 **Labels:** `good first issue`, `graph`, `enhancement`
 
 ### Context
 
-`render_mermaid` in `crates/vowp-graph/src/render.rs` emits plain nodes and edges. State colours are
-marked as v0.2 in `docs/design/cli.md` and `docs/design/crates/vowp-graph.md`. This is a self-contained
+`render_mermaid` in `crates/stackspirit-graph/src/render.rs` emits plain nodes and edges. State colours are
+marked as v0.2 in `docs/design/cli.md` and `docs/design/crates/stackspirit-graph.md`. This is a self-contained
 first step towards a readable graph in the web window.
 
 ### What to do
@@ -193,7 +193,7 @@ first step towards a readable graph in the web window.
 
 - The Mermaid output contains the class definitions and assignments in a stable order.
 - The existing golden test is updated deliberately, not regenerated blindly.
-- Add a test in `crates/vowp-graph/tests/render.rs` that covers at least one state from each group.
+- Add a test in `crates/stackspirit-graph/tests/render.rs` that covers at least one state from each group.
 
 ---
 
@@ -203,9 +203,9 @@ first step towards a readable graph in the web window.
 
 ### Context
 
-The promotion `build` guard in `crates/vowp-core/src/promote/guards.rs` falls back to
+The promotion `build` guard in `crates/stackspirit-core/src/promote/guards.rs` falls back to
 `[merge].check_cmds`, then `[project].check_cmds`. `EnvConfig` in
-`crates/vowp-protocol/src/config.rs` has no `build` field, so `build = [...]` is rejected as an
+`crates/stackspirit-protocol/src/config.rs` has no `build` field, so `build = [...]` is rejected as an
 unknown key and an environment cannot name its own build command.
 
 ### What to do
@@ -230,8 +230,8 @@ unknown key and an environment cannot name its own build command.
 
 ### Context
 
-A brief written by `vowp job add --brief-file` lives in the project checkout. `write_brief` in
-`crates/vowp-core/src/loops/dispatch.rs` only checks the worktree copy and otherwise writes a generic
+A brief written by `stackspirit job add --brief-file` lives in the project checkout. `write_brief` in
+`crates/stackspirit-core/src/loops/dispatch.rs` only checks the worktree copy and otherwise writes a generic
 fallback, so the worker can read a different brief than the planner wrote.
 
 ### What to do
@@ -245,7 +245,7 @@ fallback, so the worker can read a different brief than the planner wrote.
 
 - A job added with a custom brief and then dispatched has that exact brief in its worktree.
 - A job with no source brief still gets the generated fallback.
-- Add a test in `crates/vowp-core/tests/loops_supervisor.rs` (or the dispatch test module) that
+- Add a test in `crates/stackspirit-core/tests/loops_supervisor.rs` (or the dispatch test module) that
   creates a project brief, dispatches the job and compares the worktree file.
 
 ---
@@ -256,17 +256,17 @@ fallback, so the worker can read a different brief than the planner wrote.
 
 ### Context
 
-`crates/vowp-core/src/session/switch.rs` has a documented `TODO` at the target-probe step: a switch
+`crates/stackspirit-core/src/session/switch.rs` has a documented `TODO` at the target-probe step: a switch
 whose `to_node` is another node only probes the local adapter registry. The design
-(`docs/design/sessions.md` §5 step 3) calls for `vowp --node <n> doctor --json` before attaching, so a
+(`docs/design/sessions.md` §5 step 3) calls for `stackspirit --node <n> doctor --json` before attaching, so a
 missing harness on the target aborts the switch instead of failing mid-turn.
 
 ### What to do
 
 - When `to_node` differs from this node, run the remote doctor check through the injected
-  `CommandRunner`, using the node's SSH target and the same `ssh -o BatchMode=yes … vowp …` argv shape
+  `CommandRunner`, using the node's SSH target and the same `ssh -o BatchMode=yes … stackspirit …` argv shape
   as `--node`. Keep the argv construction inside core or in a small shared helper; do not make core
-  depend on `vowp-cli`.
+  depend on `stackspirit-cli`.
 - Abort with `AdapterUnavailable` and leave the session on the source when the probe is not ok.
 - Keep local switches unchanged.
 - Do not read tokens or print environment values.
@@ -275,20 +275,20 @@ missing harness on the target aborts the switch instead of failing mid-turn.
 
 - A fake SSH that reports a failed doctor prevents the attach and leaves the session on the source.
 - A healthy fake SSH allows the switch.
-- Add a test in `crates/vowp-core/tests/switch.rs`; no real network, no real `~/.vowp`.
+- Add a test in `crates/stackspirit-core/tests/switch.rs`; no real network, no real `~/.stackspirit`.
 - Remove the `TODO` and update the release-notes limitation.
 
 ---
 
-## 10. Let `vowp schema` work without an initialised home
+## 10. Let `stackspirit schema` work without an initialised home
 
 **Labels:** `good first issue`, `cli`, `bug`
 
 ### Context
 
-`vowp schema` reads only static protocol types, but `Ctx::build` rejects a fresh `--home` before the
-command runs (`crates/vowp-cli/src/lib.rs`, `crates/vowp-cli/src/ctx.rs`). A contributor cannot list
-the exported schemas until `vowp init`, which is unnecessary for a read-only type listing.
+`stackspirit schema` reads only static protocol types, but `Ctx::build` rejects a fresh `--home` before the
+command runs (`crates/stackspirit-cli/src/lib.rs`, `crates/stackspirit-cli/src/ctx.rs`). A contributor cannot list
+the exported schemas until `stackspirit init`, which is unnecessary for a read-only type listing.
 
 ### What to do
 
@@ -299,7 +299,7 @@ the exported schemas until `vowp init`, which is unnecessary for a read-only typ
 
 ### Acceptance
 
-- `vowp --home <fresh-temp-dir> schema` exits 0 and lists the type names.
-- `vowp schema Job` prints the same document as before.
-- A command that needs a project still fails with the `vowp init` hint.
-- Add a test in `crates/vowp-cli/tests/maint.rs` with an empty temporary home.
+- `stackspirit --home <fresh-temp-dir> schema` exits 0 and lists the type names.
+- `stackspirit schema Job` prints the same document as before.
+- A command that needs a project still fails with the `stackspirit init` hint.
+- Add a test in `crates/stackspirit-cli/tests/maint.rs` with an empty temporary home.

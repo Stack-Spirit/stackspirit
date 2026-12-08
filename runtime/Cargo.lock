@@ -3163,6 +3163,177 @@ dependencies = [
 ]
 
 [[package]]
+name = "stackspirit-adapters"
+version = "0.6.1"
+dependencies = [
+ "regex",
+ "serde",
+ "serde_json",
+ "stackspirit-protocol",
+ "tempfile",
+ "thiserror 2.0.21",
+ "time",
+ "toml 1.2.1+spec-1.1.0",
+]
+
+[[package]]
+name = "stackspirit-agent"
+version = "0.6.1"
+dependencies = [
+ "aes-gcm 0.11.1",
+ "base64 0.23.1",
+ "ed25519-dalek",
+ "hex",
+ "hkdf 0.13.0",
+ "p256 0.14.0",
+ "rand_core 0.6.4",
+ "rcgen",
+ "rustls",
+ "rustls-native-certs",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "stackspirit-protocol",
+ "tempfile",
+ "thiserror 2.0.21",
+ "time",
+ "tungstenite",
+]
+
+[[package]]
+name = "stackspirit-cli"
+version = "0.6.1"
+dependencies = [
+ "age",
+ "anyhow",
+ "base64 0.23.1",
+ "clap",
+ "ed25519-dalek",
+ "rcgen",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "signal-hook",
+ "stackspirit-adapters",
+ "stackspirit-agent",
+ "stackspirit-core",
+ "stackspirit-graph",
+ "stackspirit-protocol",
+ "stackspirit-store",
+ "stackspirit-tmux",
+ "tempfile",
+ "thiserror 2.0.21",
+ "time",
+ "toml 1.2.1+spec-1.1.0",
+ "tungstenite",
+ "ureq",
+ "vowp-asif",
+]
+
+[[package]]
+name = "stackspirit-core"
+version = "0.6.1"
+dependencies = [
+ "age",
+ "cron",
+ "ed25519-dalek",
+ "globset",
+ "proptest",
+ "regex",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "stackspirit-adapters",
+ "stackspirit-graph",
+ "stackspirit-protocol",
+ "stackspirit-store",
+ "stackspirit-tmux",
+ "tempfile",
+ "thiserror 2.0.21",
+ "time",
+ "toml 1.2.1+spec-1.1.0",
+ "ulid",
+ "vowp-asif",
+]
+
+[[package]]
+name = "stackspirit-daemon"
+version = "0.6.1"
+dependencies = [
+ "axum",
+ "futures-util",
+ "jsonschema",
+ "serde",
+ "serde_json",
+ "stackspirit-core",
+ "stackspirit-graph",
+ "stackspirit-protocol",
+ "stackspirit-store",
+ "stackspirit-tmux",
+ "tempfile",
+ "thiserror 2.0.21",
+ "time",
+ "tokio",
+ "vowp-asif",
+]
+
+[[package]]
+name = "stackspirit-graph"
+version = "0.6.1"
+dependencies = [
+ "globset",
+ "proptest",
+ "serde",
+ "serde_yaml_ng",
+ "stackspirit-protocol",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "stackspirit-protocol"
+version = "0.6.1"
+dependencies = [
+ "globset",
+ "pretty_assertions",
+ "proptest",
+ "regex",
+ "schemars",
+ "serde",
+ "serde_json",
+ "serde_yaml_ng",
+ "thiserror 2.0.21",
+ "time",
+ "toml 1.2.1+spec-1.1.0",
+ "ulid",
+]
+
+[[package]]
+name = "stackspirit-store"
+version = "0.6.1"
+dependencies = [
+ "hex",
+ "proptest",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "stackspirit-protocol",
+ "tempfile",
+ "thiserror 2.0.21",
+ "time",
+ "ulid",
+]
+
+[[package]]
+name = "stackspirit-tmux"
+version = "0.6.1"
+dependencies = [
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "strsim"
 version = "0.11.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3634,44 +3805,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
-name = "vowp-adapters"
-version = "0.6.1"
-dependencies = [
- "regex",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
- "time",
- "toml 1.2.1+spec-1.1.0",
- "vowp-protocol",
-]
-
-[[package]]
-name = "vowp-agent"
-version = "0.6.1"
-dependencies = [
- "aes-gcm 0.11.1",
- "base64 0.23.1",
- "ed25519-dalek",
- "hex",
- "hkdf 0.13.0",
- "p256 0.14.0",
- "rand_core 0.6.4",
- "rcgen",
- "rustls",
- "rustls-native-certs",
- "serde",
- "serde_json",
- "sha2 0.11.0",
- "tempfile",
- "thiserror 2.0.21",
- "time",
- "tungstenite",
- "vowp-protocol",
-]
-
-[[package]]
 name = "vowp-asif"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3684,139 +3817,6 @@ dependencies = [
  "sha2 0.11.0",
  "thiserror 2.0.21",
  "ulid",
-]
-
-[[package]]
-name = "vowp-cli"
-version = "0.6.1"
-dependencies = [
- "age",
- "anyhow",
- "base64 0.23.1",
- "clap",
- "ed25519-dalek",
- "rcgen",
- "rustls",
- "serde",
- "serde_json",
- "sha2 0.11.0",
- "signal-hook",
- "tempfile",
- "thiserror 2.0.21",
- "time",
- "toml 1.2.1+spec-1.1.0",
- "tungstenite",
- "ureq",
- "vowp-adapters",
- "vowp-agent",
- "vowp-asif",
- "vowp-core",
- "vowp-graph",
- "vowp-protocol",
- "vowp-store",
- "vowp-tmux",
-]
-
-[[package]]
-name = "vowp-core"
-version = "0.6.1"
-dependencies = [
- "age",
- "cron",
- "ed25519-dalek",
- "globset",
- "proptest",
- "regex",
- "serde",
- "serde_json",
- "sha2 0.11.0",
- "tempfile",
- "thiserror 2.0.21",
- "time",
- "toml 1.2.1+spec-1.1.0",
- "ulid",
- "vowp-adapters",
- "vowp-asif",
- "vowp-graph",
- "vowp-protocol",
- "vowp-store",
- "vowp-tmux",
-]
-
-[[package]]
-name = "vowp-daemon"
-version = "0.6.1"
-dependencies = [
- "axum",
- "futures-util",
- "jsonschema",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
- "time",
- "tokio",
- "vowp-asif",
- "vowp-core",
- "vowp-graph",
- "vowp-protocol",
- "vowp-store",
- "vowp-tmux",
-]
-
-[[package]]
-name = "vowp-graph"
-version = "0.6.1"
-dependencies = [
- "globset",
- "proptest",
- "serde",
- "serde_yaml_ng",
- "thiserror 2.0.21",
- "vowp-protocol",
-]
-
-[[package]]
-name = "vowp-protocol"
-version = "0.6.1"
-dependencies = [
- "globset",
- "pretty_assertions",
- "proptest",
- "regex",
- "schemars",
- "serde",
- "serde_json",
- "serde_yaml_ng",
- "thiserror 2.0.21",
- "time",
- "toml 1.2.1+spec-1.1.0",
- "ulid",
-]
-
-[[package]]
-name = "vowp-store"
-version = "0.6.1"
-dependencies = [
- "hex",
- "proptest",
- "rusqlite",
- "serde",
- "serde_json",
- "sha2 0.11.0",
- "tempfile",
- "thiserror 2.0.21",
- "time",
- "ulid",
- "vowp-protocol",
-]
-
-[[package]]
-name = "vowp-tmux"
-version = "0.6.1"
-dependencies = [
- "tempfile",
- "thiserror 2.0.21",
 ]
 
 [[package]]

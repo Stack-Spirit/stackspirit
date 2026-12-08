@@ -8,13 +8,13 @@
 #     --target linux-arm64=... --target darwin-x64=... --target darwin-arm64=... \
 #     --out dist/npm
 #
-# A target value is a release archive (.tar.gz) or a directory holding the four binaries.
+# A target value is a release archive (.tar.gz) or a directory holding the two binaries.
 # Nothing is published; the tarballs and SHA256SUMS in --out are the publish job's only input.
 set -euo pipefail
 
 ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
 NPM_DIR=$ROOT/packaging/npm
-BINARIES=(stackspirit vowp stackspirit-daemon vowp-daemon)
+BINARIES=(stackspirit stackspirit-daemon)
 KEYS=(linux-x64 linux-arm64 darwin-x64 darwin-arm64)
 MAX_BYTES=$((64 * 1024 * 1024))
 

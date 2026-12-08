@@ -1,6 +1,6 @@
 # Security
 
-StackSpirit is a desktop-first control plane for a VOWP home. This document describes the
+StackSpirit is a desktop-first control plane for a StackSpirit home. This document describes the
 security behaviour implemented in this repository today: what is protected, how, and what is
 not. It is a design statement, not a warranty or a promise of liability. StackSpirit is
 MIT-licensed and provided **"as is"**; see [`LICENSE`](LICENSE).
@@ -52,23 +52,23 @@ password, token, hostname, path or secret value in an issue, report, screenshot 
   JSON file with mode `0600` inside a directory with mode `0700`. Key material is held in
   `Zeroizing` buffers while in memory and error messages never contain a key value. This
   file is not encrypted at rest (see [Local provider keys](#local-provider-keys)). Keys are
-  not written to the engine config, the VOWP home or a session log. The desktop app does
+  not written to the engine config, the StackSpirit home or a session log. The desktop app does
   not use the macOS Keychain for provider keys, so it triggers no Keychain prompts for them.
 - The SSH app-key passphrase is a separate secret and is still kept in the local OS keychain
   under `ssh-key:<name>` (see [App-owned SSH key](#app-owned-ssh-key)).
-- Provider keys can instead be stored on the connected server in VOWP's own vault, through
+- Provider keys can instead be stored on the connected server in StackSpirit's own vault, through
   Settings → Advanced → **Server secrets**. StackSpirit does not create a second server
   secret store.
 
 ### Server secret store
 
-- **List** reads `vowp --json secret ls` and shows only the name, `•••• last4`, the update
-  time and, when VOWP reports one, the storage mode. The value is never part of the list
+- **List** reads `stackspirit --json secret ls` and shows only the name, `•••• last4`, the update
+  time and, when StackSpirit reports one, the storage mode. The value is never part of the list
   model.
 - **Set** is write-only. The value is sent to the server over the verified SSH connection
-  on stdin, after VOWP's hidden prompt. It is never an argv element, an environment
+  on stdin, after StackSpirit's hidden prompt. It is never an argv element, an environment
   variable, a log line, an error field, a Tauri event or an input to the assistant.
-- **Remove** calls `vowp --json secret rm NAME --yes`. Revoke needs no password, token or
+- **Remove** calls `stackspirit --json secret rm NAME --yes`. Revoke needs no password, token or
   value.
 - The Settings card requires a connected server. Before the first set in the app session it
   shows a prominent warning and requires the explicit checkbox "I understand this stores
@@ -76,12 +76,12 @@ password, token, hostname, path or secret value in an issue, report, screenshot 
   written to localStorage.
 - The storage-mode badge shows the `mode` that `secret ls --json` reports (`basic`,
   `vault_user` or `encrypted`; an unknown safe token is shown verbatim). `storage: null` is
-  shown as exactly that when VOWP reports none (VOWP 0.4.0 reported none). StackSpirit does
-  not guess and does not run `vowp secret upgrade` on its own.
+  shown as exactly that when StackSpirit reports none (StackSpirit 0.4.0 reported none). StackSpirit does
+  not guess and does not run `stackspirit secret upgrade` on its own.
 
 ### Project add
 
-The sidebar **Add project** dialog runs `vowp project add` on the home through the core
+The sidebar **Add project** dialog runs `stackspirit project add` on the home through the core
 crate. Its boundary:
 
 - `ProjectAddOutcome` never carries the home path. It reports the project name and the
@@ -91,9 +91,9 @@ crate. Its boundary:
 - A git URL with embedded credentials (for example `https://user:token@host/repo`) is
   refused before any argv is built, so the credential is never placed in a process
   argument list, a log or an error.
-- `vowp project add` has no `--branch`; VOWP clones the default branch and the dialog has no
+- `stackspirit project add` has no `--branch`; StackSpirit clones the default branch and the dialog has no
   branch field.
-- This was exercised with fake-`vowp` tests here; no live Mac add run was performed from
+- This was exercised with fake-`stackspirit` tests here; no live Mac add run was performed from
   this Linux host.
 
 ### Web/PWA account session
@@ -114,7 +114,7 @@ crate. Its boundary:
   requests. Those requests use `credentials: "omit"`, `redirect: "error"` and
   `cache: "no-store"`. The account token is never sent to the local daemon or used for
   `/api/v1` reads.
-- The older no-browser-token rule still holds for the daemon `VOWP_API_TOKEN`, provider
+- The older no-browser-token rule still holds for the daemon `STACKSPIRIT_API_TOKEN`, provider
   keys and SSH material: the no-account cockpit holds none of them. The account bearer
   token is a separate cloud credential used only against the StackSpirit API.
 - The one-time machine-enrollment token is a different credential. The onboarding card
@@ -193,7 +193,7 @@ crate. Its boundary:
   the CLI as that account, or attach to its stdio, can call the tools that server exposes.
   The full server's lease token gates session writes; it is not an OS sandbox. Tool results
   can contain fleet, project and session metadata and event text; the server does not read
-  VOWP's secret-store values into them. See [`docs/MCP.md`](docs/MCP.md) and the
+  StackSpirit's secret-store values into them. See [`docs/MCP.md`](docs/MCP.md) and the
   [`0.6.1` release note](runtime/docs/release/0.6.1.md).
 
 ### Harness registry and one-click connect
@@ -272,8 +272,8 @@ events and a session lease, and `secret_request` returns a one-time paste URL; n
 paths returns the secret-store value.
 
 That is a statement about StackSpirit's code path, not a guarantee about a server it does
-not control. On a basic-mode VOWP server, a harness or agent running as the runtime user can
-read VOWP's secret files directly. See [Threat model and limits](#threat-model-and-limits).
+not control. On a basic-mode StackSpirit server, a harness or agent running as the runtime user can
+read StackSpirit's secret files directly. See [Threat model and limits](#threat-model-and-limits).
 
 ## How a server secret is stored
 
@@ -287,23 +287,23 @@ the normal app path is not a `not_supported` set state. The exact path is:
    (`SecretString`) and clears the original string. Core validates the name against
    `^[A-Z][A-Z0-9_]{0,63}$`, requires a non-empty value of at most 4096 bytes, and rejects
    LF, CR and NUL. An invalid request never reaches an SSH command.
-3. Core builds the remote argv as exactly `vowp --json secret set <NAME>`. The value is not
+3. Core builds the remote argv as exactly `stackspirit --json secret set <NAME>`. The value is not
    an argv element and is not added to the child environment. This one command uses
    `ssh -tt` to force a remote pty, while keeping `BatchMode=yes`,
    `StrictHostKeyChecking=yes`, the app-private known-hosts file and `IdentitiesOnly=yes`
    when an identity is selected.
-4. StackSpirit waits for VOWP's exact hidden prompt `value for <NAME>: `, which VOWP prints
+4. StackSpirit waits for StackSpirit's exact hidden prompt `value for <NAME>: `, which StackSpirit prints
    only after its `stty -echo` guard has run. Only then does it write `<VALUE>\n` to stdin.
    It never writes before the prompt.
 5. Captured pty output is stripped of terminal control sequences, and only the final JSON
    object is parsed. A successful result is `{name,last4}`; a name mismatch is a typed
-   `vowp_incompatible` error. Failures are classified by exit code and never embed raw
+   `stackspirit_incompatible` error. Failures are classified by exit code and never embed raw
    stderr or the value. The value is zeroized when the request is dropped.
-6. The card shows `stored NAME, ends in …last4`, refreshes the list from VOWP and clears the
+6. The card shows `stored NAME, ends in …last4`, refreshes the list from StackSpirit and clears the
    form. On failure the typed error is shown, the value stays cleared, and the form remains
    usable.
 
-If a future host or VOWP build reports `set` as unsupported, the card disables the store
+If a future host or StackSpirit build reports `set` as unsupported, the card disables the store
 form and shows the exact reason, while leaving list and revoke usable. In the current
 implementation, the prompt-gated set path above is available.
 
@@ -327,15 +327,15 @@ implementation, the prompt-gated set path above is available.
 An attacker with the owner's macOS/Linux account (or admin access) can read the OS keychain
 entries available to that account (such as the SSH key passphrase), read the `0600`
 provider-key and cloud-session files, read a signed-in browser's in-memory account token,
-use the app-owned SSH key and the harness sign-ins, run `ssh` or `vowp` directly, read
+use the app-owned SSH key and the harness sign-ins, run `ssh` or `stackspirit` directly, read
 StackSpirit's local data, and ask the app to perform actions. StackSpirit does not defend
 against a compromised Mac. OS account separation, disk encryption and a locked screen are
 the boundary.
 
 ### A compromised server
 
-An attacker with root or the VOWP runtime user on the server can read or replace the vault,
-change VOWP's behaviour, inspect commands and use any stored value. Host-key pinning proves
+An attacker with root or the StackSpirit runtime user on the server can read or replace the vault,
+change StackSpirit's behaviour, inspect commands and use any stored value. Host-key pinning proves
 that the server offering the key is the one previously confirmed; it does not prove that the
 server is uncompromised. A server that keeps the same host key but is under someone else's
 control is still compromised.
@@ -346,19 +346,19 @@ SSH refuses the connection and StackSpirit reports `host_key_mismatch`. Do not r
 the new fingerprint has been verified out of band (provider console, server console or a
 known-good channel). Re-pinning to make an error go away defeats the pin.
 
-### The vault at rest in VOWP 0.4.0
+### The vault at rest in StackSpirit 0.4.0
 
-VOWP 0.4.0 does **not** encrypt the secret store at rest. Basic mode writes a mode-`0600`
-file owned by the VOWP runtime user. Vault-user mode moves the files to a separate Unix
+StackSpirit 0.4.0 does **not** encrypt the secret store at rest. Basic mode writes a mode-`0600`
+file owned by the StackSpirit runtime user. Vault-user mode moves the files to a separate Unix
 account, but the sudoers helper can read and write any stored name, so code that can invoke
 the helper can reach every stored secret. Unix permissions and disk encryption are the
-boundary, not encryption by VOWP. VOWP 0.5 is the planned upgrade that adds encrypted
+boundary, not encryption by StackSpirit. StackSpirit 0.5 is the planned upgrade that adds encrypted
 storage at rest and a clean storage-mode report. StackSpirit does not claim the current
-vault is encrypted and does not run `vowp secret upgrade` without the owner.
+vault is encrypted and does not run `stackspirit secret upgrade` without the owner.
 
 In particular, on a basic-mode server a harness or agent running as the same runtime user
 can read the secret files directly. StackSpirit's UI and bridge never hand the AI a value,
-but that does not make a basic-mode server safe from an agent with shell access. VOWP's
+but that does not make a basic-mode server safe from an agent with shell access. StackSpirit's
 exact-value redaction covers the paths it documents (session events, the snapshot,
 supervisor logs and command-gate evidence); a transformed or encoded copy is not guaranteed
 to be caught.
@@ -375,7 +375,7 @@ Local provider keys live in `PrivateKeyStore`, the mode-`0600` file
 `<app-data>/engine/state/provider-keys.json` in a mode-`0700` directory (atomic writes,
 `Zeroizing` in-memory buffers, secret-free errors). They are passed to the bundled engine
 only over loopback or ephemeral environment for verification and model calls, and are never
-written to the engine config, the VOWP home or session logs.
+written to the engine config, the StackSpirit home or session logs.
 
 Limits: any process running as the same OS account can read a mode-`0600` file, so this
 protects against other OS users, not against the same account. The keys are not encrypted at
@@ -422,7 +422,7 @@ values, but they can still be sensitive. Account e-mail, machine names and prese
 ticket metadata and backup object names, sizes and timestamps are also metadata. SSH and
 the relay's TLS protect traffic in transit; relayed HTTP frames are additionally encrypted
 end to end. Provider API traffic is protected by the provider's own transport, not by
-StackSpirit. VOWP, the cloud API, the relay and R2 may keep their own logs and backups;
+StackSpirit. StackSpirit, the cloud API, the relay and R2 may keep their own logs and backups;
 StackSpirit does not control them.
 
 ### No liability promise
@@ -439,7 +439,7 @@ details, a real secret, a live hostname or a token.
 - Use the repository's private security-advisory channel (for example GitHub Security
   Advisories) or the owner's documented private contact. If neither is available, ask the
   owner for a private channel before sharing details.
-- Include the StackSpirit version or commit, the operating system, the VOWP version, the
+- Include the StackSpirit version or commit, the operating system, the StackSpirit version, the
   steps to reproduce and the impact you expect.
 - Refer to secrets by **name** only. Redact values, tokens, hostnames and paths from logs and
   screenshots.
@@ -454,10 +454,10 @@ details, a real secret, a live hostname or a token.
 - **StackSpirit runtime and CLI:** the `0.6.x` line; the current release is `0.6.1`
   ([release note](runtime/docs/release/0.6.1.md)). This document describes the `0.6.1`
   behaviour of the local MCP server, harness registry and encrypted R2 backups.
-- **VOWP:** `0.4.0` is the tested server contract for the host-key, onboarding and
-  `vowp secret ls/set/rm` behaviour described here. A later `0.4.x` release is expected to
-  work but is not guaranteed until it is tested. Older VOWP builds that lack the JSON
-  `vowp secret` commands are not supported for the Server secrets card.
+- **StackSpirit:** `0.4.0` is the tested server contract for the host-key, onboarding and
+  `stackspirit secret ls/set/rm` behaviour described here. A later `0.4.x` release is expected to
+  work but is not guaranteed until it is tested. Older StackSpirit builds that lack the JSON
+  `stackspirit secret` commands are not supported for the Server secrets card.
 - **Surfaces:** the desktop app is the supported surface for server secrets and harness
   connect. The no-account Web cockpit and the account/relay cockpit do not expose the server
   secret store. The local MCP server is stdio-only. The preview/mock bridge never stores a

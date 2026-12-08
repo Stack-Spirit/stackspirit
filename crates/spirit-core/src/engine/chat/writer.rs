@@ -1,6 +1,6 @@
 //! The core writer/lease manager for `docs/SESSION-TAKEOVER.md` Phase 1.
 //!
-//! [`ChatWriter`] owns at most one `vowp orchestrator attach` child for one chat
+//! [`ChatWriter`] owns at most one `stackspirit orchestrator attach` child for one chat
 //! session. It probes whether a takeover is honest, spawns the child with argv only,
 //! reads its one-time grant, validates it and drops the token, watches the
 //! authoritative endpoint for a replaced lease, and releases the child on demand or on
@@ -21,13 +21,17 @@ use tokio::io::AsyncReadExt;
 use tokio::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command};
 use zeroize::Zeroizing;
 
+use crate::engine::chat::diag;
 use crate::engine::chat::endpoint::{
-    AuthDocument, EndpointAccessWire, ResolvedEndpoint, SessionOwnerWire, VowpEndpointResolver,
-    VowpEnv, parse_loopback_url, valid_orchestrator_name, valid_surface_id,
+    AuthDocument, ConnectedAgentCell, ConnectedAgentNode, EndpointAccessWire, NodeLocality,
+    ResolvedEndpoint, SessionOwnerWire, StackspiritEndpointResolver, StackspiritEnv,
+    classify_node_locality, parse_loopback_url, valid_orchestrator_name, valid_surface_id,
 };
 use crate::engine::chat::model::{
-    ChatOwnershipView, ChatSessionId, ChatWriterReason, ChatWriterState, ChatWriterView,
+    ChatActivity, ChatOwnershipView, ChatSessionId, ChatWriterReason, ChatWriterState,
+    ChatWriterView,
 };
+use crate::engine::chat::surface::SurfaceIdentity;
 use crate::error::{SpiritError, SpiritErrorCode};
 
 /// The bounded capability-probe budget from `docs/SESSION-TAKEOVER.md` §2.4.
@@ -57,7 +61,7 @@ const REAP_SLICE: Duration = Duration::from_millis(100);
 
 /// One chat session the writer manager may attach.
 ///
-/// The orchestrator name and shell session key are safe metadata. The VOWP home session
+/// The orchestrator name and shell session key are safe metadata. The StackSpirit home session
 /// id and native OpenCode session id stay core-only and never become a view or error.
 #[derive(Clone)]
 pub struct WriterTarget {
@@ -93,7 +97,7 @@ impl WriterTarget {
         self
     }
 
-    /// True when two targets describe the same VOWP session and native log.
+    /// True when two targets describe the same StackSpirit session and native log.
     fn matches(&self, other: &Self) -> bool {
         self.orchestrator == other.orchestrator
             && self.session == other.session
@@ -117,10 +121,10 @@ impl fmt::Debug for WriterTarget {
 /// Configuration for one [`ChatWriter`] and its attach child.
 ///
 /// Production uses [`Self::new`]. Integration tests override the child environment and
-/// the timeouts so they never touch a real VOWP home, keychain, network or engine.
+/// the timeouts so they never touch a real StackSpirit home, keychain, network or engine.
 #[derive(Clone)]
 pub struct ChatWriterConfig {
-    child_environment: VowpEnv,
+    child_environment: StackspiritEnv,
     holder: String,
     label: Option<String>,
     probe_timeout: Duration,
@@ -129,6 +133,8 @@ pub struct ChatWriterConfig {
     attach_drain_timeout: Duration,
     watch_interval: Duration,
     watch_retry_delay: Duration,
+    connected_agent: ConnectedAgentCell,
+    surface: SurfaceIdentity,
 }
 
 impl fmt::Debug for ChatWriterConfig {
@@ -158,7 +164,7 @@ impl ChatWriterConfig {
     #[must_use]
     pub fn new() -> Self {
         Self {
-            child_environment: VowpEnv::from_process(),
+            child_environment: StackspiritEnv::from_process(),
             holder: "stackspirit".to_owned(),
             label: None,
             probe_timeout: PROBE_TIMEOUT,
@@ -167,7 +173,39 @@ impl ChatWriterConfig {
             attach_drain_timeout: ATTACH_DRAIN_TIMEOUT,
             watch_interval: WATCH_INTERVAL,
             watch_retry_delay: WATCH_RETRY_DELAY,
+            connected_agent: ConnectedAgentCell::default(),
+            surface: SurfaceIdentity::default(),
         }
+    }
+
+    /// Overrides where the stable surface id is persisted (`surface.json`, mode 0600).
+    #[must_use]
+    pub fn with_surface_dir(mut self, dir: &std::path::Path) -> Self {
+        self.surface = SurfaceIdentity::in_dir(dir);
+        self
+    }
+
+    /// The app install's stable surface identity.
+    #[must_use]
+    pub fn surface(&self) -> &SurfaceIdentity {
+        &self.surface
+    }
+
+    /// Names the agent node this app is connected to. A node-hosted orchestrator on exactly
+    /// that node, on this machine, is co-located and can be taken over through
+    /// `agent orchestrator attach`; any other node stays `node_hosted`.
+    #[must_use]
+    pub fn with_connected_agent(mut self, connected: Option<ConnectedAgentNode>) -> Self {
+        self.connected_agent = ConnectedAgentCell::new(connected);
+        self
+    }
+
+    /// Shares a live connected-agent slot. Writers built from this config, including ones
+    /// already running, see later updates (connect, reconnect, disconnect).
+    #[must_use]
+    pub fn with_connected_agent_cell(mut self, cell: ConnectedAgentCell) -> Self {
+        self.connected_agent = cell;
+        self
     }
 
     /// Overrides the child `PATH`. Only tests call this.
@@ -177,14 +215,14 @@ impl ChatWriterConfig {
         self
     }
 
-    /// Overrides the child `VOWP_AGENT_HOME`. Only tests call this.
+    /// Overrides the child `STACKSPIRIT_AGENT_HOME`. Only tests call this.
     #[must_use]
     pub fn with_agent_home(mut self, path: impl Into<std::ffi::OsString>) -> Self {
         self.child_environment = self.child_environment.with_agent_home(path);
         self
     }
 
-    /// Overrides the child home (`STACKSPIRIT_HOME`/`VOWP_HOME`). Only tests call this.
+    /// Overrides the child home (`STACKSPIRIT_HOME`/`STACKSPIRIT_HOME`). Only tests call this.
     #[must_use]
     pub fn with_home_env(mut self, path: impl Into<std::ffi::OsString>) -> Self {
         self.child_environment = self.child_environment.with_home(path);
@@ -250,26 +288,26 @@ impl ChatWriterConfig {
 
 /// A typed writer/takeover failure.
 ///
-/// Variants carry no raw VOWP text, path, URL, port, surface id or token. They map to
+/// Variants carry no raw StackSpirit text, path, URL, port, surface id or token. They map to
 /// the stable `chat_takeover_*`, `chat_writer_lost`, `chat_read_only` and
 /// `harness_not_wired` prefixes from `docs/SESSION-TAKEOVER.md` §2.8.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChatWriterError {
-    /// The chat is app-owned (setup or engine-backed) and has no VOWP writer harness.
+    /// The chat is app-owned (setup or engine-backed) and has no StackSpirit writer harness.
     HarnessNotWired,
     /// This provider does not install the writer manager.
     WriterNotConfigured,
-    /// VOWP reports a node-hosted orchestrator.
+    /// StackSpirit reports a node-hosted orchestrator.
     NodeHosted,
-    /// There is no co-located VOWP home endpoint for this orchestrator.
+    /// There is no co-located StackSpirit home endpoint for this orchestrator.
     NotHome,
     /// The orchestrator has no live loopback endpoint.
     OrchestratorStopped,
-    /// The installed VOWP has no `orchestrator attach` command.
-    VowpTooOld,
+    /// The installed StackSpirit has no `orchestrator attach` command.
+    StackspiritTooOld,
     /// A live owner appeared before the attach and `--takeover` was not confirmed.
     AttachConflict,
-    /// VOWP refused the attach (for example a node-only or stopped record).
+    /// StackSpirit refused the attach (for example a node-only or stopped record).
     AttachRefused,
     /// The attach child did not answer within the attach budget.
     AttachTimeout,
@@ -277,12 +315,14 @@ pub enum ChatWriterError {
     AttachFailed,
     /// The grant failed validation before any write.
     GrantRejected,
-    /// The grant named another VOWP session or native OpenCode session.
+    /// The grant named another StackSpirit session or native OpenCode session.
     SessionMismatch,
     /// The lease was replaced, disappeared or could not be verified.
     LeaseLost,
     /// A send was attempted without this app holding the writer lease.
     ReadOnly,
+    /// The attach child printed a grant but the home still reports another owner.
+    TakeoverUnpublished,
 }
 
 impl ChatWriterError {
@@ -293,7 +333,7 @@ impl ChatWriterError {
             Self::NodeHosted => Some(ChatWriterReason::NodeHosted),
             Self::NotHome => Some(ChatWriterReason::NotHome),
             Self::OrchestratorStopped => Some(ChatWriterReason::OrchestratorStopped),
-            Self::VowpTooOld => Some(ChatWriterReason::VowpTooOld),
+            Self::StackspiritTooOld => Some(ChatWriterReason::StackspiritTooOld),
             Self::AttachRefused => Some(ChatWriterReason::AttachRefused),
             Self::AttachTimeout | Self::AttachFailed => Some(ChatWriterReason::AttachFailed),
             Self::SessionMismatch => Some(ChatWriterReason::SessionMismatch),
@@ -302,6 +342,7 @@ impl ChatWriterError {
             | Self::WriterNotConfigured
             | Self::AttachConflict
             | Self::GrantRejected
+            | Self::TakeoverUnpublished
             | Self::ReadOnly => None,
         }
     }
@@ -312,7 +353,7 @@ impl ChatWriterError {
         let (code, message, hint) = match self {
             Self::HarnessNotWired => (
                 SpiritErrorCode::Gate,
-                "harness_not_wired: this chat is app-owned and has no VOWP writer harness",
+                "harness_not_wired: this chat is app-owned and has no StackSpirit writer harness",
                 Some("Use the bundled chat for setup and engine-backed projects."),
             ),
             Self::WriterNotConfigured => (
@@ -322,23 +363,27 @@ impl ChatWriterError {
             ),
             Self::NodeHosted => (
                 SpiritErrorCode::Gate,
-                "chat_takeover_unavailable: VOWP reports a node-hosted orchestrator; only a home-hosted orchestrator can be attached",
-                Some("Wait for VOWP node-side attach or run the app on the VOWP home."),
+                "chat_takeover_unavailable: StackSpirit reports a node-hosted orchestrator; only a home-hosted orchestrator can be attached",
+                Some(
+                    "Wait for StackSpirit node-side attach or run the app on the StackSpirit home.",
+                ),
             ),
             Self::NotHome => (
                 SpiritErrorCode::Gate,
-                "chat_takeover_unavailable: no co-located VOWP home endpoint was found for this orchestrator",
-                Some("Run StackSpirit on the VOWP home; remote attach is not part of this design."),
+                "chat_takeover_unavailable: no co-located StackSpirit home endpoint was found for this orchestrator",
+                Some(
+                    "Run StackSpirit on the StackSpirit home; remote attach is not part of this design.",
+                ),
             ),
             Self::OrchestratorStopped => (
                 SpiritErrorCode::Gate,
                 "chat_takeover_unavailable: the orchestrator has no live loopback endpoint",
                 Some("Resume the orchestrator in StackSpirit, then try again."),
             ),
-            Self::VowpTooOld => (
+            Self::StackspiritTooOld => (
                 SpiritErrorCode::Gate,
-                "chat_takeover_unsupported: the installed VOWP has no `orchestrator attach` command",
-                Some("Upgrade VOWP to 0.5.1 or newer."),
+                "chat_takeover_unsupported: the installed StackSpirit has no `orchestrator attach` command",
+                Some("Upgrade StackSpirit to 0.5.1 or newer."),
             ),
             Self::AttachConflict => (
                 SpiritErrorCode::Conflict,
@@ -347,20 +392,27 @@ impl ChatWriterError {
             ),
             Self::AttachRefused => (
                 SpiritErrorCode::Gate,
-                "chat_takeover_unavailable: VOWP refused the attach",
+                "chat_takeover_unavailable: StackSpirit refused the attach",
                 None,
             ),
             Self::AttachTimeout => (
                 SpiritErrorCode::Gate,
                 "chat_takeover_failed: the takeover did not answer within 15 seconds",
                 Some(
-                    "Nothing changed. Try Take over again; a lease VOWP recorded clears within 60 seconds.",
+                    "Nothing changed. Try Take over again; a lease StackSpirit recorded clears within 60 seconds.",
                 ),
             ),
             Self::AttachFailed | Self::GrantRejected => (
                 SpiritErrorCode::Gate,
                 "chat_takeover_failed: the attach child failed or returned an unusable grant",
-                Some("Retry once; if it keeps failing, update VOWP."),
+                Some("Retry once; if it keeps failing, update StackSpirit."),
+            ),
+            Self::TakeoverUnpublished => (
+                SpiritErrorCode::Conflict,
+                "chat_takeover_unpublished: the home did not accept this app as the session owner",
+                Some(
+                    "The chat stays read-only. Retry Take over; if it keeps failing, update StackSpirit and its agent.",
+                ),
             ),
             Self::SessionMismatch => (
                 SpiritErrorCode::Gate,
@@ -404,11 +456,11 @@ impl ChatWriterReason {
     fn error(self) -> ChatWriterError {
         match self {
             Self::NodeHosted => ChatWriterError::NodeHosted,
-            Self::VowpTooOld => ChatWriterError::VowpTooOld,
+            Self::StackspiritTooOld => ChatWriterError::StackspiritTooOld,
             Self::NotHome => ChatWriterError::NotHome,
             Self::OrchestratorStopped => ChatWriterError::OrchestratorStopped,
             Self::AttachRefused => ChatWriterError::AttachRefused,
-            Self::AttachFailed => ChatWriterError::AttachFailed,
+            Self::AttachFailed | Self::Restoring => ChatWriterError::AttachFailed,
             Self::LeaseLost => ChatWriterError::LeaseLost,
             Self::SessionMismatch => ChatWriterError::SessionMismatch,
         }
@@ -471,6 +523,8 @@ impl Phase {
 
 struct WriterState {
     phase: Phase,
+    /// The activity the app last reported; replayed to a lease that attaches later.
+    activity: ChatActivity,
     /// The validated, available endpoint; never a lease.
     available: Option<ResolvedEndpoint>,
     /// The active grant endpoint while held, refreshed by the watch.
@@ -479,20 +533,33 @@ struct WriterState {
     /// the surface that replaced it without a surface id.
     last_owner: Option<ChatOwnershipView>,
     lease: Option<WriterLease>,
+    /// True from construction until the first probe finishes when this install last held
+    /// the session: the view reads "restoring" instead of offering a Take over.
+    restoring: bool,
 }
 
 impl WriterState {
-    fn new() -> Self {
+    fn new(restoring: bool) -> Self {
         Self {
+            restoring,
             phase: Phase::Unavailable(ChatWriterReason::NotHome),
             available: None,
             active: None,
             last_owner: None,
             lease: None,
+            activity: ChatActivity::Idle,
         }
     }
 
     fn view(&self) -> ChatWriterView {
+        if self.restoring && self.phase != Phase::Held {
+            return ChatWriterView {
+                state: ChatWriterState::Attaching,
+                can_take_over: false,
+                can_release: false,
+                reason: Some(ChatWriterReason::Restoring),
+            };
+        }
         self.phase.view()
     }
 
@@ -526,8 +593,11 @@ pub type WriterViewListener = Arc<dyn Fn(ChatWriterView) + Send + Sync>;
 /// of spawning a second child. The [`Drop`] implementation is a non-blocking safety net.
 pub struct ChatWriter {
     target: WriterTarget,
+    /// The native session adopted after the app recreated its session (ss-248). The lease
+    /// is for the home session, so the writer keeps it across the adoption.
+    adopted_native: Mutex<Option<String>>,
     config: ChatWriterConfig,
-    resolver: VowpEndpointResolver,
+    resolver: StackspiritEndpointResolver,
     state: Mutex<WriterState>,
     op: tokio::sync::Mutex<()>,
     view_listener: Mutex<Option<WriterViewListener>>,
@@ -559,12 +629,15 @@ impl ChatWriter {
     /// Builds a manager for one chat session. No child is spawned until `take_over`.
     #[must_use]
     pub fn new(target: WriterTarget, config: ChatWriterConfig) -> Self {
-        let resolver = VowpEndpointResolver::with_env(config.child_environment.clone());
+        let config_was_held = config.surface.was_held();
+        let resolver = StackspiritEndpointResolver::with_env(config.child_environment.clone())
+            .with_connected_agent_cell(config.connected_agent.clone());
         Self {
             target,
+            adopted_native: Mutex::new(None),
             config,
             resolver,
-            state: Mutex::new(WriterState::new()),
+            state: Mutex::new(WriterState::new(config_was_held)),
             op: tokio::sync::Mutex::new(()),
             view_listener: Mutex::new(None),
         }
@@ -596,7 +669,37 @@ impl ChatWriter {
     /// True when the manager was built for the same session and native log.
     #[must_use]
     pub fn matches_target(&self, target: &WriterTarget) -> bool {
-        self.target.matches(target)
+        self.current_target().matches(target)
+    }
+
+    /// True when the manager serves the same orchestrator and home session, whatever
+    /// native session it currently follows.
+    #[must_use]
+    pub fn same_home_session(&self, target: &WriterTarget) -> bool {
+        self.target.orchestrator == target.orchestrator
+            && self.target.session == target.session
+            && self.target.expected_session_id == target.expected_session_id
+    }
+
+    /// Follows a recreated native session without releasing a held lease.
+    pub fn adopt_native(&self, native: &str) {
+        let mut adopted = match self.adopted_native.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        *adopted = Some(native.to_owned());
+    }
+
+    fn current_target(&self) -> WriterTarget {
+        let adopted = match self.adopted_native.lock() {
+            Ok(guard) => guard.clone(),
+            Err(poisoned) => poisoned.into_inner().clone(),
+        };
+        let mut target = self.target.clone();
+        if let Some(native) = adopted {
+            target.native_session_id = native;
+        }
+        target
     }
 
     /// The stable safe view. This also notices an attach child that exited unexpectedly.
@@ -617,7 +720,7 @@ impl ChatWriter {
     /// Probes takeover eligibility without spawning an attach.
     ///
     /// The checks are the §3 contract: a usable `orchestrator attach` command, a
-    /// co-located home-hosted endpoint, a live loopback URL/auth, the expected VOWP home
+    /// co-located home-hosted endpoint, a live loopback URL/auth, the expected StackSpirit home
     /// session and the chat's native session. A held writer is left held.
     pub async fn probe(&self) -> ChatWriterView {
         let _op = self.op.lock().await;
@@ -631,6 +734,10 @@ impl ChatWriter {
     /// second child.
     pub async fn take_over(&self, takeover: bool) -> Result<ChatWriterView, ChatWriterError> {
         let _op = self.op.lock().await;
+        self.take_over_locked(takeover).await
+    }
+
+    async fn take_over_locked(&self, takeover: bool) -> Result<ChatWriterView, ChatWriterError> {
         {
             let mut state = self.lock_state();
             state.refresh_exited();
@@ -648,21 +755,34 @@ impl ChatWriter {
                 return Err(error);
             }
         };
+        let colocated = self.is_colocated(&endpoint);
         {
             let mut state = self.lock_state();
             state.phase = Phase::Attaching;
             state.available = Some(endpoint);
             state.active = None;
         }
-        match self.spawn_attach(takeover).await {
+        let attached = match self.spawn_attach(takeover, colocated).await {
+            Ok((validated, lease)) if colocated => self.verify_published(validated, lease).await,
+            other => other,
+        };
+        match attached {
             Ok((validated, lease)) => {
                 let mut state = self.lock_state();
                 state.phase = Phase::Held;
                 state.available = Some(validated.endpoint.clone());
                 state.active = Some(validated.endpoint);
                 state.last_owner = None;
+                if let Some(pump) = lease.stdin.as_ref()
+                    && state.activity != ChatActivity::Idle
+                {
+                    pump.send_line(format!("activity {}\n", state.activity.as_str()));
+                }
                 state.lease = Some(lease);
-                Ok(state.view())
+                let view = state.view();
+                drop(state);
+                self.config.surface.mark_held();
+                Ok(view)
             }
             Err(error) => {
                 let phase = match error {
@@ -673,7 +793,9 @@ impl ChatWriter {
                     ChatWriterError::OrchestratorStopped => {
                         Phase::Unavailable(ChatWriterReason::OrchestratorStopped)
                     }
-                    ChatWriterError::VowpTooOld => Phase::Unavailable(ChatWriterReason::VowpTooOld),
+                    ChatWriterError::StackspiritTooOld => {
+                        Phase::Unavailable(ChatWriterReason::StackspiritTooOld)
+                    }
                     ChatWriterError::AttachRefused => {
                         Phase::Unavailable(ChatWriterReason::AttachRefused)
                     }
@@ -683,6 +805,7 @@ impl ChatWriter {
                     ChatWriterError::LeaseLost => Phase::Lost(ChatWriterReason::LeaseLost),
                     ChatWriterError::HarnessNotWired
                     | ChatWriterError::WriterNotConfigured
+                    | ChatWriterError::TakeoverUnpublished
                     | ChatWriterError::AttachFailed
                     | ChatWriterError::GrantRejected
                     | ChatWriterError::ReadOnly => {
@@ -704,7 +827,41 @@ impl ChatWriter {
     /// Release is not Stop: a running turn may continue on the engine. A released
     /// writer returns to `available` so the owner can take over again.
     pub async fn release(&self) -> ChatWriterView {
+        self.release_with(true).await
+    }
+
+    /// This install's stable surface id (the persisted one a relaunch reuses).
+    #[must_use]
+    pub fn config_surface_id(&self) -> String {
+        self.config.surface.id()
+    }
+
+    /// Leaves the session because the app is quitting. Nothing is released: the attach child
+    /// ends, the lease stays recorded and turns `stale`, and the held marker stays so the next
+    /// launch reclaims the session. Only an explicit [`Self::release`] releases and clears it.
+    pub async fn leave_on_exit(&self) -> ChatWriterView {
+        self.release_with(false).await
+    }
+
+    /// Stores what the writer is doing (`idle`, `working`, `waiting`) on the home's lease.
+    ///
+    /// Queued to the attach child, which forwards it with its next heartbeat. A writer that
+    /// holds nothing ignores it.
+    pub fn set_activity(&self, activity: ChatActivity) {
+        let mut state = self.lock_state();
+        state.activity = activity;
+        if let Some(lease) = state.lease.as_ref()
+            && let Some(pump) = lease.stdin.as_ref()
+        {
+            pump.send_line(format!("activity {}\n", activity.as_str()));
+        }
+    }
+
+    async fn release_with(&self, explicit: bool) -> ChatWriterView {
         let _op = self.op.lock().await;
+        if explicit {
+            self.config.surface.clear_held();
+        }
         let (lease, lost) = {
             let mut state = self.lock_state();
             state.refresh_exited();
@@ -719,7 +876,13 @@ impl ChatWriter {
             (lease, lost)
         };
         if let Some(lease) = lease {
+            let colocated = lease.colocated;
             lease.release(self.config.release_timeout).await;
+            // Closing the child only leaves the lease. An explicit Release, on a lease this
+            // surface still holds, is a separate command.
+            if explicit && !lost {
+                self.run_release_command(colocated).await;
+            }
         }
         let mut state = self.lock_state();
         state.active = None;
@@ -730,6 +893,37 @@ impl ChatWriter {
             Phase::Available
         };
         state.view()
+    }
+
+    /// Runs `orchestrator release <name>` (or its `agent` form for a co-located node
+    /// orchestrator): the only path that clears the owner. Failures are swallowed; the lease
+    /// then simply stays recorded and turns stale.
+    async fn run_release_command(&self, colocated: bool) {
+        let Ok(program) = self.config.child_environment.engine_program() else {
+            return;
+        };
+        let mut command = Command::new(program);
+        command.arg("--json");
+        if colocated {
+            command.arg("agent");
+        }
+        command
+            .args(["orchestrator", "release", self.target.orchestrator.as_str()])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .kill_on_drop(true);
+        self.config.child_environment.apply(&mut command);
+        let Ok(mut child) = command.spawn() else {
+            return;
+        };
+        if tokio::time::timeout(self.config.release_timeout, child.wait())
+            .await
+            .is_err()
+        {
+            let _ = child.start_kill();
+            let _ = tokio::time::timeout(FORCE_WAIT, child.wait()).await;
+        }
     }
 
     /// Checks the authoritative endpoint once (the pre-send/focus check).
@@ -745,7 +939,7 @@ impl ChatWriter {
     /// The unlocked lease check shared by [`Self::check_lease`], the watcher and a held
     /// [`Self::probe`] (the focus/resume path). The caller holds the operation mutex.
     async fn check_lease_locked(&self) -> ChatWriterView {
-        let (surface_id, expected_session_id) = {
+        let (surface_id, expected_session_id, colocated) = {
             let mut state = self.lock_state();
             state.refresh_exited();
             if state.phase != Phase::Held {
@@ -757,18 +951,22 @@ impl ChatWriter {
             (
                 lease.surface_id.clone(),
                 self.target.expected_session_id.clone(),
+                lease.colocated,
             )
         };
         let mut attempts = 0_u8;
         loop {
             attempts = attempts.saturating_add(1);
-            match self
-                .resolver
-                .watch_endpoint(&self.target.orchestrator, &expected_session_id, &surface_id)
-                .await
-            {
+            let fetched = if colocated {
+                self.watch_colocated(&expected_session_id).await
+            } else {
+                self.resolver
+                    .watch_endpoint(&self.target.orchestrator, &expected_session_id, &surface_id)
+                    .await
+            };
+            match fetched {
                 Ok(endpoint) => {
-                    let observed = endpoint.owner.as_ref().map(SessionOwnerWire::display_view);
+                    let observed = endpoint.owner.as_ref().map(|owner| self.owner_view(owner));
                     // A lease that is still ours but stale (for example after a long
                     // sleep) must be released, not extended: a reissue is a new attach.
                     let stale = endpoint
@@ -778,10 +976,15 @@ impl ChatWriter {
                         .is_some_and(|state| matches!(state, "stale" | "expired"));
                     let still_owner = endpoint.access == EndpointAccessWire::Owner
                         && !stale
-                        && endpoint.session_id == self.target.expected_session_id
-                        && endpoint.native_session_id.as_deref()
-                            == Some(self.target.native_session_id.as_str());
+                        && endpoint.session_id == self.target.expected_session_id;
                     if still_owner {
+                        // A recreated app session (restart, resume) keeps the lease: the
+                        // lease belongs to the home session, so follow the reported id.
+                        if let Some(native) = endpoint.native_session_id.as_deref()
+                            && native != self.current_target().native_session_id
+                        {
+                            self.adopt_native(native);
+                        }
                         let mut state = self.lock_state();
                         if state.phase == Phase::Held {
                             state.active = Some(endpoint);
@@ -817,6 +1020,29 @@ impl ChatWriter {
                 }
             }
         }
+    }
+
+    /// Re-reads the local agent endpoint for a held co-located lease.
+    ///
+    /// The agent owns the node-local lease through its attach child, so a replaced lease
+    /// ends that child (caught by `refresh_exited`). This read only validates the live
+    /// session and picks up a restarted engine's loopback URL and auth. A failed local
+    /// read is transient, so it is retried once before the lease is declared lost.
+    async fn watch_colocated(
+        &self,
+        expected_session_id: &str,
+    ) -> Result<ResolvedEndpoint, ChatWriterReason> {
+        self.resolver
+            .probe_endpoint(&self.target.orchestrator, Some(expected_session_id))
+            .await
+            .map(|mut endpoint| {
+                endpoint.access = EndpointAccessWire::Owner;
+                endpoint
+            })
+            .map_err(|reason| match reason {
+                ChatWriterReason::NotHome => ChatWriterReason::AttachFailed,
+                other => other,
+            })
     }
 
     /// Starts the held-lease watcher. It holds only a weak reference, so dropping the
@@ -867,13 +1093,37 @@ impl ChatWriter {
     /// After another surface replaces the lease, this names the new owner without a
     /// surface id. It is `None` when no owner was reported.
     #[must_use]
-    pub(crate) fn observed_ownership(&self) -> Option<ChatOwnershipView> {
+    pub fn observed_ownership(&self) -> Option<ChatOwnershipView> {
         let mut state = self.lock_state();
         state.refresh_exited();
         state.last_owner.clone()
     }
 
     async fn probe_locked(&self) -> ChatWriterView {
+        let view = self.probe_unmarked().await;
+        let mut state = self.lock_state();
+        if state.restoring {
+            state.restoring = false;
+            return state.view();
+        }
+        view
+    }
+
+    /// True when this install held the session before and the home would let it back in:
+    /// no owner, or a row for this same surface. Another surface's row never qualifies.
+    fn reclaimable(&self, endpoint: &ResolvedEndpoint) -> bool {
+        // Only the first probe of this process reclaims; a lease lost while running (another
+        // writer, a stale window) is never silently taken back.
+        if !self.lock_state().restoring || !self.config.surface.was_held() {
+            return false;
+        }
+        match endpoint.owner.as_ref() {
+            None => true,
+            Some(owner) => owner.surface_id.as_deref() == Some(self.config.surface.id().as_str()),
+        }
+    }
+
+    async fn probe_unmarked(&self) -> ChatWriterView {
         let held = {
             let mut state = self.lock_state();
             state.refresh_exited();
@@ -887,10 +1137,37 @@ impl ChatWriter {
         }
         match self.probe_inner().await {
             Ok(endpoint) => {
+                if self.owns_live_lease(&endpoint) {
+                    // The home says this app install already owns the session (a restart or
+                    // a crashed attach): re-attach with the same surface, no Take over.
+                    {
+                        let mut state = self.lock_state();
+                        state.available = Some(endpoint.clone());
+                        state.phase = Phase::Available;
+                    }
+                    let adopted = match self.take_over_locked(false).await {
+                        Err(ChatWriterError::AttachConflict) => self.take_over_locked(true).await,
+                        other => other,
+                    };
+                    if let Ok(view) = adopted {
+                        return view;
+                    }
+                }
+                if self.reclaimable(&endpoint) {
+                    // Quit while holding, not released: take the session back, no click.
+                    {
+                        let mut state = self.lock_state();
+                        state.available = Some(endpoint.clone());
+                        state.phase = Phase::Available;
+                    }
+                    if let Ok(view) = self.take_over_locked(true).await {
+                        return view;
+                    }
+                }
                 let mut state = self.lock_state();
                 state.available = Some(endpoint.clone());
                 state.active = None;
-                state.last_owner = endpoint.owner.as_ref().map(SessionOwnerWire::display_view);
+                state.last_owner = endpoint.owner.as_ref().map(|owner| self.owner_view(owner));
                 state.phase = Phase::Available;
                 state.view()
             }
@@ -913,18 +1190,52 @@ impl ChatWriter {
             )
             .await?;
         self.validate_probe(&endpoint)?;
-        self.probe_attach_command().await?;
+        self.probe_attach_command(self.is_colocated(&endpoint))
+            .await?;
         Ok(endpoint)
     }
 
+    /// True when this co-located endpoint's live owner is this install's own surface.
+    fn owns_live_lease(&self, endpoint: &ResolvedEndpoint) -> bool {
+        if !self.is_colocated(endpoint) {
+            return false;
+        }
+        let own = self.config.surface.id();
+        endpoint.owner.as_ref().is_some_and(|owner| {
+            owner.kind.eq_ignore_ascii_case("desktop")
+                && owner.surface_id.as_deref() == Some(own.as_str())
+                && !matches!(owner.state.as_deref(), Some("stale" | "expired"))
+        })
+    }
+
+    /// The display view of an owner; another desktop surface is an "other window".
+    fn owner_view(&self, owner: &SessionOwnerWire) -> ChatOwnershipView {
+        let mut view = owner.display_view();
+        self.config
+            .surface
+            .mark_other_window(owner.surface_id.as_deref(), &mut view);
+        view
+    }
+
+    /// True when the endpoint is a node-hosted orchestrator on this app's own machine.
+    fn is_colocated(&self, endpoint: &ResolvedEndpoint) -> bool {
+        endpoint.location == "node"
+            && classify_node_locality(
+                self.config.connected_agent.get().as_ref(),
+                endpoint.node.as_deref(),
+            ) == NodeLocality::CoLocated
+    }
+
     fn validate_probe(&self, endpoint: &ResolvedEndpoint) -> Result<(), ChatWriterReason> {
-        if endpoint.location != "home" {
+        if endpoint.location != "home" && !self.is_colocated(endpoint) {
             return Err(ChatWriterReason::NodeHosted);
         }
         if endpoint.session_id != self.target.expected_session_id {
             return Err(ChatWriterReason::SessionMismatch);
         }
-        if endpoint.native_session_id.as_deref() != Some(self.target.native_session_id.as_str()) {
+        if endpoint.native_session_id.as_deref()
+            != Some(self.current_target().native_session_id.as_str())
+        {
             return Err(ChatWriterReason::SessionMismatch);
         }
         if endpoint.auth.is_none() {
@@ -933,10 +1244,16 @@ impl ChatWriter {
         Ok(())
     }
 
-    async fn probe_attach_command(&self) -> Result<(), ChatWriterReason> {
-        let search_path = self.config.child_environment.search_path();
-        let program = crate::ssh::command::resolve_local_engine_binary(search_path.as_deref());
+    async fn probe_attach_command(&self, colocated: bool) -> Result<(), ChatWriterReason> {
+        let program = self
+            .config
+            .child_environment
+            .engine_program()
+            .map_err(|_| ChatWriterReason::AttachFailed)?;
         let mut command = Command::new(program);
+        if colocated {
+            command.arg("agent");
+        }
         command
             .args(["orchestrator", "attach", "--help"])
             .stdin(Stdio::null())
@@ -949,7 +1266,7 @@ impl ChatWriter {
             .map_err(|_| ChatWriterReason::AttachFailed)?;
         match tokio::time::timeout(self.config.probe_timeout, child.wait()).await {
             Ok(Ok(status)) if status.success() => Ok(()),
-            Ok(Ok(status)) if status.code() == Some(2) => Err(ChatWriterReason::VowpTooOld),
+            Ok(Ok(status)) if status.code() == Some(2) => Err(ChatWriterReason::StackspiritTooOld),
             _ => Err(ChatWriterReason::AttachFailed),
         }
     }
@@ -979,23 +1296,72 @@ impl ChatWriter {
     async fn spawn_attach(
         &self,
         takeover: bool,
+        colocated: bool,
     ) -> Result<(ValidatedGrant, WriterLease), ChatWriterError> {
-        let search_path = self.config.child_environment.search_path();
-        let program = crate::ssh::command::resolve_local_engine_binary(search_path.as_deref());
+        let result = self.spawn_attach_traced(takeover, colocated).await;
+        match &result {
+            Ok((validated, _)) => diag::record_takeover(&format!(
+                "takeover_grant surface={} kind={} label={} epoch={} publish={}",
+                diag::surface_prefix(&validated.surface_id),
+                validated.ownership.kind,
+                validated.ownership.label.as_deref().unwrap_or("-"),
+                validated
+                    .epoch
+                    .map_or_else(|| "-".to_owned(), |e| e.to_string()),
+                validated.publish.as_deref().unwrap_or("-"),
+            )),
+            Err(error) => diag::record_takeover(&format!(
+                "takeover_failure colocated={colocated} error={}",
+                error
+                    .spirit()
+                    .message
+                    .split(':')
+                    .next()
+                    .unwrap_or("unknown"),
+            )),
+        }
+        result
+    }
+
+    async fn spawn_attach_traced(
+        &self,
+        takeover: bool,
+        colocated: bool,
+    ) -> Result<(ValidatedGrant, WriterLease), ChatWriterError> {
+        let program = self
+            .config
+            .child_environment
+            .engine_program()
+            .map_err(|_| ChatWriterError::AttachFailed)?;
         let holder = self.config.holder.trim();
         if holder.is_empty() || holder.len() > 64 || holder.chars().any(char::is_control) {
             return Err(ChatWriterError::AttachFailed);
         }
         let mut command = Command::new(program);
-        command
-            .args([
+        // A co-located node orchestrator attaches through this machine's agent. The app
+        // names its own surface; the agent holds a node-local lease and no token exists.
+        let surface = colocated.then(|| self.config.surface.id());
+        if let Some(surface) = surface.as_deref() {
+            command.args([
+                "--json",
+                "agent",
+                "orchestrator",
+                "attach",
+                self.target.orchestrator.as_str(),
+                "--surface",
+                surface,
+            ]);
+        } else {
+            command.args([
                 "--json",
                 "orchestrator",
                 "attach",
                 self.target.orchestrator.as_str(),
                 "--holder",
                 holder,
-            ])
+            ]);
+        }
+        command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -1007,7 +1373,34 @@ impl ChatWriter {
             command.arg("--takeover");
         }
         self.config.child_environment.apply(&mut command);
-        let mut child = command.spawn().map_err(|_| ChatWriterError::AttachFailed)?;
+        if diag::enabled() {
+            let argv: Vec<String> = command
+                .as_std()
+                .get_args()
+                .map(|arg| arg.to_string_lossy().into_owned())
+                .scan(false, |after_surface, arg| {
+                    let shown = if *after_surface {
+                        diag::surface_prefix(&arg)
+                    } else {
+                        arg.clone()
+                    };
+                    *after_surface = arg == "--surface";
+                    Some(shown)
+                })
+                .collect();
+            diag::record_takeover(&format!(
+                "takeover_spawn program={} argv={} colocated={colocated} takeover={takeover}",
+                command.as_std().get_program().to_string_lossy(),
+                argv.join(" "),
+            ));
+        }
+        let mut child = match command.spawn() {
+            Ok(child) => child,
+            Err(error) => {
+                diag::record_takeover(&format!("takeover_spawn_error kind={:?}", error.kind()));
+                return Err(ChatWriterError::AttachFailed);
+            }
+        };
         let stdin = child.stdin.take().ok_or(ChatWriterError::AttachFailed)?;
         let stdout = child.stdout.take().ok_or(ChatWriterError::AttachFailed)?;
         let stderr = child.stderr.take().ok_or(ChatWriterError::AttachFailed)?;
@@ -1024,6 +1417,7 @@ impl ChatWriter {
                     self.config.attach_drain_timeout,
                 )
                 .await;
+                trace_child(&mut child, &stderr_buffer);
                 return Err(error);
             }
             Err(_) => {
@@ -1034,6 +1428,7 @@ impl ChatWriter {
                     self.config.attach_drain_timeout,
                 )
                 .await;
+                trace_child(&mut child, &stderr_buffer);
                 return Err(ChatWriterError::AttachTimeout);
             }
         };
@@ -1047,10 +1442,11 @@ impl ChatWriter {
                     self.config.attach_drain_timeout,
                 )
                 .await;
+                trace_child(&mut child, &stderr_buffer);
                 return Err(error);
             }
         };
-        let validated = match validate_grant(grant, &self.target) {
+        let validated = match validate_grant(grant, &self.current_target(), surface.as_deref()) {
             Ok(validated) => validated,
             Err(error) => {
                 reap_attaching(
@@ -1060,18 +1456,70 @@ impl ChatWriter {
                     self.config.attach_drain_timeout,
                 )
                 .await;
+                trace_child(&mut child, &stderr_buffer);
                 return Err(error);
             }
         };
         let lease = WriterLease {
             child: Some(child),
-            stdin: Some(stdin),
+            stdin: Some(spawn_stdin_pump(stdin)),
             stderr: stderr_buffer,
             stderr_task: Some(stderr_task),
             surface_id: validated.surface_id.clone(),
             ownership: validated.ownership.clone(),
+            colocated,
         };
         Ok((validated, lease))
+    }
+
+    /// Proves the home accepted this surface before the view may say it is writable.
+    ///
+    /// The node-local grant describes the owner the agent *intended*; it is printed even
+    /// when the home publish fell back. So the grant's `publish` marker and a fresh read
+    /// of the endpoint's owner must both say this surface is the `desktop` owner.
+    async fn verify_published(
+        &self,
+        validated: ValidatedGrant,
+        lease: WriterLease,
+    ) -> Result<(ValidatedGrant, WriterLease), ChatWriterError> {
+        let marker_ok = validated
+            .publish
+            .as_deref()
+            .is_none_or(|publish| publish == "published");
+        let observed = self
+            .resolver
+            .probe_endpoint(
+                &self.target.orchestrator,
+                Some(&self.target.expected_session_id),
+            )
+            .await
+            .ok()
+            .and_then(|endpoint| endpoint.owner);
+        let accepted = marker_ok
+            && observed.as_ref().is_some_and(|owner| {
+                owner.kind.eq_ignore_ascii_case("desktop")
+                    && owner
+                        .surface_id
+                        .as_deref()
+                        .is_none_or(|surface| surface == validated.surface_id)
+            });
+        diag::record_takeover(&format!(
+            "takeover_verify publish={} home_owner_kind={} home_owner_label={} accepted={accepted}",
+            validated.publish.as_deref().unwrap_or("-"),
+            observed
+                .as_ref()
+                .map_or("none", |owner| owner.kind.as_str()),
+            observed
+                .as_ref()
+                .and_then(|owner| owner.label.as_deref())
+                .unwrap_or("-"),
+        ));
+        if accepted {
+            return Ok((validated, lease));
+        }
+        // Never keep a lease the home does not honour: one writer, no silent divergence.
+        lease.release(self.config.release_timeout).await;
+        Err(ChatWriterError::TakeoverUnpublished)
     }
 
     fn surface_label(&self) -> Option<String> {
@@ -1082,7 +1530,7 @@ impl ChatWriter {
             .node
             .as_deref()
             .and_then(safe_detail)
-            .map(|node| safe_label(&format!("StackSpirit · {node}")).unwrap_or_default())
+            .map(|node| safe_label(&format!("StackSpirit Desktop · {node}")).unwrap_or_default())
             .filter(|label| !label.is_empty())
     }
 
@@ -1117,17 +1565,25 @@ impl ChatWriter {
 /// A validated grant, with the token already dropped.
 struct ValidatedGrant {
     surface_id: String,
+    /// The agent's publish outcome (`published`, `no_agent`, `not_held`), when reported.
+    publish: Option<String>,
+    epoch: Option<u64>,
     endpoint: ResolvedEndpoint,
     ownership: ChatOwnershipView,
 }
 
-/// The one-time document `vowp orchestrator attach --json` prints.
+/// The one-time document `stackspirit orchestrator attach --json` prints.
 #[derive(Deserialize)]
 struct WriterGrant {
     surface_id: String,
-    token: String,
+    /// Home grants carry a one-time token; a co-located node grant carries none.
+    #[serde(default)]
+    token: Option<String>,
     owner: GrantOwner,
     endpoint: GrantEndpoint,
+    /// Whether the agent published the owner to the home (absent on older agents).
+    #[serde(default)]
+    publish: Option<String>,
 }
 
 impl fmt::Debug for WriterGrant {
@@ -1160,6 +1616,8 @@ struct GrantOwner {
     state: Option<String>,
     #[serde(default)]
     activity: Option<String>,
+    #[serde(default)]
+    epoch: Option<u64>,
 }
 
 #[derive(Deserialize)]
@@ -1207,7 +1665,7 @@ enum AttachRead {
 
 /// Reads one complete JSON document without waiting for EOF.
 ///
-/// VOWP pretty-prints the grant and keeps stdout open while it waits on stdin, so the
+/// StackSpirit pretty-prints the grant and keeps stdout open while it waits on stdin, so the
 /// reader stops as soon as one complete value parses. The raw buffer is zeroized.
 async fn read_attach(mut stdout: ChildStdout) -> Result<AttachRead, ChatWriterError> {
     let mut buffer = Zeroizing::new(Vec::with_capacity(1024));
@@ -1241,7 +1699,7 @@ fn parse_attach(bytes: &[u8]) -> Result<AttachRead, ChatWriterError> {
                 Some("conflict") => ChatWriterError::AttachConflict,
                 Some("refused" | "guard") => ChatWriterError::AttachRefused,
                 Some("not_found") => ChatWriterError::NotHome,
-                Some("invalid_input") => ChatWriterError::VowpTooOld,
+                Some("invalid_input") => ChatWriterError::StackspiritTooOld,
                 _ => ChatWriterError::AttachFailed,
             };
             Ok(AttachRead::Error(classified))
@@ -1250,21 +1708,35 @@ fn parse_attach(bytes: &[u8]) -> Result<AttachRead, ChatWriterError> {
     }
 }
 
+/// Validates one attach grant and drops its token.
+///
+/// `expected_surface` is `Some` for a co-located node attach: the app named the surface
+/// itself, so the grant must echo it, may omit the token and may report `location: node`.
 fn validate_grant(
     grant: WriterGrant,
     target: &WriterTarget,
+    expected_surface: Option<&str>,
 ) -> Result<ValidatedGrant, ChatWriterError> {
     let WriterGrant {
         surface_id,
         token,
         owner,
         endpoint,
+        publish,
     } = grant;
-    let token = Zeroizing::new(token);
+    let colocated = expected_surface.is_some();
+    let token = token.map(Zeroizing::new);
+    let token_ok = match token.as_ref() {
+        Some(token) => {
+            !token.is_empty()
+                && token.chars().count() <= MAX_TOKEN_CHARS
+                && !token.chars().any(char::is_control)
+        }
+        None => colocated,
+    };
     if !valid_surface_id(&surface_id)
-        || token.is_empty()
-        || token.chars().count() > MAX_TOKEN_CHARS
-        || token.chars().any(char::is_control)
+        || !token_ok
+        || expected_surface.is_some_and(|expected| expected != surface_id)
     {
         return Err(ChatWriterError::GrantRejected);
     }
@@ -1283,7 +1755,7 @@ fn validate_grant(
     if !endpoint.app.eq_ignore_ascii_case("opencode") {
         return Err(ChatWriterError::HarnessNotWired);
     }
-    if endpoint.location != "home" {
+    if endpoint.location != "home" && !(colocated && endpoint.location == "node") {
         return Err(if endpoint.location == "node" {
             ChatWriterError::NodeHosted
         } else {
@@ -1312,6 +1784,7 @@ fn validate_grant(
         .into_auth(&target.orchestrator)
         .map_err(|_| ChatWriterError::GrantRejected)?;
     let owner_wire = SessionOwnerWire {
+        surface_id: owner.surface_id,
         kind: owner.kind,
         label: owner.label,
         holder: owner.holder,
@@ -1320,6 +1793,7 @@ fn validate_grant(
         state: owner.state,
         activity: owner.activity,
     };
+    let epoch = owner.epoch;
     let ownership = owner_wire.display_view();
     let resolved = ResolvedEndpoint {
         name: endpoint.name,
@@ -1338,6 +1812,8 @@ fn validate_grant(
     };
     Ok(ValidatedGrant {
         surface_id,
+        publish,
+        epoch,
         endpoint: resolved,
         ownership,
     })
@@ -1372,11 +1848,14 @@ fn safe_detail(value: &str) -> Option<String> {
 /// grant endpoint for the watch and read path, but never the token.
 struct WriterLease {
     child: Option<Child>,
-    stdin: Option<ChildStdin>,
+    stdin: Option<StdinPump>,
     stderr: Arc<Mutex<BoundedText>>,
     stderr_task: Option<tokio::task::JoinHandle<()>>,
     surface_id: String,
     ownership: ChatOwnershipView,
+    /// True for a node-local lease: there is no home to ask, so the watch re-reads the
+    /// local agent endpoint and a replaced lease ends the attach child.
+    colocated: bool,
 }
 
 impl fmt::Debug for WriterLease {
@@ -1462,7 +1941,7 @@ async fn classify_attach_failure(child: &mut Child, error: ChatWriterError) -> C
     for _ in 0..5 {
         if let Ok(Some(status)) = child.try_wait() {
             return match status.code() {
-                Some(2) => ChatWriterError::VowpTooOld,
+                Some(2) => ChatWriterError::StackspiritTooOld,
                 Some(4) => ChatWriterError::AttachConflict,
                 Some(5) => ChatWriterError::AttachRefused,
                 _ => ChatWriterError::AttachFailed,
@@ -1471,6 +1950,31 @@ async fn classify_attach_failure(child: &mut Child, error: ChatWriterError) -> C
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     ChatWriterError::AttachFailed
+}
+
+/// The attach child's stdin, owned by a task so activity lines can be queued without awaiting.
+///
+/// Dropping it ends the task and closes the child's stdin. Since ss-272 that is a plain
+/// leave: the attach keeps the lease recorded (it turns stale), it does not release.
+struct StdinPump(tokio::sync::mpsc::UnboundedSender<String>);
+
+impl StdinPump {
+    fn send_line(&self, line: String) {
+        let _ = self.0.send(line);
+    }
+}
+
+fn spawn_stdin_pump(mut stdin: ChildStdin) -> StdinPump {
+    let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel::<String>();
+    tokio::spawn(async move {
+        use tokio::io::AsyncWriteExt;
+        while let Some(line) = receiver.recv().await {
+            if stdin.write_all(line.as_bytes()).await.is_err() || stdin.flush().await.is_err() {
+                break;
+            }
+        }
+    });
+    StdinPump(sender)
 }
 
 /// Closes stdin and reaps a child that never produced a usable grant.
@@ -1509,6 +2013,24 @@ fn spawn_stderr_drain(
         }
     });
     (buffer, task)
+}
+
+/// Records the attach child's exit status and the first stderr lines (already redacted).
+fn trace_child(child: &mut Child, stderr: &Arc<Mutex<BoundedText>>) {
+    if !diag::enabled() {
+        return;
+    }
+    let status = match child.try_wait() {
+        Ok(Some(status)) => format!("{status}"),
+        Ok(None) => "running".to_owned(),
+        Err(_) => "unknown".to_owned(),
+    };
+    let text = stderr.lock().unwrap_or_else(PoisonError::into_inner);
+    let lines: Vec<&str> = text.text.lines().take(3).collect();
+    diag::record_takeover(&format!(
+        "takeover_child exit={status} stderr={}",
+        lines.join(" | ")
+    ));
 }
 
 /// A bounded, core-only stderr buffer. It is never rendered or serialized.
@@ -1555,7 +2077,13 @@ mod tests {
 
     #[test]
     fn writer_view_never_carries_a_token_or_transport_value() {
-        let writer = ChatWriter::new(target(), ChatWriterConfig::new());
+        // A private identity directory keeps the view independent of this machine's real
+        // `~/.stackspirit/surface.json` (a held marker there would read as restoring).
+        let identity = tempfile::tempdir().expect("identity dir");
+        let writer = ChatWriter::new(
+            target(),
+            ChatWriterConfig::new().with_surface_dir(identity.path()),
+        );
         let debug = format!("{writer:?}");
         for forbidden in [
             "token",
@@ -1579,7 +2107,7 @@ mod tests {
         let canary = "fake-lease-canary-debug";
         let grant = WriterGrant {
             surface_id: "surf_fake_current".to_owned(),
-            token: canary.to_owned(),
+            token: Some(canary.to_owned()),
             owner: GrantOwner {
                 session_id: "01ARZ3NDEKTSV4RRFFQ69G5FAV".to_owned(),
                 surface_id: Some("surf_fake_current".to_owned()),
@@ -1590,7 +2118,9 @@ mod tests {
                 mode: None,
                 state: None,
                 activity: None,
+                epoch: None,
             },
+            publish: None,
             endpoint: GrantEndpoint {
                 name: "global".to_owned(),
                 app: "opencode".to_owned(),
@@ -1612,7 +2142,7 @@ mod tests {
         let debug = format!("{grant:?}");
         assert!(!debug.contains(canary));
         assert!(!debug.contains("surf_fake_current"));
-        let validated = validate_grant(grant, &target()).expect("the grant validates");
+        let validated = validate_grant(grant, &target(), None).expect("the grant validates");
         assert_eq!(validated.surface_id, "surf_fake_current");
         assert_eq!(
             validated.endpoint.native_session_id.as_deref(),
@@ -1621,12 +2151,12 @@ mod tests {
     }
 
     #[test]
-    fn error_messages_have_no_raw_vowp_text() {
+    fn error_messages_have_no_raw_stackspirit_text() {
         for error in [
             ChatWriterError::NodeHosted,
             ChatWriterError::NotHome,
             ChatWriterError::OrchestratorStopped,
-            ChatWriterError::VowpTooOld,
+            ChatWriterError::StackspiritTooOld,
             ChatWriterError::AttachConflict,
             ChatWriterError::AttachRefused,
             ChatWriterError::AttachTimeout,
@@ -1646,5 +2176,100 @@ mod tests {
                 );
             }
         }
+    }
+
+    fn node_grant(surface: &str, token: Option<&str>) -> WriterGrant {
+        WriterGrant {
+            surface_id: surface.to_owned(),
+            token: token.map(str::to_owned),
+            owner: GrantOwner {
+                session_id: "01ARZ3NDEKTSV4RRFFQ69G5FAV".to_owned(),
+                surface_id: Some(surface.to_owned()),
+                kind: "chat".to_owned(),
+                label: Some("StackSpirit · macbook".to_owned()),
+                holder: Some("stackspirit".to_owned()),
+                node: Some("macbook".to_owned()),
+                mode: None,
+                state: None,
+                activity: None,
+                epoch: None,
+            },
+            publish: None,
+            endpoint: GrantEndpoint {
+                name: "global".to_owned(),
+                app: "opencode".to_owned(),
+                session_id: "01ARZ3NDEKTSV4RRFFQ69G5FAV".to_owned(),
+                location: "node".to_owned(),
+                node: Some("macbook".to_owned()),
+                state: "running".to_owned(),
+                url: Some("http://127.0.0.1:1".to_owned()),
+                native_session_id: Some("ses_fake_native".to_owned()),
+                auth: Some(AuthDocument {
+                    header: "Authorization".to_owned(),
+                    scheme: "Basic".to_owned(),
+                    username: "opencode".to_owned(),
+                    password: "fake-engine-credential".to_owned(),
+                }),
+                access: Some("owner".to_owned()),
+            },
+        }
+    }
+
+    #[test]
+    fn a_node_grant_is_accepted_only_for_a_colocated_attach_with_the_requested_surface() {
+        let surface = "01ARZ3NDEKTSV4RRFFQ69G5FBA";
+        // Co-located: the app named the surface, no token, location node.
+        let validated = validate_grant(node_grant(surface, None), &target(), Some(surface))
+            .expect("a co-located node grant validates without a token");
+        assert_eq!(validated.surface_id, surface);
+        assert_eq!(validated.endpoint.location, "node");
+        // A home attach never accepts a node grant, and never a missing token.
+        assert_eq!(
+            validate_grant(node_grant(surface, Some("tok")), &target(), None).err(),
+            Some(ChatWriterError::NodeHosted)
+        );
+        // A grant for another surface than the one the app asked for is rejected.
+        assert_eq!(
+            validate_grant(
+                node_grant("01ARZ3NDEKTSV4RRFFQ69G5FBB", None),
+                &target(),
+                Some(surface)
+            )
+            .err(),
+            Some(ChatWriterError::GrantRejected)
+        );
+        // A home-style grant without a token is rejected.
+        let mut home = node_grant(surface, None);
+        home.endpoint.location = "home".to_owned();
+        assert_eq!(
+            validate_grant(home, &target(), None).err(),
+            Some(ChatWriterError::GrantRejected)
+        );
+    }
+
+    #[test]
+    fn locality_is_colocated_only_for_the_connected_local_agent_node() {
+        let local = ConnectedAgentNode::local("macbook");
+        assert_eq!(
+            classify_node_locality(Some(&local), Some("macbook")),
+            NodeLocality::CoLocated
+        );
+        // Another node, an unknown node and no connected agent are all remote.
+        assert_eq!(
+            classify_node_locality(Some(&local), Some("vps-2")),
+            NodeLocality::RemoteNode
+        );
+        assert_eq!(
+            classify_node_locality(Some(&local), None),
+            NodeLocality::RemoteNode
+        );
+        assert_eq!(
+            classify_node_locality(Some(&local), Some("")),
+            NodeLocality::RemoteNode
+        );
+        assert_eq!(
+            classify_node_locality(None, Some("macbook")),
+            NodeLocality::RemoteNode
+        );
     }
 }

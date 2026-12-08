@@ -1,6 +1,6 @@
 //! Hermetic cluster tests: form, health and promotion over the fake SSH runner.
 //!
-//! No test opens a real SSH connection, reads `~/.vowp`, or mutates a live server. The
+//! No test opens a real SSH connection, reads `~/.stackspirit`, or mutates a live server. The
 //! runner records every [`CommandSpec`] so the tests can assert the exact argv, stdin
 //! and ordering, and can prove that a pairing code never reaches argv.
 
@@ -49,7 +49,7 @@ fn add_host(
     store: &Arc<dyn HostStore>,
     label: &str,
     host: &str,
-    vowp_home: Option<&str>,
+    stackspirit_home: Option<&str>,
 ) -> HostProfile {
     store
         .add(NewHostProfile {
@@ -57,7 +57,7 @@ fn add_host(
                 label: label.to_owned(),
                 ssh: SshTarget::new("owner", host, 22).unwrap(),
                 identity_file: None,
-                vowp_home: vowp_home.map(str::to_owned),
+                stackspirit_home: stackspirit_home.map(str::to_owned),
                 default_project: Some("demo".to_owned()),
             },
             host_key: pin(),
@@ -105,7 +105,7 @@ fn form_request(config: ClusterConfig, worker: &HostProfile) -> ClusterFormReque
             worktree_root: None,
             allow: vec!["src".to_owned()],
         }],
-        backup_target: Some("backup@192.0.2.20:/srv/vowp-backups".to_owned()),
+        backup_target: Some("backup@192.0.2.20:/srv/stackspirit-backups".to_owned()),
     }
 }
 
@@ -120,7 +120,7 @@ fn runner(responses: Vec<CommandOutput>) -> Arc<FakeCommandRunner> {
 fn node_enroll_json() -> CommandOutput {
     CommandOutput::ok(
         format!(
-            r#"{{"node":"worker-1","code":"{NODE_CODE}","expires_at":"2026-11-19T12:10:00.000Z","command":"vowp agent enroll --target owner@192.0.2.10 --code-file -"}}"#
+            r#"{{"node":"worker-1","code":"{NODE_CODE}","expires_at":"2026-11-19T12:10:00.000Z","command":"stackspirit agent enroll --target owner@192.0.2.10 --code-file -"}}"#
         )
         .into_bytes(),
     )
@@ -128,7 +128,7 @@ fn node_enroll_json() -> CommandOutput {
 
 fn agent_enroll_json() -> CommandOutput {
     CommandOutput::ok(
-        br#"{"node":"worker-1","home":"vps","protocol":"vowp-agent/1","heartbeat_secs":10}"#
+        br#"{"node":"worker-1","home":"vps","protocol":"stackspirit-agent/1","heartbeat_secs":10}"#
             .to_vec(),
     )
 }
@@ -141,7 +141,7 @@ fn paths_add_json() -> CommandOutput {
 }
 
 fn version_ok() -> CommandOutput {
-    CommandOutput::ok(b"vowp 0.4.0\n".to_vec())
+    CommandOutput::ok(b"stackspirit 0.4.0\n".to_vec())
 }
 
 fn stat_ok(at: Timestamp) -> CommandOutput {
@@ -159,8 +159,7 @@ async fn form_with_two_servers_writes_the_expected_commands_and_config() {
     let runner = runner(vec![
         version_ok(),                                       // Home preflight
         version_ok(),                                       // Worker preflight
-        CommandOutput::fail(1, b"No such file".to_vec()),   // cat stackspirit.toml
-        CommandOutput::ok(HOME_CONFIG.as_bytes().to_vec()), // cat vowp.toml
+        CommandOutput::ok(HOME_CONFIG.as_bytes().to_vec()), // cat stackspirit.toml
         node_enroll_json(),                                 // node enroll on Home
         agent_enroll_json(),                                // agent enroll on Worker
         CommandOutput::ok(Vec::new()),                      // agent service install
@@ -179,18 +178,17 @@ async fn form_with_two_servers_writes_the_expected_commands_and_config() {
     );
 
     let calls = runner.calls();
-    assert_eq!(calls.len(), 10);
+    assert_eq!(calls.len(), 9);
 
     assert!(remote_argv(&calls[0]).contains("'--version'"));
     assert!(remote_argv(&calls[1]).contains("'--version'"));
     assert_eq!(remote_argv(&calls[2]), "'cat' '/srv/demo/stackspirit.toml'");
-    assert_eq!(remote_argv(&calls[3]), "'cat' '/srv/demo/vowp.toml'");
 
-    let enroll = remote_argv(&calls[4]);
+    let enroll = remote_argv(&calls[3]);
     assert!(enroll.contains("'node' 'enroll' 'worker-1'"), "{enroll}");
     assert!(!enroll.contains(NODE_CODE), "{enroll}");
 
-    let agent_enroll = remote_argv(&calls[5]);
+    let agent_enroll = remote_argv(&calls[4]);
     for expected in [
         "'agent' 'enroll'",
         "'--target' 'owner@192.0.2.10'",
@@ -203,17 +201,17 @@ async fn form_with_two_servers_writes_the_expected_commands_and_config() {
     }
     assert!(!agent_enroll.contains(NODE_CODE), "{agent_enroll}");
     assert_eq!(
-        calls[5].stdin.as_deref(),
+        calls[4].stdin.as_deref(),
         Some(format!("{NODE_CODE}\n").as_bytes())
     );
 
-    let install = remote_argv(&calls[6]);
+    let install = remote_argv(&calls[5]);
     assert!(
         install.contains("'agent' 'service' 'install' '--now'"),
         "{install}"
     );
 
-    let paths = remote_argv(&calls[7]);
+    let paths = remote_argv(&calls[6]);
     for expected in [
         "'agent' 'paths' 'add'",
         "'--project' '/srv/demo'",
@@ -223,9 +221,9 @@ async fn form_with_two_servers_writes_the_expected_commands_and_config() {
         assert!(paths.contains(expected), "{expected}: {paths}");
     }
 
-    let tee = remote_argv(&calls[8]);
-    assert_eq!(tee, "'tee' '/srv/demo/vowp.toml'");
-    let written = String::from_utf8(calls[8].stdin.clone().unwrap()).unwrap();
+    let tee = remote_argv(&calls[7]);
+    assert_eq!(tee, "'tee' '/srv/demo/stackspirit.toml'");
+    let written = String::from_utf8(calls[7].stdin.clone().unwrap()).unwrap();
     assert!(written.contains("enabled = true"));
     assert!(written.contains("default = \"any\""));
     assert!(written.contains("result_transport = \"bundle\""));
@@ -238,11 +236,11 @@ async fn form_with_two_servers_writes_the_expected_commands_and_config() {
     );
     assert!(!written.contains("default_placement"));
 
-    let schedule = remote_argv(&calls[9]);
+    let schedule = remote_argv(&calls[8]);
     for expected in [
         "'schedule' 'add' 'every 1d' 'command'",
         "'--name' 'cluster-backup'",
-        "'--' 'stackspirit' 'backup' '--to' 'backup@192.0.2.20:/srv/vowp-backups'",
+        "'--' 'stackspirit' 'backup' '--to' 'backup@192.0.2.20:/srv/stackspirit-backups'",
     ] {
         assert!(schedule.contains(expected), "{expected}: {schedule}");
     }
@@ -343,7 +341,7 @@ async fn form_prefers_and_writes_back_stackspirit_toml_when_present() {
     for expected in [
         "'schedule' 'add' 'every 1d' 'command'",
         "'--name' 'cluster-backup'",
-        "'--' 'stackspirit' 'backup' '--to' 'backup@192.0.2.20:/srv/vowp-backups'",
+        "'--' 'stackspirit' 'backup' '--to' 'backup@192.0.2.20:/srv/stackspirit-backups'",
     ] {
         assert!(schedule.contains(expected), "{expected}: {schedule}");
     }
@@ -373,7 +371,7 @@ async fn form_refuses_fewer_than_two_saved_servers_before_any_command() {
             root: "/srv/demo".to_owned(),
         },
         worker_projects: Vec::new(),
-        backup_target: Some("backup@192.0.2.20:/srv/vowp-backups".to_owned()),
+        backup_target: Some("backup@192.0.2.20:/srv/stackspirit-backups".to_owned()),
     };
     let runner = runner(Vec::new());
     let service = ClusterService::new(store, runner.clone(), "/tmp/opencode/known_hosts");
@@ -534,8 +532,10 @@ fn offload_json(
 }
 
 fn capacity_json(with_cluster: bool) -> CommandOutput {
-    let mut value: serde_json::Value =
-        serde_json::from_str(include_str!("../fixtures/vowp/capacity-report-full.json")).unwrap();
+    let mut value: serde_json::Value = serde_json::from_str(include_str!(
+        "../fixtures/stackspirit/capacity-report-full.json"
+    ))
+    .unwrap();
     if with_cluster {
         value["cluster"] = serde_json::json!({
             "online_worker_nodes": 1,
@@ -551,8 +551,10 @@ fn capacity_json(with_cluster: bool) -> CommandOutput {
 }
 
 fn fleet_json(with_cluster: bool) -> CommandOutput {
-    let mut value: serde_json::Value =
-        serde_json::from_str(include_str!("../fixtures/vowp/fleet-status-fresh.json")).unwrap();
+    let mut value: serde_json::Value = serde_json::from_str(include_str!(
+        "../fixtures/stackspirit/fleet-status-fresh.json"
+    ))
+    .unwrap();
     if with_cluster {
         value["snapshot"]["capacity"]["cluster"] = serde_json::json!({
             "online_worker_nodes": 1,
@@ -619,7 +621,7 @@ async fn health_maps_pooled_totals_and_degrades_when_cluster_is_absent() {
 }
 
 #[tokio::test]
-async fn health_prefers_vowp_cluster_totals_when_present() {
+async fn health_prefers_stackspirit_cluster_totals_when_present() {
     let store = empty_store();
     let home = add_host(&store, "home-vps", "192.0.2.10", None);
     let worker = add_host(&store, "worker-vps", "192.0.2.20", None);
@@ -635,7 +637,10 @@ async fn health_prefers_vowp_cluster_totals_when_present() {
 
     let health = service.health(&config).await.unwrap();
     assert!(health.cluster_totals_present);
-    assert_eq!(health.totals_source, ClusterTotalsSource::VowpCluster);
+    assert_eq!(
+        health.totals_source,
+        ClusterTotalsSource::StackspiritCluster
+    );
     assert_eq!(health.online_workers, 1);
     assert_eq!(health.home_target_workers, 8);
     assert_eq!(health.worker_slots, 2);
@@ -730,7 +735,7 @@ fn promote_fixture() -> (Arc<dyn HostStore>, ClusterConfig, HostProfileId) {
         &store,
         "worker-vps",
         "192.0.2.20",
-        Some("/srv/vowp-restored"),
+        Some("/srv/stackspirit-restored"),
     );
     let config = form_config(&home, &[(&worker, "worker-1", ClusterWorkerRole::Backup)]);
     (store, config, worker.id.clone())
@@ -744,7 +749,7 @@ fn promote_request(
     PromoteRequest {
         config,
         target,
-        backup_dir: "/srv/vowp-backups/2026-11-19".to_owned(),
+        backup_dir: "/srv/stackspirit-backups/2026-11-19".to_owned(),
         backup_at: Some(backup_at),
         new_home: None,
         confirmation: PROMOTE_CONFIRMATION_TOKEN.to_owned(),
@@ -829,7 +834,7 @@ async fn promote_reads_the_remote_backup_mtime_when_no_timestamp_is_supplied() {
     assert_eq!(calls.len(), 6);
     let stat = remote_argv(&calls[1]);
     assert!(
-        stat.contains("'stat' '-c' '%Y' '/srv/vowp-backups/2026-11-19'"),
+        stat.contains("'stat' '-c' '%Y' '/srv/stackspirit-backups/2026-11-19'"),
         "{stat}"
     );
     assert!(remote_argv(&calls[2]).contains("'down' '--drain'"));
@@ -854,26 +859,31 @@ async fn promote_drains_home_restores_the_worker_and_returns_the_new_identity() 
     let outcome = service.promote(&request).await.unwrap();
     assert_eq!(outcome.new_home, target);
     assert_eq!(outcome.node_name, "vps");
-    assert_eq!(outcome.home_dir, "/srv/vowp-restored");
+    assert_eq!(outcome.home_dir, "/srv/stackspirit-restored");
     assert_eq!(outcome.backup_at, now.minus_secs(60 * 60));
 
     let calls = runner.calls();
     assert_eq!(calls.len(), 6);
     assert!(remote_argv(&calls[0]).contains("'--version'"));
-    assert!(remote_argv(&calls[1]).contains("'stat' '-c' '%Y' '/srv/vowp-backups/2026-11-19'"));
+    assert!(
+        remote_argv(&calls[1]).contains("'stat' '-c' '%Y' '/srv/stackspirit-backups/2026-11-19'")
+    );
     assert!(remote_argv(&calls[2]).contains("'down' '--drain'"));
     let restore = remote_argv(&calls[3]);
     for expected in [
-        "'backup' '--restore' '/srv/vowp-backups/2026-11-19'",
-        "'--to-home' '/srv/vowp-restored'",
+        "'backup' '--restore' '/srv/stackspirit-backups/2026-11-19'",
+        "'--to-home' '/srv/stackspirit-restored'",
     ] {
         assert!(restore.contains(expected), "{expected}: {restore}");
     }
     let up = remote_argv(&calls[4]);
-    assert!(up.contains("'--home' '/srv/vowp-restored' 'up'"), "{up}");
+    assert!(
+        up.contains("'--home' '/srv/stackspirit-restored' 'up'"),
+        "{up}"
+    );
     let status = remote_argv(&calls[5]);
     assert!(
-        status.contains("'--home' '/srv/vowp-restored' '--json' 'fleet' 'status'"),
+        status.contains("'--home' '/srv/stackspirit-restored' '--json' 'fleet' 'status'"),
         "{status}"
     );
 }

@@ -51,8 +51,8 @@ test("Ready local orchestrator flow stays honest and gated by the connected agen
 
   const panel = page.getByTestId("local-orchestrator-panel");
   await expect(panel.getByText("mac-studio").first()).toBeVisible();
-  await expect(panel.getByText("vowp-agent/1").first()).toBeVisible();
-  await expect(page.getByTestId("local-orchestrator-row-vowp-local")).toContainText(
+  await expect(panel.getByText("stackspirit-agent/1").first()).toBeVisible();
+  await expect(page.getByTestId("local-orchestrator-row-stackspirit-local")).toContainText(
     "StackSpirit Desktop",
   );
   await expect(page.getByTestId("local-orchestrator-row-chat-local")).toContainText(
@@ -76,7 +76,7 @@ test("Ready local orchestrator flow stays honest and gated by the connected agen
   await gateCard.getByRole("button", { name: "Run locally" }).click();
   const create = page.getByRole("dialog", { name: "Create local orchestrator" });
   await expect(create).toBeVisible();
-  await create.getByRole("textbox", { name: "Project" }).fill("vowp");
+  await create.getByRole("textbox", { name: "Project" }).fill("stackspirit");
   await create.getByRole("textbox", { name: "Name" }).fill("browser-local");
   await create.getByTestId("local-orchestrator-create-submit").click();
   await expect(page.getByTestId("local-orchestrator-row-browser-local")).toContainText(
@@ -95,7 +95,7 @@ test("Ready local orchestrator flow stays honest and gated by the connected agen
     "pairing-code-placeholder",
   );
   await expect(pairing.getByTestId("local-pairing-command")).toContainText(
-    "vowp agent pair --code-file -",
+    "stackspirit agent pair --code-file -",
   );
   const pendingSurface = page
     .locator('[data-testid^="local-surface-row-"]')
@@ -108,10 +108,10 @@ test("Ready local orchestrator flow stays honest and gated by the connected agen
   await expect(page.getByTestId(pendingSurfaceTestId)).toContainText("Active");
 
   // Stop/resume an orchestrator and rotate/revoke a surface.
-  const running = page.getByTestId("local-orchestrator-row-vowp-local");
-  await running.getByTestId("local-orchestrator-stop-vowp-local").click();
+  const running = page.getByTestId("local-orchestrator-row-stackspirit-local");
+  await running.getByTestId("local-orchestrator-stop-stackspirit-local").click();
   await expect(running).toContainText("Stopped");
-  await running.getByTestId("local-orchestrator-resume-vowp-local").click();
+  await running.getByTestId("local-orchestrator-resume-stackspirit-local").click();
   await expect(running).toContainText("Running");
 
   const surface = page.getByTestId("local-surface-row-01J9Z00000000000000000000A");

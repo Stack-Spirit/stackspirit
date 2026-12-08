@@ -23,7 +23,7 @@ export function RunningWorkerGrid({
         <EmptyState
           icon="○"
           title="No running workers"
-          body="VOWP has no running worker cards in this snapshot."
+          body="StackSpirit has no running worker cards in this snapshot."
         />
       ) : (
         <div className="running-grid__cards">

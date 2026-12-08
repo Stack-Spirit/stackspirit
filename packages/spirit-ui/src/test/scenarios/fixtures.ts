@@ -121,7 +121,7 @@ function capacity(overrides: Partial<CapacityView> = {}): CapacityView {
 function workerCard(overrides: Partial<WorkerCardView> = {}): WorkerCardView {
   return {
     job_id: "ss-2-desktop-shell",
-    project: "vowp",
+    project: "stackspirit",
     kind: "build",
     role: "worker",
     state: "active",
@@ -138,7 +138,7 @@ function workerCard(overrides: Partial<WorkerCardView> = {}): WorkerCardView {
 function jobCard(overrides: Partial<JobCardView> = {}): JobCardView {
   return {
     job_id: "ss-5-fleet-inbox",
-    project: "vowp",
+    project: "stackspirit",
     title: "Build the visual fleet canvas",
     kind: "build",
     role: "worker",
@@ -282,7 +282,7 @@ function freshSingle(): ScenarioFixture {
     fleet: fleet({
       running,
       projects: [
-        project("vowp", {
+        project("stackspirit", {
           jobs_by_state: {
             running: 3,
             ready: 3,
@@ -310,7 +310,7 @@ function freshSingle(): ScenarioFixture {
       inbox: [
         {
           id: "01JCF5WQ8ZK3M2V7N4P6R8T0AC",
-          project: "vowp",
+          project: "stackspirit",
           job_id: "ss-4-engine-onboarding",
           kind: "question",
           title: "Choose the included model set",
@@ -336,7 +336,7 @@ function idle(): ScenarioFixture {
       target_workers: 4,
       advised_workers: 4,
       is_override: false,
-      set_by: "vowp",
+      set_by: "stackspirit",
       set_at: NOW,
       reason: "idle",
     },
@@ -346,7 +346,7 @@ function idle(): ScenarioFixture {
     description: "supervisor up, 0 running, 0 queue, target 4, advised 4",
     fleet: fleet({
       capacity: cap,
-      projects: [project("vowp", { jobs_by_state: {} })],
+      projects: [project("stackspirit", { jobs_by_state: {} })],
     }),
   };
 }
@@ -394,7 +394,7 @@ function busy(): ScenarioFixture {
     ],
     waiting: [
       {
-        project: "vowp",
+        project: "stackspirit",
         job: "ss-30-queued",
         code: "ram",
         detail: "RAM 1.2 GB short",
@@ -409,7 +409,7 @@ function busy(): ScenarioFixture {
       capacity: cap,
       running,
       projects: [
-        project("vowp", {
+        project("stackspirit", {
           jobs_by_state: { running: 8, ready: 12, failed: 3, done: 5 },
         }),
       ],
@@ -436,7 +436,7 @@ function storageLow(): ScenarioFixture {
     },
     waiting: [
       {
-        project: "vowp",
+        project: "stackspirit",
         job: "ss-5-fleet-inbox",
         code: "disk",
         detail: "Home disk is 2.0 GiB below the floor",
@@ -446,7 +446,7 @@ function storageLow(): ScenarioFixture {
   });
   return {
     description: "disk_free_home_bytes < min_disk_bytes, disk_low brake",
-    fleet: fleet({ capacity: cap, projects: [project("vowp", { jobs_by_state: {} })] }),
+    fleet: fleet({ capacity: cap, projects: [project("stackspirit", { jobs_by_state: {} })] }),
   };
 }
 
@@ -467,7 +467,7 @@ function memoryPressure(): ScenarioFixture {
     },
     waiting: [
       {
-        project: "vowp",
+        project: "stackspirit",
         job: "ss-3-fleet-canvas",
         code: "brake",
         detail: "Memory pressure brake is active",
@@ -477,7 +477,7 @@ function memoryPressure(): ScenarioFixture {
   });
   return {
     description: "available < reserve, memory-pressure brake, high swap",
-    fleet: fleet({ capacity: cap, projects: [project("vowp", { jobs_by_state: {} })] }),
+    fleet: fleet({ capacity: cap, projects: [project("stackspirit", { jobs_by_state: {} })] }),
   };
 }
 
@@ -499,7 +499,7 @@ function providerLimit(): ScenarioFixture {
     ],
     waiting: [
       {
-        project: "vowp",
+        project: "stackspirit",
         job: "ss-7-engine-models",
         code: "provider",
         detail: "deepseek concurrency cap is 2",
@@ -510,7 +510,7 @@ function providerLimit(): ScenarioFixture {
   });
   return {
     description: "quota limit with reset, provider waiting reason",
-    fleet: fleet({ capacity: cap, projects: [project("vowp", { jobs_by_state: {} })] }),
+    fleet: fleet({ capacity: cap, projects: [project("stackspirit", { jobs_by_state: {} })] }),
   };
 }
 
@@ -529,7 +529,7 @@ function supervisorDown(): ScenarioFixture {
         fail_streak: 7,
         version: "0.4.0",
       },
-      projects: [project("vowp", { jobs_by_state: { running: 1, ready: 2 } })],
+      projects: [project("stackspirit", { jobs_by_state: { running: 1, ready: 2 } })],
     }),
   };
 }
@@ -540,14 +540,14 @@ function staleCache(): ScenarioFixture {
     fleet: fleet({
       source: "cache",
       stale: true,
-      projects: [project("vowp", { jobs_by_state: { running: 2, ready: 1 } })],
+      projects: [project("stackspirit", { jobs_by_state: { running: 2, ready: 1 } })],
     }),
   };
 }
 
 function multiProject(): ScenarioFixture {
   const running = [
-    workerCard({ job_id: "ss-2-desktop-shell", project: "vowp", age_secs: 134 }),
+    workerCard({ job_id: "ss-2-desktop-shell", project: "stackspirit", age_secs: 134 }),
     workerCard({
       job_id: "nn-4-score",
       project: "northnoir",
@@ -556,20 +556,20 @@ function multiProject(): ScenarioFixture {
     }),
     workerCard({
       job_id: "asif-2-export",
-      project: "vowp-asif",
+      project: "stackspirit-asif",
       age_secs: 75,
       executor: null,
     }),
   ];
   return {
-    description: "vowp + northnoir + vowp-asif, project filtering",
+    description: "stackspirit + northnoir + stackspirit-asif, project filtering",
     fleet: fleet({
       running,
       capacity: capacity({ running: { runs: 3, ram_p90_bytes: 1.1 * GIB, cpu_p90_cores: 2.4 } }),
       projects: [
-        project("vowp", { jobs_by_state: { running: 1, ready: 2, done: 12 } }),
+        project("stackspirit", { jobs_by_state: { running: 1, ready: 2, done: 12 } }),
         project("northnoir", { jobs_by_state: { running: 1, ready: 1, done: 4 } }),
-        project("vowp-asif", {
+        project("stackspirit-asif", {
           state: "paused",
           paused_reason: "Owner paused the project.",
           jobs_by_state: { running: 1, ready: 1 },
@@ -585,10 +585,10 @@ function multiProject(): ScenarioFixture {
           }),
         ),
         ready: [
-          jobCard({ job_id: "ss-20-queue", project: "vowp" }),
-          jobCard({ job_id: "ss-21-queue", project: "vowp" }),
+          jobCard({ job_id: "ss-20-queue", project: "stackspirit" }),
+          jobCard({ job_id: "ss-21-queue", project: "stackspirit" }),
           jobCard({ job_id: "nn-5-queue", project: "northnoir" }),
-          jobCard({ job_id: "asif-3-queue", project: "vowp-asif" }),
+          jobCard({ job_id: "asif-3-queue", project: "stackspirit-asif" }),
         ],
         counts: { running: 3, ready: 4, review_fix: 0, parked_blocked: 0, done: 16 },
         queue_shown: 4,
@@ -608,7 +608,7 @@ function queueCap(): ScenarioFixture {
   return {
     description: "queue length 200, truncation label",
     fleet: fleet({
-      projects: [project("vowp", { jobs_by_state: { ready: 200 } })],
+      projects: [project("stackspirit", { jobs_by_state: { ready: 200 } })],
       lanes: lanes({
         ready: queue,
         counts: { running: 0, ready: 200, review_fix: 0, parked_blocked: 0, done: 0 },
@@ -624,7 +624,7 @@ function unknownStates(): ScenarioFixture {
     description: "new job state / harness value becomes Unknown",
     fleet: fleet({
       projects: [
-        project("vowp", {
+        project("stackspirit", {
           jobs_by_state: { quarantined: 1, ready: 1 },
         }),
       ],
@@ -633,11 +633,11 @@ function unknownStates(): ScenarioFixture {
         parked_blocked: [
           jobCard({
             job_id: "ss-41-quarantined",
-            title: "New state from a future VOWP",
+            title: "New state from a future StackSpirit",
             state: "quarantined",
             kind: "future-kind",
             reason: "unknown_state",
-            detail: "VOWP used a state this desktop does not know.",
+            detail: "StackSpirit used a state this desktop does not know.",
           }),
         ],
         counts: { running: 0, ready: 1, review_fix: 0, parked_blocked: 1, done: 0 },
@@ -663,7 +663,7 @@ function noAdvice(): ScenarioFixture {
           reason: "no advice yet",
         },
       }),
-      projects: [project("vowp", { jobs_by_state: {} })],
+      projects: [project("stackspirit", { jobs_by_state: {} })],
     }),
   };
 }
@@ -682,7 +682,7 @@ function diskDisagreement(): ScenarioFixture {
           state: "ok",
         },
       }),
-      projects: [project("vowp", { jobs_by_state: {} })],
+      projects: [project("stackspirit", { jobs_by_state: {} })],
     }),
   };
 }
@@ -747,7 +747,7 @@ function gateSnapshot(
 const ready = gateSnapshot(
   {
     state: "ready",
-    agent_protocol: "vowp-agent/1",
+    agent_protocol: "stackspirit-agent/1",
     node: "macbook",
     capabilities: ["node_card", "offload_status", "surface_start"],
     evidence: ["synthetic capability evidence"],
@@ -763,13 +763,13 @@ const ready = gateSnapshot(
 
 const waiting = gateSnapshot(
   {
-    state: "waiting_for_vowp_phase3",
+    state: "waiting_for_stackspirit_phase3",
     missing: ["local opencode app host", "surface bridge", "MCP proxy"],
     detected_version: "0.4.0",
-    evidence: ["vowp agent surface start --help: exit 2"],
+    evidence: ["stackspirit agent surface start --help: exit 2"],
   },
   {
-    state: "waiting_for_vowp_asif",
+    state: "waiting_for_stackspirit_asif",
     missing: ["v4-asif-core", "v4-asif-cli"],
     detected_version: "0.4.0",
     evidence: ["session export --format asif: exit 2"],
@@ -841,7 +841,7 @@ export function rawWithWarnings(): RawDocument {
   return {
     status: {
       snapshot: {
-        schema: "vowp-snapshot/1",
+        schema: "stackspirit-snapshot/1",
         version: 1,
         sequence: 4412,
         generated_at: NOW,
@@ -875,7 +875,7 @@ export function rawWithWarnings(): RawDocument {
       {
         path: "report.estimates",
         code: "truncated",
-        detail: "VOWP capped the estimate list; the view labels the truncation.",
+        detail: "StackSpirit capped the estimate list; the view labels the truncation.",
       },
     ],
     fetched_at: NOW,

@@ -14,11 +14,11 @@ daemon/Web smoke remain pending.
 
 | Surface | Scope in this release | State |
 |---|---|---|
-| **D1 `spirit-core`** | Host profiles, outbound SSH and host-key pinning, VOWP JSON parsing, view models, engine supervision. | Merged. |
+| **D1 `spirit-core`** | Host profiles, outbound SSH and host-key pinning, StackSpirit JSON parsing, view models, engine supervision. | Merged. |
 | **D2 desktop shell** | Tauri 2 host, `SpiritBridge`, host manager, connect/disconnect state. | Merged. |
 | **D3 fleet canvas** | VPS root, worker ring, running cards, five job lanes, capacity rail, inbox and session metadata. | Merged. |
-| **D4 engine onboarding** | Bundled pinned `opencode` sidecar as the StackSpirit Engine, runtime-verified included models, BYOK in the OS keychain, opt-in external harnesses, honest VOWP gate cards. | Merged; the D4 onboarding report is `done`. |
-| **W1 read-only Web** | `@stackspirit/web` shell over the VOWP daemon HTTP/SSE API, including the read-only job drawer and review/fix gate data. No writes and no browser token. | Merged. |
+| **D4 engine onboarding** | Bundled pinned `opencode` sidecar as the StackSpirit Engine, runtime-verified included models, BYOK in the OS keychain, opt-in external harnesses, honest StackSpirit gate cards. | Merged; the D4 onboarding report is `done`. |
+| **W1 read-only Web** | `@stackspirit/web` shell over the StackSpirit daemon HTTP/SSE API, including the read-only job drawer and review/fix gate data. No writes and no browser token. | Merged. |
 | **C1 `spirit` CLI** | Host, fleet, capacity, gates, engine status, JSON output, fixture mode, and typed exit codes over `spirit-core`. | Merged. |
 
 ### Versions and commit
@@ -82,7 +82,7 @@ marked as such.
 | CLI tests and build | `cargo test -p spirit-cli`; `cargo build -p spirit-cli` | `27 passed; 0 failed`; build exit `0`. | **worker-verified** | Re-run at `f1348e3`. |
 | CLI help and fixture reads | `cargo run -p spirit-cli -- --help`; `cargo run -p spirit-cli -- --fixtures fleet --json`; `--fixtures capacity --json`; `--fixtures gates --json` | Help lists `host`, `fleet`, `capacity`, `gates`, `engine`, `version`; all three fixture reads exit `0` and print JSON plus a `fixture data` banner on stderr. | **worker-verified** | Re-run at `f1348e3`. |
 | Shared UI | `npm test -w @stackspirit/ui` | `173 passed; 0 failed` in 17 files; `npm run build -w @stackspirit/ui` exit `0`. | **worker-verified** | Re-run at `f1348e3`; also inside the Docker check. |
-| Web bridge | `npm test -w @stackspirit/web`; Web Playwright projects | `73 passed; 0 failed` in 4 files; `10 passed` MockBridge browser tests. No live daemon was contacted. | **worker-verified** for unit and MockBridge e2e; **owner-run/manual pending** for a live `vowp-daemon` smoke | Re-run at `f1348e3`. |
+| Web bridge | `npm test -w @stackspirit/web`; Web Playwright projects | `73 passed; 0 failed` in 4 files; `10 passed` MockBridge browser tests. No live daemon was contacted. | **worker-verified** for unit and MockBridge e2e; **owner-run/manual pending** for a live `stackspirit-daemon` smoke | Re-run at `f1348e3`. |
 | macOS/Windows app, real keychain, GUI | `docs/OWNER-VERIFICATION.md` §2–§5 | Not run. No owner evidence rows exist. | **owner-run/manual — pending** | Checklist header records “not executed”. |
 
 The core test run includes the security, contract, gate, SSH, and store suites. The desktop
@@ -100,7 +100,7 @@ container.
   is a hard conflict, not an auto-accept. Source: `crates/spirit-core/src/ssh/`,
   `crates/spirit-core/src/host/`, D2/D3 commits.
 - **Fleet canvas.** The VPS root, worker-slot ring, running worker cards with harness and
-  provider/model badges, and the five job lanes render from the VOWP snapshot and queue
+  provider/model badges, and the five job lanes render from the StackSpirit snapshot and queue
   documents. Job cards open the shared job drawer. Source: `packages/spirit-ui/src/views/fleet/`,
   D3 commits.
 - **Capacity and storage rail.** Disk free versus the reserve floor, RAM available versus the
@@ -163,9 +163,9 @@ container.
   non-null `capacity`/`supervisor`; the Web app composes a Web-specific shell over
   `WebFleetView` and the shared prop-driven views instead of fabricating desktop fields. The
   nullable-field follow-up is recorded in `docs/WEB.md` §9.6.
-- **D5 `.asif.zip` sessions remain gated** on VOWP `v4-asif-core` and `v4-asif-cli`. The
+- **D5 `.asif.zip` sessions remain gated** on StackSpirit `v4-asif-core` and `v4-asif-cli`. The
   `AsifGate` stays disabled and `features.asif_actions` is false even if a probe says Ready.
-- **D6 local orchestrators remain gated** on VOWP Phase 2 (`v4-local-2e/2f/2g`) and Phase 3
+- **D6 local orchestrators remain gated** on StackSpirit Phase 2 (`v4-local-2e/2f/2g`) and Phase 3
   (`v4-local-3*`). The `LocalOrchestratorGate` stays disabled and
   `features.local_orchestrator_actions` is false.
 - **The standalone sessions drawer is not shipped.** Session metadata appears in the job drawer
@@ -224,8 +224,8 @@ Storage, live host flow, fixture scenarios, and exit codes are in
 npm run dev:web                               # preview via MockBridge when VITE_SPIRIT_MOCK=1
 ```
 
-For a live loopback daemon, the Vite dev server proxies `/api` to `VOWP_DAEMON_URL` while the
-browser uses the dev-server origin through `VITE_VOWP_DAEMON_URL`; the exact commands and the
+For a live loopback daemon, the Vite dev server proxies `/api` to `STACKSPIRIT_DAEMON_URL` while the
+browser uses the dev-server origin through `VITE_STACKSPIRIT_DAEMON_URL`; the exact commands and the
 same-origin requirement are in [`docs/WEB.md`](WEB.md) §9.1. Do not put a daemon token in either
 variable.
 
@@ -245,7 +245,7 @@ commit the fetched binary or its lock file.
   `crates/spirit-core/src/engine/keychain.rs`, D4 commits.
 - **No `.env` reads.** The repository contains no `.env` file and no StackSpirit source reads
   one; the core security test fails the build if `.env` appears in core source. The Web build
-  consumes the documented `VITE_*` variables and the `VOWP_DAEMON_URL` proxy target. Source:
+  consumes the documented `VITE_*` variables and the `STACKSPIRIT_DAEMON_URL` proxy target. Source:
   `crates/spirit-core/tests/security.rs`.
 - **No secret in logs, fixtures, or reports.** Logs are redacted and bounded; fixtures use
   documentation addresses and fake values; the repository secret scan is a release gate. The
@@ -255,7 +255,7 @@ commit the fetched binary or its lock file.
   the old and new fingerprints. Source: `crates/spirit-core/src/ssh/mod.rs`,
   `crates/spirit-core/src/ssh/known_hosts.rs`.
 - **Loopback-only engine and daemon.** The bundled engine starts on `127.0.0.1` with an
-  ephemeral port; the VOWP daemon is loopback-only and requires a documented same-origin
+  ephemeral port; the StackSpirit daemon is loopback-only and requires a documented same-origin
   reverse proxy for any browser deployment. No StackSpirit surface binds a public listener.
   Source: `crates/spirit-core/src/engine/process.rs`, `docs/WEB.md` §5.
 - **No browser token.** The read-only Web app has no token input, sends no `Authorization`
@@ -274,27 +274,27 @@ Required evidence before the Desktop MVP can be called owner-verified (all are *
 |---|---|---|
 | macOS build | M1–M7 | Redacted command output for `npm ci`, typecheck, lint, test, build, `npx tauri build --debug`, and a launched-window observation on macOS. |
 | Linux build path | L1 native or L2 container | Redacted native-build output, or the container `check`/`tauri-build` output; the worker’s container run in §2 is worker evidence, not owner sign-off. |
-| Functional smoke | F1–F10 | Add host, fingerprint confirmation, connect, fleet canvas, capacity rail, inbox, session metadata, disconnect/dimmed state, and the documented empty/unknown states against a real VOWP home. |
+| Functional smoke | F1–F10 | Add host, fingerprint confirmation, connect, fleet canvas, capacity rail, inbox, session metadata, disconnect/dimmed state, and the documented empty/unknown states against a real StackSpirit home. |
 | Engine/D4 smoke | E1–E6 | First-run branding, included-model selection, BYOK save/verify/delete through the real OS keychain, external harness scan, gate-card waiting/ready states, and re-probe while connected. |
 | Security | S1–S6 | No key in a log/URL/crash/fixture/report; changed host key is a hard block with old and new fingerprints; app-private `known_hosts`; no secret in a profile; VPS receives provider/model names only; no `.env` read. |
 | Windows (optional) | W1 | Build/launch result or `N/A (optional for this MVP)`. |
 
-**Web-specific status:** the Web e2e suite is **MockBridge-only**. No live `vowp-daemon` smoke
+**Web-specific status:** the Web e2e suite is **MockBridge-only**. No live `stackspirit-daemon` smoke
 evidence exists in this worktree or in the available reports. A live daemon smoke is
 **owner-run/manual and pending**; the MockBridge flows must not be recorded as live evidence.
 
 Sign-off is valid only when all required steps in §2.2–§5 and at least one Linux build path
 pass with redacted evidence and the app was run through the real Tauri bridge against a real
-VOWP home (not Preview data), or when a written exception records the exact blocker, what was
+StackSpirit home (not Preview data), or when a written exception records the exact blocker, what was
 attempted, the evidence, the owner/date, and the residual risk. Security checks S1–S3 are hard
 gates. Source: [`docs/OWNER-VERIFICATION.md`](OWNER-VERIFICATION.md) §7.
 
 ## 8. Open follow-ups
 
-1. **D5 live ASIF actions** — wait for VOWP `v4-asif-core` and `v4-asif-cli`; then prove
+1. **D5 live ASIF actions** — wait for StackSpirit `v4-asif-core` and `v4-asif-cli`; then prove
    `.asif.zip` export/import and the documented byte-count check (`docs/VOWP-CONTRACT.md`
    §11.2.2) before enabling `features.asif_actions`.
-2. **D6 local orchestrators** — wait for VOWP Phase 2 (`v4-local-2e/2f/2g`) and Phase 3
+2. **D6 local orchestrators** — wait for StackSpirit Phase 2 (`v4-local-2e/2f/2g`) and Phase 3
    (`v4-local-3*`); `features.local_orchestrator_actions` stays false until the app host,
    bridge, MCP proxy, orchestrator materialization, backfill, and local cache are proven.
 3. **Web capacity and supervisor routes** — `GET /api/v1/capacity` and `GET /api/v1/fleet`

@@ -21,7 +21,7 @@ only the product scripts that ship in the public tree.
 From the repository root, after building the binary:
 
 ```sh
-cargo build --release -p vowp-cli --bin vowp
+cargo build --release -p stackspirit-cli --bin vowp
 ./scripts/install.sh
 ```
 

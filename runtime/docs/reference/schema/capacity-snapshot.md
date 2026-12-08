@@ -227,6 +227,16 @@ Exported by `stackspirit schema CapacitySnapshot` and generated from the protoco
             "null"
           ]
         },
+        "disk_total_home_bytes": {
+          "default": null,
+          "description": "Total bytes of the filesystem that holds the home, when `df -Pk` reported it.\n\nAbsent on samples recorded before the column existed.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "interval_secs": {
           "description": "Sampling interval that produced this row.",
           "format": "uint64",

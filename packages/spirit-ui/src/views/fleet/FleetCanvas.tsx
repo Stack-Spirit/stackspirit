@@ -58,8 +58,8 @@ export function FleetCanvas({ onOpenHosts }: { onOpenHosts?: () => void }) {
           title="No fleet snapshot yet"
           body={
             connection.state === "connecting"
-              ? "Connecting to the host and reading its first VOWP snapshot…"
-              : "Connect a verified VOWP host to see its workers, capacity and job lanes."
+              ? "Connecting to the host and reading its first StackSpirit snapshot…"
+              : "Connect a verified StackSpirit host to see its workers, capacity and job lanes."
           }
           actionLabel={onOpenHosts ? "Open Hosts" : undefined}
           onAction={onOpenHosts}

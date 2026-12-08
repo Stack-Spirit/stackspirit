@@ -1,7 +1,7 @@
 # v0.2 acceptance — dogfood orchestrator (T5)
 
 This is the acceptance record for §13.3 card `v2-t5-dogfood`: the current
-orchestrator moves into a VOWP orchestrator session on the VPS home (§7.6) and
+orchestrator moves into a StackSpirit orchestrator session on the VPS home (§7.6) and
 runs the rest of the release from there. It is also the runbook for the live
 move.
 
@@ -16,14 +16,14 @@ first takeover/capsule fails unless the orchestrators root is added. The
 workaround is in this record; job `f-cwd-allow-orchestrator` fixed the gap
 (merged as `d86ca14`), and it is not hidden in the public claim.
 
-The automatable rehearsal covered, on a temporary VOWP home on the VPS:
+The automatable rehearsal covered, on a temporary StackSpirit home on the VPS:
 
-- creation of a real `opencode` orchestrator with `vowp orchestrator new` and
-  its desktop, phone and `vowp chat` join instructions (opencode v2.0.28);
+- creation of a real `opencode` orchestrator with `stackspirit orchestrator new` and
+  its desktop, phone and `stackspirit chat` join instructions (opencode v2.0.28);
 - seeding that session from the current orchestrator's handoff, saved status
-  and a `vowp session capsule` of a prior transcript;
-- the orchestrator answering through `vowp chat` and confirming the seed;
-- the orchestrator's `vowp mcp` server reading the fleet and adding a release
+  and a `stackspirit session capsule` of a prior transcript;
+- the orchestrator answering through `stackspirit chat` and confirming the seed;
+- the orchestrator's `stackspirit mcp` server reading the fleet and adding a release
   job, with the session/surface recorded as the actor;
 - the home supervisor running that job through gates and the merge queue, and
   the same session then reporting the live release view (two done jobs, the
@@ -42,24 +42,24 @@ The automatable rehearsal covered, on a temporary VOWP home on the VPS:
   built from the earlier `ce4de07`; the later `f-project-path-default` commits
   only default `project.path`, which the fixture pins explicitly, so the
   evidence is unchanged.
-- Binary under test: built with `cargo build -p vowp-cli --bin vowp`; it
-  reports `vowp 0.1.0` (the package version during the v0.2 pre-release), SHA-256
+- Binary under test: built with `cargo build -p stackspirit-cli --bin stackspirit`; it
+  reports `stackspirit 0.1.0` (the package version during the v0.2 pre-release), SHA-256
   `a210589c34887af515d1c18d36f4d8aecfad868b092be473c47f507e06f9e795`.
 - Host: Linux x86_64, kernel 6.8, 8 cores; the host also runs the night-shift
   jobs, so capacity observations below are real and intentionally conservative.
 - opencode: `opencode v2.0.28` (the version the S3 spike pinned). tmux 3.4.
-- Temporary home: `/tmp/opencode/t5-dogfood/vowp-home`. Private `HOME`
+- Temporary home: `/tmp/opencode/t5-dogfood/stackspirit-home`. Private `HOME`
   `/tmp/opencode/t5-dogfood/user-home`; private `TMUX_TMPDIR`
   `/tmp/opencode/t5-dogfood/tmux`; the tmux socket was
-  `vowp-b4751ee94b0c443d` (recorded by the home in `tmux-server`). `TMUX`,
-  `TMUX_PANE` and `VOWP_CONTROL_HOME` were unset; no default tmux server was
-  addressed. The real `~/.vowp` was not the home under test; every rehearsal
+  `stackspirit-b4751ee94b0c443d` (recorded by the home in `tmux-server`). `TMUX`,
+  `TMUX_PANE` and `STACKSPIRIT_CONTROL_HOME` were unset; no default tmux server was
+  addressed. The real `~/.stackspirit` was not the home under test; every rehearsal
   command passed the temporary home explicitly. (Other night jobs wrote
   unrelated projects there after this run; they are not part of this
   evidence.)
 - No real harness model turn or provider call was made by the rehearsal. The
   app host was the real opencode server; the executor was a deterministic CLI
-  stand-in that reads the real `vowp fleet status --json` for its answers.
+  stand-in that reads the real `stackspirit fleet status --json` for its answers.
 
 The rehearsal helper and its fixture live outside the repository in
 `/tmp/opencode/t5-dogfood`; nothing from them is committed. The seed includes
@@ -72,29 +72,29 @@ the private handoff file, so only sanitized excerpts appear here.
 A throwaway bootstrap checkout created the home:
 
 ```sh
-V=/path/to/vowp
+V=/path/to/stackspirit
 export HOME=/tmp/opencode/t5-dogfood/user-home
-export VOWP_HOME=/tmp/opencode/t5-dogfood/vowp-home
+export STACKSPIRIT_HOME=/tmp/opencode/t5-dogfood/stackspirit-home
 export TMUX_TMPDIR=/tmp/opencode/t5-dogfood/tmux
-unset TMUX TMUX_PANE VOWP_CONTROL_HOME
-mkdir -p "$HOME" "$VOWP_HOME" "$TMUX_TMPDIR"
+unset TMUX TMUX_PANE STACKSPIRIT_CONTROL_HOME
+mkdir -p "$HOME" "$STACKSPIRIT_HOME" "$TMUX_TMPDIR"
 
 cd /tmp/opencode/t5-dogfood/bootstrap
 git init -q -b main
 git -c user.name='T5 dogfood' -c user.email='t5@example.invalid' \
     commit -q --allow-empty -m 'bootstrap base'
-"$V" --home "$VOWP_HOME" init --name bootstrap --no-framework --quiet
-"$V" --home "$VOWP_HOME" project rm bootstrap --yes --quiet
+"$V" --home "$STACKSPIRIT_HOME" init --name bootstrap --no-framework --quiet
+"$V" --home "$STACKSPIRIT_HOME" project rm bootstrap --yes --quiet
 
 bash scripts/acceptance/fixtures/project.sh hello /tmp/opencode/t5-dogfood/projects/release \
     --name release
 cd /tmp/opencode/t5-dogfood/projects/release
-"$V" --home "$VOWP_HOME" project add "$PWD" --quiet
+"$V" --home "$STACKSPIRIT_HOME" project add "$PWD" --quiet
 ```
 
 The fixture is an ordinary git checkout with a local bare `origin` and a
 deterministic fake worker/verifier. The rehearsal added five fixture-only
-additions to its `vowp.toml`, all committed in the fixture (not in the product
+additions to its `stackspirit.toml`, all committed in the fixture (not in the product
 tree): `project.path` and `worktree_root` (the tested binary's session
 allow-list needs them; the later `f-project-path-default` commit defaults
 `project.path` from the checkout), a `cwd_allow` entry for the private
@@ -106,7 +106,7 @@ verifier prompt handling is the T0 fixture's existing fake worker.
 
 ```sh
 cd /tmp/opencode/t5-dogfood/projects/release
-"$V" --home "$VOWP_HOME" --project release orchestrator new \
+"$V" --home "$STACKSPIRIT_HOME" --project release orchestrator new \
     --name dogfood --app opencode --executor cli:t5-orchestrator
 ```
 
@@ -114,12 +114,12 @@ Output (the port and native session are the real ones from the run):
 
 ```text
 orchestrator dogfood (opencode, running) session 01M74Y7AA1C00NCVM2C454N7KR
-  directory: /tmp/opencode/t5-dogfood/vowp-home/orchestrators/dogfood
-  desktop: 1. On the control machine: vowp tunnel open 'dogfood' --remote-port 44253
-2. On the home: cd '/tmp/opencode/t5-dogfood/vowp-home/orchestrators/dogfood' && XDG_STATE_HOME='.../.opencode/state' 'opencode' pair
+  directory: /tmp/opencode/t5-dogfood/stackspirit-home/orchestrators/dogfood
+  desktop: 1. On the control machine: stackspirit tunnel open 'dogfood' --remote-port 44253
+2. On the home: cd '/tmp/opencode/t5-dogfood/stackspirit-home/orchestrators/dogfood' && XDG_STATE_HOME='.../.opencode/state' 'opencode' pair
 3. Open the one-time link it prints (5 minutes, single use) in the opencode desktop app, replacing its port with the tunnel's local port.
   phone: ssh -t <home-ssh-target> 'cd '\''.../orchestrators/dogfood'\'' && '\''opencode'\'' --server http://127.0.0.1:44253 --session '\''ses_e361c4c21ffeAlF5FLyyhi1jMB'\'''
-  chat: vowp chat 01M74Y7AA1C00NCVM2C454N7KR
+  chat: stackspirit chat 01M74Y7AA1C00NCVM2C454N7KR
 ```
 
 The app host was a real `opencode serve` process. The run's
@@ -130,7 +130,7 @@ resume that preserved the live `host.json` capture. The `38835` listener is
 `evidence/opencode-host.json` / `evidence/opencode-listener.txt`; it is not
 the stop/resume port. (`host.json` is removed by `orchestrator stop`, which is
 why the listener capture is kept separately.)
-`opencode pair` was not run (that is the owner's one-time step). `vowp
+`opencode pair` was not run (that is the owner's one-time step). `stackspirit
 orchestrator ls` reported:
 
 ```text
@@ -138,23 +138,23 @@ NAME                     APP          STATE      SESSION
 dogfood                  opencode     running    01M74Y7AA1C00NCVM2C454N7KR
 ```
 
-The orchestrator's `opencode.json` registered `vowp mcp` with the session,
+The orchestrator's `opencode.json` registered `stackspirit mcp` with the session,
 surface and `lease.token` path, and `AGENTS.md` contained the instructions
 template from `framework/templates/ORCHESTRATOR.md`.
 
 ### 3. Seed from the handoff, status and capsule
 
-The preceding transcript was created as a VOWP session, given two fake turns,
+The preceding transcript was created as a StackSpirit session, given two fake turns,
 and capped:
 
 ```sh
-OLD=$("$V" --home "$VOWP_HOME" --project release --json session new \
+OLD=$("$V" --home "$STACKSPIRIT_HOME" --project release --json session new \
     --title 'current orchestrator transcript' \
     --executor cli:t5-orchestrator --cwd "$PWD" | jq -r .id)
 printf '%s\n%s\n/quit\n' 'turn one of the previous transcript' \
     'turn two of the previous transcript' |
-  "$V" --home "$VOWP_HOME" --project release chat "$OLD"
-"$V" --home "$VOWP_HOME" --project release session capsule "$OLD" --print \
+  "$V" --home "$STACKSPIRIT_HOME" --project release chat "$OLD"
+"$V" --home "$STACKSPIRIT_HOME" --project release session capsule "$OLD" --print \
   > /tmp/opencode/t5-dogfood/seed/capsule.md
 ```
 
@@ -171,14 +171,14 @@ lease:
 ```sh
 tr '\n' ' ' < /tmp/opencode/t5-dogfood/seed/seed-prompt.md |
   { cat; printf '\n/quit\n'; } |
-  "$V" --home "$VOWP_HOME" --project release chat \
+  "$V" --home "$STACKSPIRIT_HOME" --project release chat \
      01M74Y7AA1C00NCVM2C454N7KR --takeover
 ```
 
 The session answered:
 
 ```text
-ACK. I am the VOWP orchestrator. I read the orchestrator handoff, the saved
+ACK. I am the StackSpirit orchestrator. I read the orchestrator handoff, the saved
 status and the capsule of the previous transcript. I will read the snapshot at
 the start of every turn, state what is running and waiting, propose a next step
 and wait for the owner before applying anything.
@@ -190,13 +190,13 @@ the takeover switch; the seed user message was
 written with `note: handoff` and the capsule text; the ACK is the first
 assistant event. This is the same session id the app and chat joins use.
 
-The capsule in this rehearsal came from a controlled VOWP transcript, not from
+The capsule in this rehearsal came from a controlled StackSpirit transcript, not from
 the outgoing orchestrator's private opencode transcript. There is no
-opencode-to-VOWP transcript import today; the live move must have the outgoing
-orchestrator write its own capsule/handoff (or use a future import). The VOWP
+opencode-to-StackSpirit transcript import today; the live move must have the outgoing
+orchestrator write its own capsule/handoff (or use a future import). The StackSpirit
 capsule, switch and seed mechanics exercised here are the same.
 
-The **single-line** step is not cosmetic. `vowp chat` reads one prompt per line;
+The **single-line** step is not cosmetic. `stackspirit chat` reads one prompt per line;
 sending the handoff as a multi-line block ran every line as a separate turn
 (observed in an earlier attempt: 1604 events and one turn per line). The live
 move must use the one-line form above or a future import command. See open item
@@ -204,17 +204,17 @@ move must use the one-line form above or a future import command. See open item
 
 ### 4. The orchestrator's MCP tools add a release job
 
-The orchestrator's `vowp mcp` server was driven with newline-delimited JSON-RPC
+The orchestrator's `stackspirit mcp` server was driven with newline-delimited JSON-RPC
 using the session, surface and token file written by `orchestrator new`:
 
 ```sh
-O="$VOWP_HOME/orchestrators/dogfood"
+O="$STACKSPIRIT_HOME/orchestrators/dogfood"
 S=$(jq -r .session_id "$O/orchestrator.json")
 SURF=$(jq -r .surface_id "$O/orchestrator.json")
 printf '%s\n%s\n' \
   '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t5","version":"1"}}}' \
   '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"fleet_status","arguments":{}}}' |
-  "$V" --home "$VOWP_HOME" --project release mcp \
+  "$V" --home "$STACKSPIRIT_HOME" --project release mcp \
       --session "$S" --surface "$SURF" --token-file "$O/lease.token"
 ```
 
@@ -245,9 +245,9 @@ this run did not re-run the refusal timing.
 
 ### 5. The release job runs and merges from the session
 
-The home supervisor was already running (`vowp up --detach` with the private
+The home supervisor was already running (`stackspirit up --detach` with the private
 `TMUX_TMPDIR`). It dispatched the job through the fixture worker and the real
-merge queue. The states were polled with `vowp job show t5-release-final
+merge queue. The states were polled with `stackspirit job show t5-release-final
 --json`; the job was created at `2026-11-11T09:15:16.809Z` and reached `done`
 at `2026-11-11T09:19:07.412Z` (3m51s on the loaded host). The fixture's local
 `origin/main` gained:
@@ -259,7 +259,7 @@ fdbfbc6 fixture: allow the orchestrator directory for capsule writes
 750a8fc fixture: check the capsule markers in the seed
 ```
 
-`vowp fleet status --json` then reported:
+`stackspirit fleet status --json` then reported:
 
 ```json
 {
@@ -280,7 +280,7 @@ A second chat turn, one line, was the orchestrator's status question:
 
 ```sh
 printf '%s\n/quit\n' 'T5 RELEASE STATUS' |
-  "$V" --home "$VOWP_HOME" --project release chat \
+  "$V" --home "$STACKSPIRIT_HOME" --project release chat \
      01M74Y7AA1C00NCVM2C454N7KR --takeover
 ```
 
@@ -304,14 +304,14 @@ reported the result.
 ### 7. Stop and resume keep the session
 
 ```sh
-"$V" --home "$VOWP_HOME" --project release orchestrator stop dogfood
-"$V" --home "$VOWP_HOME" --project release orchestrator resume dogfood
+"$V" --home "$STACKSPIRIT_HOME" --project release orchestrator stop dogfood
+"$V" --home "$STACKSPIRIT_HOME" --project release orchestrator resume dogfood
 ```
 
 `stop` wrote `stopped`, released the lease and kept the session. `resume`
 started the opencode host again on a new port (44253 → 38987, recorded in
 `evidence/orchestrator-stop-resume.txt`) and a new native opencode session,
-but the VOWP session id stayed `01M74Y7AA1C00NCVM2C454N7KR` and the `chat:`
+but the StackSpirit session id stayed `01M74Y7AA1C00NCVM2C454N7KR` and the `chat:`
 join stayed the same.
 
 ## Findings
@@ -322,31 +322,31 @@ The first takeover with a capsule on the rehearsal build failed:
 
 ```text
 capsule invalid after repair: refused: working directory
-/tmp/opencode/t5-dogfood/vowp-home/orchestrators/night is outside the allow-list
+/tmp/opencode/t5-dogfood/stackspirit-home/orchestrators/night is outside the allow-list
 ```
 
 `Orchestrator::create` puts the session cwd in
-`~/.vowp/orchestrators/<name>/`. At the time of the run the allow-list policy
+`~/.stackspirit/orchestrators/<name>/`. At the time of the run the allow-list policy
 existed in two copies: `SessionService::check_cwd` in
-`crates/vowp-core/src/session/service.rs` (used by `run_turn` and the capsule
+`crates/stackspirit-core/src/session/service.rs` (used by `run_turn` and the capsule
 writer) and a separate `check_cwd` in
-`crates/vowp-core/src/session/switch.rs` (the seeded switch and target-turn
+`crates/stackspirit-core/src/session/switch.rs` (the seeded switch and target-turn
 path). Both allowed only `project.path`, `project.worktree_root` and
 `[node].cwd_allow`, so a project-bound orchestrator's cwd was outside every
 default root. The `capsule invalid after repair` error above came from the
 switch copy.
 
 Job `f-cwd-allow-orchestrator` fixed it: branch commit `6603f0b`, merged as
-`d86ca14` ("core: allow the VOWP orchestrator root in session cwd checks").
+`d86ca14` ("core: allow the StackSpirit orchestrator root in session cwd checks").
 The two copies are now one shared `check_cwd` in
-`crates/vowp-core/src/session/service.rs`; both `SessionService::check_cwd`
+`crates/stackspirit-core/src/session/service.rs`; both `SessionService::check_cwd`
 and `session/switch.rs` call it, and the allowed roots include
-`<VOWP_HOME>/orchestrators`. Regression tests:
+`<STACKSPIRIT_HOME>/orchestrators`. Regression tests:
 `takeover_from_orchestrator_cwd_writes_valid_capsule`,
 `seeded_switch_from_orchestrator_cwd_is_allowed` and
-`takeover_from_outside_cwd_is_refused` in `crates/vowp-core/tests/switch.rs`,
+`takeover_from_outside_cwd_is_refused` in `crates/stackspirit-core/tests/switch.rs`,
 plus `run_turn_from_orchestrator_cwd_is_allowed` in
-`crates/vowp-core/tests/session_run.rs`.
+`crates/stackspirit-core/tests/session_run.rs`.
 
 The rehearsal binary predates the fix, so the rehearsal added the orchestrators
 root to the fixture's `[node].cwd_allow` and the next takeover succeeded. On a
@@ -359,9 +359,9 @@ separately.
 
 ### 2. Seeding a chat session is line-oriented (operational gotcha)
 
-`vowp chat` treats each line of stdin as one prompt. A handoff file pasted as
+`stackspirit chat` treats each line of stdin as one prompt. A handoff file pasted as
 many lines becomes many turns, which is slow and pollutes the session log. The
-one-line form (`tr '\n' ' '`) works and is used above. A future `vowp session
+one-line form (`tr '\n' ' '`) works and is used above. A future `stackspirit session
 import` or a `chat --prompt-file` that sends one turn would make the live move
 less error-prone; that is a follow-up, not a blocker.
 
@@ -374,14 +374,14 @@ verifier job waited with:
 waiting: swap growing 505 MiB/min
 ```
 
-`vowp capacity report` showed the `swap_growth` brake active while other night
+`stackspirit capacity report` showed the `swap_growth` brake active while other night
 jobs were running. The brake behaved as designed (it never killed a run). The
 rehearsal cancelled that job and used a no-review fixture job for the release
 action, so the review gate was **not re-run end to end in this card**. T2
 (`fleet-capacity.md`) used `--gates report,owns_respected` and T3
 (`surfaces.md`) covers the surface/write gate, so neither is review-gate
 evidence. The review gate's coverage is the gate tests in
-`crates/vowp-core/tests/gates_review.rs`:
+`crates/stackspirit-core/tests/gates_review.rs`:
 `review_gate_reads_verifier_report_verdict`,
 `review_gate_pending_when_no_verify_job_yet` and
 `review_gate_ignores_verifier_from_earlier_attempt`.
@@ -402,7 +402,7 @@ rehearsed here.
 ### 5. Owner joins were not run
 
 The Mac desktop app, the phone over SSH and the real app-to-app continuation
-need the owner's devices and a `vowp control init`/tunnel on the Mac. T3 already
+need the owner's devices and a `stackspirit control init`/tunnel on the Mac. T3 already
 proved the opencode transport and the lease refusal; this record does not
 re-claim them. The exact T5 joins are below.
 
@@ -416,11 +416,11 @@ rehearsal evidence is from the earlier `ce4de07` binary. This document records
 the rehearsal and the workspace gates at `e41459f`; later rebases did not
 re-run them.
 
-### 1. Move the current orchestrator into the live VOWP home
+### 1. Move the current orchestrator into the live StackSpirit home
 
 The outgoing orchestrator and the owner do this together, between jobs, on the
-VPS home that runs the release. The home must already have VOWP 0.2 and the
-VOWP project registered (`vowp project add <vowp-checkout>`). This is the
+VPS home that runs the release. The home must already have StackSpirit 0.2 and the
+StackSpirit project registered (`stackspirit project add <stackspirit-checkout>`). This is the
 dogfood move, not M1's production migration: M1 later keeps the same home with
 its own backup and rollback plan.
 
@@ -431,29 +431,29 @@ project config so the first takeover capsule can be written:
 
 ```toml
 [node]
-cwd_allow = ["/home/<user>/.vowp/orchestrators"]
+cwd_allow = ["/home/<user>/.stackspirit/orchestrators"]
 ```
 
-then re-register the checkout (`vowp project add <vowp-checkout>`) and commit
+then re-register the checkout (`stackspirit project add <stackspirit-checkout>`) and commit
 the config. Create the session and start the real app host:
 
 ```sh
-cd <vowp-checkout>
-vowp orchestrator new --name release --project <project> --app opencode \
+cd <stackspirit-checkout>
+stackspirit orchestrator new --name release --project <project> --app opencode \
     --executor opencode:deepseek/deepseek-flash#max
 ```
 
 The outgoing orchestrator writes `ORCHESTRATOR-SEED.md` with its handoff, its
 ACK/status and a capsule summary it writes of its opencode transcript, all on
 **one line** (or uses the one-line form below). There is no automated
-opencode-to-VOWP transcript import today (Finding 4), so the outgoing
+opencode-to-StackSpirit transcript import today (Finding 4), so the outgoing
 orchestrator supplies that summary. Then the new session is the only
 orchestrator:
 
 ```sh
 tr '\n' ' ' < ORCHESTRATOR-SEED.md |
   { cat; printf '\n/quit\n'; } |
-  vowp chat <session> --takeover
+  stackspirit chat <session> --takeover
 ```
 
 Expected result: the ACK in the session log, a capsule id on the switch, and
@@ -468,10 +468,10 @@ Use the join block printed by `orchestrator new`:
 
 ```sh
 # On the control machine (the Mac):
-vowp tunnel open release --remote-port <port>
+stackspirit tunnel open release --remote-port <port>
 
 # On the home, in the orchestrator directory:
-cd /home/<user>/.vowp/orchestrators/release
+cd /home/<user>/.stackspirit/orchestrators/release
 XDG_STATE_HOME=.../.opencode/state opencode pair
 
 # Open the printed one-time http://127.0.0.1:<port>/auth/connect/<code> link
@@ -488,23 +488,23 @@ appears in the live session; the phone check below sees it and its reply.
 
 ```sh
 ssh -t <home-ssh-target> \
-  'cd /home/<user>/.vowp/orchestrators/release && \
+  'cd /home/<user>/.stackspirit/orchestrators/release && \
    opencode --server http://127.0.0.1:<port> --session <ses_...>'
 # Send: owner phone turn
 ```
 
 Expected result: the terminal UI opens on the same native session; the laptop
 turn is visible; the phone turn appears in the desktop app. This is the phone's
-SSH app path, not a browser or a VOWP-specific app.
+SSH app path, not a browser or a StackSpirit-specific app.
 
 **Not run.**
 
 ### 4. The chat fallback on the same session
 
 ```sh
-ssh -t <home-ssh-target> 'vowp chat <session>'
+ssh -t <home-ssh-target> 'stackspirit chat <session>'
 # Or, on the home:
-vowp chat <session>
+stackspirit chat <session>
 ```
 
 Expected result: the same session, with the new turns visible; `/status` shows
@@ -522,10 +522,10 @@ read the fleet status, queue and inbox; report what is running, waiting and
 blocked; propose the next release step and wait for my yes
 ```
 
-Expected result: the orchestrator reads `vowp fleet status --json`,
-`vowp fleet queue --json` and `vowp fleet inbox --json` (or the equivalent MCP
+Expected result: the orchestrator reads `stackspirit fleet status --json`,
+`stackspirit fleet queue --json` and `stackspirit fleet inbox --json` (or the equivalent MCP
 tools), reports the actual times/state, and after the owner's explicit yes uses
-`vowp mcp`/the matching CLI to apply one action. The write must record the
+`stackspirit mcp`/the matching CLI to apply one action. The write must record the
 session/surface actor, as the rehearsal's `job_add` did.
 
 **Not run.**
@@ -550,7 +550,7 @@ Gate note: the full workspace check flaked once in
 `setup_verify_fixture_runs_twice_on_one_home` under parallel load. This is the
 known fixture flake recorded in `docs/roadmap.md` (item 12, "Make the second
 `setup verify` fixture run deterministic under load"); the isolated
-`cargo test -p vowp-cli --test setup_verify` target passes 11/11 and the full
+`cargo test -p stackspirit-cli --test setup_verify` target passes 11/11 and the full
 workspace passes in local reruns. It is not caused by this docs-only change.
 
 The only changed repository path is

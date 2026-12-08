@@ -40,7 +40,7 @@ async fn connect_maps_ssh_auth_to_exit_five_and_a_typed_error() {
 }
 
 #[tokio::test]
-async fn connect_maps_a_missing_vowp_binary_to_exit_five() {
+async fn connect_maps_a_missing_stackspirit_binary_to_exit_five() {
     let directory = tempfile::tempdir().expect("temp dir");
     let root = directory.path().join("stackspirit");
     let (add_env, _runner) = empty_env(&root);
@@ -48,7 +48,7 @@ async fn connect_maps_a_missing_vowp_binary_to_exit_five() {
 
     let runner = Arc::new(FakeCommandRunner::new(vec![CommandOutput::fail(
         127,
-        "vowp: command not found\n",
+        "stackspirit: command not found\n",
     )]));
     let env = env_with_runner(&root, runner);
     let (result, _out, _err) = run_cli(
@@ -56,9 +56,9 @@ async fn connect_maps_a_missing_vowp_binary_to_exit_five() {
         &env,
     )
     .await;
-    let error = result.expect_err("missing vowp must fail");
+    let error = result.expect_err("missing stackspirit must fail");
     assert_eq!(error.exit, 5);
-    assert_eq!(error.error.code, SpiritErrorCode::VowpMissing);
+    assert_eq!(error.error.code, SpiritErrorCode::StackspiritMissing);
 }
 
 #[tokio::test]
@@ -69,7 +69,7 @@ async fn connect_success_reports_a_connected_snapshot_and_marks_the_host() {
     let host = add_host(&add_env, "demo", "dev@example.com").await;
 
     let runner = Arc::new(FakeCommandRunner::new(vec![
-        CommandOutput::ok("vowp 0.4.0\n"),
+        CommandOutput::ok("stackspirit 0.4.0\n"),
         CommandOutput::ok(fleet_status_json()),
     ]));
     let env = env_with_runner(&root, runner);
@@ -129,7 +129,7 @@ async fn probe_success_passes_every_required_stage() {
     let host = add_host(&add_env, "demo", "dev@example.com").await;
 
     let runner = Arc::new(FakeCommandRunner::new(vec![
-        CommandOutput::ok("vowp 0.4.0\n"),
+        CommandOutput::ok("stackspirit 0.4.0\n"),
         CommandOutput::ok(fleet_status_json()),
     ]));
     let env = env_with_runner(&root, runner);
@@ -162,9 +162,9 @@ fn every_core_error_code_maps_to_a_documented_exit_code() {
         (SpiritErrorCode::SshUnavailable, 5),
         (SpiritErrorCode::Remote, 5),
         (SpiritErrorCode::RemoteTimeout, 5),
-        (SpiritErrorCode::VowpMissing, 5),
-        (SpiritErrorCode::VowpIncompatible, 5),
-        (SpiritErrorCode::VowpCommand, 5),
+        (SpiritErrorCode::StackspiritMissing, 5),
+        (SpiritErrorCode::StackspiritIncompatible, 5),
+        (SpiritErrorCode::StackspiritCommand, 5),
         (SpiritErrorCode::Parse, 5),
         (SpiritErrorCode::Keychain, 5),
         (SpiritErrorCode::Engine, 5),

@@ -32,7 +32,7 @@ export function JobCard({
       data-lane={lane}
       data-gate={job.gate ?? undefined}
       data-unknown-state={unknown ? "true" : undefined}
-      title={unknown ? `Unknown VOWP state: ${job.state}` : undefined}
+      title={unknown ? `Unknown StackSpirit state: ${job.state}` : undefined}
     >
       <span className="job-card__head">
         <span className="mono job-card__id">{job.job_id}</span>

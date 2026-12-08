@@ -1,4 +1,4 @@
-//! The server secret store: thin adapters over VOWP's `vowp secret` vault.
+//! The server secret store: thin adapters over StackSpirit's `stackspirit secret` vault.
 //!
 //! The renderer never receives a secret value back. `secrets_list` returns names, the
 //! last four characters and timestamps only; `secrets_set` takes the value out of the
@@ -6,13 +6,15 @@
 //! `{name,last4}`; `secrets_remove` returns only the name and the removed flag.
 //!
 //! The value is never put in argv, the environment, a log, an error hint or a Tauri
-//! event: core sends it over verified SSH stdin after VOWP's hidden prompt, and every
+//! event: core sends it over verified SSH stdin after StackSpirit's hidden prompt, and every
 //! rule (name grammar, value shape, `--yes`, pty transcript handling) lives in
 //! `spirit-core`.
 
 use serde::Deserialize;
 use spirit_core::engine::SecretString;
-use spirit_core::vowp::{SecretListView, SecretRemoveOutcome, SecretSetOutcome, SecretSetRequest};
+use spirit_core::stackspirit::{
+    SecretListView, SecretRemoveOutcome, SecretSetOutcome, SecretSetRequest,
+};
 use tauri::State;
 
 use crate::error::CommandResult;
@@ -25,13 +27,13 @@ use crate::state::AppState;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SecretSetInput {
-    /// The VOWP secret name (`^[A-Z][A-Z0-9_]{0,63}$`).
+    /// The StackSpirit secret name (`^[A-Z][A-Z0-9_]{0,63}$`).
     pub name: String,
     /// The secret value. Moved into zeroizing storage before any validation or SSH.
     pub value: String,
 }
 
-/// Reads `vowp --json secret ls` for the connected host.
+/// Reads `stackspirit --json secret ls` for the connected host.
 #[tauri::command]
 pub async fn secrets_list(state: State<'_, AppState>) -> CommandResult<SecretListView> {
     let client = state.client()?;
@@ -54,7 +56,7 @@ pub async fn secrets_set(
     client.secret_set(request).await
 }
 
-/// Removes one secret through `vowp secret rm NAME --yes`.
+/// Removes one secret through `stackspirit secret rm NAME --yes`.
 ///
 /// `--yes` is the core client's responsibility and is never omitted here.
 #[tauri::command]

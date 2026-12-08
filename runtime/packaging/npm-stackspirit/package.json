@@ -2,7 +2,7 @@
   "name": "stackspirit",
   "version": "0.5.1-dev",
   "private": true,
-  "description": "StackSpirit: local-first supervisor for AI coding agents (private build; also installs the legacy vowp commands)",
+  "description": "StackSpirit: local-first supervisor for AI coding agents (private build)",
   "keywords": [
     "ai",
     "agents",
@@ -31,9 +31,7 @@
   ],
   "bin": {
     "stackspirit": "bin/stackspirit.js",
-    "vowp": "bin/vowp.js",
-    "stackspirit-daemon": "bin/stackspirit-daemon.js",
-    "vowp-daemon": "bin/vowp-daemon.js"
+    "stackspirit-daemon": "bin/stackspirit-daemon.js"
   },
   "files": [
     "bin/",

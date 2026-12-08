@@ -10,7 +10,7 @@ Exported by `stackspirit schema PathRef` and generated from the protocol types i
 ```json
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "A project-relative path the agent resolves locally.\n\nThe wire form is one short string: `project:vowp`, `worktree:vowp/<job>` or\n`subdir:vowp/src`. Parsing rejects `..`, absolute paths, backslashes, NUL, an empty\nproject and an empty subdirectory, and normalises repeated `/` and `.` components.",
+  "description": "A project-relative path the agent resolves locally.\n\nThe wire form is one short string: `project:stackspirit`, `worktree:stackspirit/<job>` or\n`subdir:stackspirit/src`. Parsing rejects `..`, absolute paths, backslashes, NUL, an empty\nproject and an empty subdirectory, and normalises repeated `/` and `.` components.",
   "title": "PathRef",
   "type": "string"
 }

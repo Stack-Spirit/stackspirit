@@ -1,7 +1,7 @@
 # Encrypted-at-rest vault mode (v0.5)
 
 Status: **implemented** in v0.5 Slice 5. The backend is the `age` keyfile mode in
-`vowp-core::vault`; the non-interactive `vowp secret set --stdin` path and the storage mode in
+`stackspirit-core::vault`; the non-interactive `vowp secret set --stdin` path and the storage mode in
 `vowp secret ls --json` ship with it. `systemd-creds` is **not implemented** in this slice and
 must not be presented as shipped (see §8).
 
@@ -22,7 +22,7 @@ value is a configuration error, never a silent fallback.
 | **basic** | `basic` (or no file) | `~/.vowp/secrets/<NAME>`, mode 0600 | the runtime user | other Unix users, not the agent's own user |
 | **encrypted** | `encrypted` | `~/.vowp/secrets/encrypted/<NAME>`, mode 0600, age ciphertext | the runtime user | an offline copy of the home without `age.key` |
 
-`VaultMode` in `vowp-protocol` gains `Encrypted`, serialised as `encrypted`. `SecretInfo` is
+`VaultMode` in `stackspirit-protocol` gains `Encrypted`, serialised as `encrypted`. `SecretInfo` is
 unchanged: the wire metadata still contains only the name, last four characters and timestamps.
 
 ## 2. File layout
@@ -155,7 +155,7 @@ this note may claim otherwise.
 
 ## 9. Tests
 
-Hermetic integration tests live in `crates/vowp-core/tests/vault.rs` and use a temporary home,
+Hermetic integration tests live in `crates/stackspirit-core/tests/vault.rs` and use a temporary home,
 a fixed `FakeClock` and no network or tmux:
 
 - `encrypted_mode_round_trips_without_plaintext_on_disk`
@@ -165,8 +165,8 @@ a fixed `FakeClock` and no network or tmux:
 - `encrypted_mode_lists_and_redacts_without_exposing_values`
 - the extended `mode_file_is_read_and_unknown_values_are_refused`
 
-CLI coverage is in `crates/vowp-cli/src/cmd/secret.rs` (argument and stdin parsing),
-`crates/vowp-cli/tests/maint.rs` (`secret_set_stdin_and_ls_json_report_the_mode_without_values`,
+CLI coverage is in `crates/stackspirit-cli/src/cmd/secret.rs` (argument and stdin parsing),
+`crates/stackspirit-cli/tests/maint.rs` (`secret_set_stdin_and_ls_json_report_the_mode_without_values`,
 `secret_ls_json_is_an_object_and_rm_keeps_its_shape`,
-`secret_set_stdin_refuses_an_empty_value`) and `crates/vowp-cli/tests/control.rs`
+`secret_set_stdin_refuses_an_empty_value`) and `crates/stackspirit-cli/tests/control.rs`
 (`secret_set_stdin_routes_without_a_tty_and_keeps_the_tty_form`).

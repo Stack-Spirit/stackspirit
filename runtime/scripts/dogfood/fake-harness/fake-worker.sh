@@ -15,7 +15,7 @@
 # `crash-alpha`) writes `src/<id>.txt` and reads `src/<prefix>alpha.txt`, so the
 # crash phase can run the same graph in a second project.
 #
-# Prompt shapes come from crates/vowp-core/src/loops/l2_worker.rs and l3_verify.rs.
+# Prompt shapes come from crates/stackspirit-core/src/loops/l2_worker.rs and l3_verify.rs.
 # Planner/keeper prompts have no job report and are a deliberate no-op.
 #
 # Environment:

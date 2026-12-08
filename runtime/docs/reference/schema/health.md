@@ -15,7 +15,7 @@ Exported by `stackspirit schema Health` and generated from the protocol types in
       "type": "string"
     },
     "ProjectName": {
-      "description": "Project name slug, for example `vowp`.\n\n`_node` is the reserved project that owns project-less session runs.",
+      "description": "Project name slug, for example `stackspirit`.\n\n`_node` is the reserved project that owns project-less session runs.",
       "type": "string"
     },
     "Timestamp": {
@@ -51,7 +51,7 @@ Exported by `stackspirit schema Health` and generated from the protocol types in
       "type": "integer"
     },
     "version": {
-      "description": "Version of the running `vowp-daemon` binary.",
+      "description": "Version of the running `stackspirit-daemon` binary.",
       "type": "string"
     }
   },

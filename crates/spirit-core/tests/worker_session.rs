@@ -1,22 +1,22 @@
-//! `vowp session tail`: argv construction, event parsing and secret redaction.
+//! `stackspirit session tail`: argv construction, event parsing and secret redaction.
 
 use std::sync::Arc;
 
 use spirit_core::error::SpiritErrorCode;
 use spirit_core::ssh::command::CommandOutput;
 use spirit_core::ssh::{FakeCommandRunner, SshOptions, SshTarget};
-use spirit_core::vowp::{SshVowpClient, VowpClient};
+use spirit_core::stackspirit::{SshStackspiritClient, StackspiritClient};
 
 const SESSION: &str = "01JCF5WQ8ZK3M2V7N4P6R8T0AB";
 
-fn client(responses: Vec<CommandOutput>) -> (Arc<FakeCommandRunner>, SshVowpClient) {
+fn client(responses: Vec<CommandOutput>) -> (Arc<FakeCommandRunner>, SshStackspiritClient) {
     let fake = Arc::new(FakeCommandRunner::new(responses));
     let target = SshTarget::new("owner", "192.0.2.10", 2222).unwrap();
-    let client = SshVowpClient::new(
+    let client = SshStackspiritClient::new(
         fake.clone(),
         target,
         SshOptions::new("/tmp/opencode/known_hosts"),
-        Some("/srv/vowp".to_owned()),
+        Some("/srv/stackspirit".to_owned()),
     );
     (fake, client)
 }
@@ -41,7 +41,7 @@ async fn tail_runs_the_documented_command_with_from() {
     let command = calls[0].args.last().cloned().unwrap();
     assert!(
         command.contains(&format!(
-            "'stackspirit' '--home' '/srv/vowp' '--project' 'repo' '--json' 'session' 'tail' '--from' '2' '{SESSION}'"
+            "'stackspirit' '--home' '/srv/stackspirit' '--project' 'repo' '--json' 'session' 'tail' '--from' '2' '{SESSION}'"
         )),
         "{command}"
     );

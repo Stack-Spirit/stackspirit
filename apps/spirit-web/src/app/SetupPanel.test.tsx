@@ -29,7 +29,7 @@ describe("Web landing is account-first", () => {
     expect(
       screen.queryByRole("heading", { name: "Connect to the StackSpirit daemon" }),
     ).not.toBeInTheDocument();
-    expect(screen.queryByText(/VITE_VOWP_DAEMON_URL/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/VITE_STACKSPIRIT_DAEMON_URL/)).not.toBeInTheDocument();
   });
 
   it("reveals the daemon form and its technical detail only after the disclosure", async () => {
@@ -47,6 +47,6 @@ describe("Web landing is account-first", () => {
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Use this address" })).toBeInTheDocument();
     expect(screen.getByPlaceholderText(/the dev-server origin/i)).toBeInTheDocument();
-    expect(screen.getByText(/VITE_VOWP_DAEMON_URL/)).toBeInTheDocument();
+    expect(screen.getByText(/VITE_STACKSPIRIT_DAEMON_URL/)).toBeInTheDocument();
   });
 });

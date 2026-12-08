@@ -1,4 +1,4 @@
-//! One-step `vowp project add`: exact argv, path-free parsing, validation and gating.
+//! One-step `stackspirit project add`: exact argv, path-free parsing, validation and gating.
 
 use std::sync::Arc;
 
@@ -8,18 +8,18 @@ use spirit_core::host::{HostDraft, HostKeyPin, InMemoryHostStore, NewHostProfile
 use spirit_core::service::SpiritCore;
 use spirit_core::ssh::command::{CommandOutput, CommandSpec};
 use spirit_core::ssh::{FakeCommandRunner, SshOptions, SshTarget};
-use spirit_core::time::Timestamp;
-use spirit_core::vowp::{
-    MockVowpClient, ProjectAddRequest, ProjectSource, SshVowpClient, VowpClient,
-    parse_project_bootstrap,
+use spirit_core::stackspirit::{
+    MockStackspiritClient, ProjectAddRequest, ProjectSource, SshStackspiritClient,
+    StackspiritClient, parse_project_bootstrap,
 };
+use spirit_core::time::Timestamp;
 use spirit_core::wire::{OrchestratorApp, parse_capacity_report, parse_fleet_status};
 
 const HOME_PATH: &str = "/home/owner/projects/demo-app";
 
 fn bootstrap_json(with_orchestrator: bool) -> Vec<u8> {
     let orchestrator = if with_orchestrator {
-        r#"{"name":"demo-app-chat","session_id":"01JCF5WQ8ZK3M2V7N4P6R8T0AE","project":"demo-app","app":"chat","state":"running","node":null,"join":{"desktop":"d","phone":"p","chat":"vowp chat --agent --session 01JCF5WQ8ZK3M2V7N4P6R8T0AE"}}"#
+        r#"{"name":"demo-app-chat","session_id":"01JCF5WQ8ZK3M2V7N4P6R8T0AE","project":"demo-app","app":"chat","state":"running","node":null,"join":{"desktop":"d","phone":"p","chat":"stackspirit chat --agent --session 01JCF5WQ8ZK3M2V7N4P6R8T0AE"}}"#
     } else {
         "null"
     };
@@ -29,8 +29,8 @@ fn bootstrap_json(with_orchestrator: bool) -> Vec<u8> {
     .into_bytes()
 }
 
-fn ssh_client(runner: Arc<FakeCommandRunner>) -> SshVowpClient {
-    SshVowpClient::new(
+fn ssh_client(runner: Arc<FakeCommandRunner>) -> SshStackspiritClient {
+    SshStackspiritClient::new(
         runner,
         SshTarget::new("owner", "192.0.2.10", 22).unwrap(),
         SshOptions::new("/tmp/opencode/known_hosts"),
@@ -64,17 +64,18 @@ fn git_request(url: &str) -> ProjectAddRequest {
     }
 }
 
-fn fresh_mock() -> MockVowpClient {
-    let status =
-        parse_fleet_status(include_str!("../fixtures/vowp/fleet-status-fresh.json").as_bytes())
-            .unwrap()
-            .value;
-    let capacity = parse_capacity_report(
-        include_str!("../fixtures/vowp/capacity-report-full.json").as_bytes(),
+fn fresh_mock() -> MockStackspiritClient {
+    let status = parse_fleet_status(
+        include_str!("../fixtures/stackspirit/fleet-status-fresh.json").as_bytes(),
     )
     .unwrap()
     .value;
-    MockVowpClient::new(status, capacity)
+    let capacity = parse_capacity_report(
+        include_str!("../fixtures/stackspirit/capacity-report-full.json").as_bytes(),
+    )
+    .unwrap()
+    .value;
+    MockStackspiritClient::new(status, capacity)
 }
 
 fn core() -> SpiritCore {
@@ -96,8 +97,8 @@ fn host_input() -> NewHostProfile {
             label: "primary-vps".to_owned(),
             ssh: SshTarget::new("owner", "192.0.2.10", 22).unwrap(),
             identity_file: None,
-            vowp_home: None,
-            default_project: Some("vowp".to_owned()),
+            stackspirit_home: None,
+            default_project: Some("stackspirit".to_owned()),
         },
         host_key: HostKeyPin {
             algorithm: "ssh-ed25519".to_owned(),
@@ -212,10 +213,11 @@ async fn ssh_git_urls_without_a_password_are_allowed() {
 #[tokio::test]
 async fn missing_command_maps_to_not_supported() {
     for output in [
-        CommandOutput::fail(127, b"vowp: command not found".to_vec()),
+        CommandOutput::fail(127, b"stackspirit: command not found".to_vec()),
         CommandOutput::fail(2, b"error: unrecognized subcommand 'add'".to_vec()),
     ] {
-        let runner = Arc::new(FakeCommandRunner::new(vec![output]));
+        // An engine exit 127 is retried once with the user-bin PATH, so script both attempts.
+        let runner = Arc::new(FakeCommandRunner::new(vec![output.clone(), output]));
         let error = ssh_client(runner)
             .project_add(folder_request())
             .await
@@ -225,7 +227,7 @@ async fn missing_command_maps_to_not_supported() {
 }
 
 #[tokio::test]
-async fn vowp_project_add_errors_do_not_leak_the_clone_target() {
+async fn stackspirit_project_add_errors_do_not_leak_the_clone_target() {
     let clone_target = "/tmp/opencode/ss99-verify/demo-app";
     let document = format!(
         r#"{{"error":{{"hint":"remove {clone_target} first","kind":"conflict","message":"clone target {clone_target} already exists"}}}}"#

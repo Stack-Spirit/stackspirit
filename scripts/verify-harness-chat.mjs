@@ -4,7 +4,7 @@
 // Counterpart to scripts/verify-session-takeover.mjs. It is deliberately inert:
 //
 //   * --check reads repository files only. It never imports node:child_process,
-//     spawns a harness, vowp, the app or a shell, opens a socket, or reads .env,
+//     spawns a harness, stackspirit, the app or a shell, opens a socket, or reads .env,
 //     keychain, app data, tokens or a real harness binary.
 //   * --checklist prints the fixed §7.5 owner checklist. It does not execute it.
 //   * --help prints this usage block and the same inertness policy.
@@ -52,7 +52,7 @@ usage:
 
   node scripts/verify-harness-chat.mjs --help
 
-Inertness: this script never spawns a harness, VOWP, the app or a shell, opens a socket
+Inertness: this script never spawns a harness, StackSpirit, the app or a shell, opens a socket
 or reads .env, keychain, app data, tokens or a real harness binary.
 ${POLICY}`;
 
@@ -246,7 +246,7 @@ const CHECKLIST = `StackSpirit harness chat owner checklist
 docs/HARNESS-CHAT.md §7.5
 
 This is an OWNER-RUN checklist. This script printed it; it did not run any step, start a
-harness, spawn VOWP or the app, open a socket or read a secret. These checks remain unrun.
+harness, spawn StackSpirit or the app, open a socket or read a secret. These checks remain unrun.
 ${POLICY}
 The permission round-trip is implemented but unproven on a real harness; record what the UI shows.
 The Local chat is the target of this checklist; Setup is OpenCode and is not tested here.
@@ -316,7 +316,7 @@ function runCheck() {
   }
   console.log("");
   console.log(POLICY);
-  console.log("No harness, VOWP, app, shell, network, .env, keychain or app-data access was performed.");
+  console.log("No harness, StackSpirit, app, shell, network, .env, keychain or app-data access was performed.");
   console.log("");
   console.log(CHECKLIST);
   return failed.length > 0 ? 1 : 0;

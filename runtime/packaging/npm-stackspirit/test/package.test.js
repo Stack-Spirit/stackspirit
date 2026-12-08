@@ -16,9 +16,7 @@ test("package manifest is the private stackspirit package", () => {
   assert.equal(pkg.private, true, "a private variant must not be publishable by accident");
   assert.deepEqual(pkg.bin, {
     stackspirit: "bin/stackspirit.js",
-    vowp: "bin/vowp.js",
     "stackspirit-daemon": "bin/stackspirit-daemon.js",
-    "vowp-daemon": "bin/vowp-daemon.js",
   });
   assert.equal(pkg.license, "MIT");
   assert.equal(pkg.dependencies, undefined);
@@ -58,8 +56,6 @@ test("npm pack contains only the runtime files", () => {
       "README.md",
       "bin/stackspirit-daemon.js",
       "bin/stackspirit.js",
-      "bin/vowp-daemon.js",
-      "bin/vowp.js",
       "lib/download.js",
       "lib/install.js",
       "lib/launch.js",

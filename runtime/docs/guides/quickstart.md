@@ -43,17 +43,17 @@ git remote -v
 stackspirit init --name <your-project>
 ```
 
-`init` writes `vowp.toml`, the framework files and `.vowp/`, creates the project database under
-`~/.vowp/projects/<your-project>/project.db` and registers the project. The working tree should be
+`init` writes `stackspirit.toml`, the framework files and `.stackspirit/`, creates the project database under
+`~/.stackspirit/projects/<your-project>/project.db` and registers the project. The working tree should be
 clean and the remote should be one the home can fetch and push. Commit the generated files:
 
 ```sh
-printf '.vowp/\n' >> .gitignore
+printf '.stackspirit/\n' >> .gitignore
 git add -A
-git commit -m "chore: initialise VOWP"
+git commit -m "chore: initialise StackSpirit"
 ```
 
-For a repository that already has `vowp.toml`, register it without rewriting files:
+For a repository that already has `stackspirit.toml`, register it without rewriting files:
 
 ```sh
 stackspirit project add <your-repo>
@@ -64,7 +64,7 @@ The registry commands work from any directory on the home; a path passed to `pro
 on the home, not on the control machine.
 
 One command can clone, initialise, register and create the orchestrator. The clone lands in
-`<home-parent>/<name>`, where `<home-parent>` is the directory above `~/.vowp`:
+`<home-parent>/<name>`, where `<home-parent>` is the directory above `~/.stackspirit`:
 
 ```sh
 stackspirit project add --git <your-url> --init --orchestrator chat --json
@@ -84,7 +84,7 @@ the local UI connection document when you need one; see
 
 ## 3. Point the profiles at real executors
 
-Edit `vowp.toml` on the project branch. At minimum, every role needs a ladder rung your home can
+Edit `stackspirit.toml` on the project branch. At minimum, every role needs a ladder rung your home can
 actually run:
 
 ```toml
@@ -106,7 +106,7 @@ max_concurrent = 2
 
 `<your-provider>` is `claude` for Claude Code, the text before `/` for opencode, or the mapping name
 for a generic CLI. `[harnesses.<name>].env_pass` lists environment-variable **names** only; never put
-a value in `vowp.toml`. The full grammar and the generic-CLI form are in
+a value in `stackspirit.toml`. The full grammar and the generic-CLI form are in
 [Running a home on a VPS](vps.md#configure-profiles-and-harnesses).
 
 ## 4. See the fleet
@@ -120,7 +120,7 @@ stackspirit fleet status
 stackspirit fleet queue
 ```
 
-`stackspirit up` ensures `vowp-home` (the `board` and `capacity` windows) and one `vowp-<project>` session
+`stackspirit up` ensures `stackspirit-home` (the `board` and `capacity` windows) and one `stackspirit-<project>` session
 for every non-archived project (including paused ones), then detaches the supervisor. Run it from the
 home, or from a checkout to register that checkout on the way. `stackspirit up --foreground` is what the systemd unit runs; `--once` runs one tick
 for a smoke test.
@@ -128,7 +128,7 @@ for a smoke test.
 When an enrolled agent node is online, `stackspirit fleet status` adds a `cluster:` line with the pooled
 workers and summed RAM, CPU and free disk. A single home reports only its own capacity.
 
-`stackspirit up` also starts the loopback web window as a separate `vowp-daemon` child, prints
+`stackspirit up` also starts the loopback web window as a separate `stackspirit-daemon` child, prints
 `web window: http://127.0.0.1:<port>/`, and prints the control-machine command for that actual
 port:
 
@@ -145,10 +145,10 @@ machine (`stackspirit control init --name home <home-ssh-target>`), run the prin
 existing managed SSH forward is the only route; no public port is opened. `stackspirit down` stops the
 window together with the supervisor. The window serves one project: run `up` from that checkout,
 or pass `--project <name>`, when the home has several. If the daemon binary is not installed next
-to `vowp` or on `PATH`, `stackspirit up` warns and continues without the window; the supervisor is not
+to `stackspirit` or on `PATH`, `stackspirit up` warns and continues without the window; the supervisor is not
 optional.
 
-Reads need no token. The writes on the pages use the `VOWP_API_TOKEN` the supervisor inherited:
+Reads need no token. The writes on the pages use the `STACKSPIRIT_API_TOKEN` the supervisor inherited:
 set it in the environment that runs `stackspirit up`, enter it in the page's unlock panel, and the page
 keeps it in `sessionStorage` and never in the URL. It unlocks the inbox answer and session switch
 writes only.
@@ -230,7 +230,7 @@ stackspirit orchestrator ls
 
 For an app surface, use `--app opencode` or `--app claude-code`; the command prints the desktop,
 phone and `stackspirit chat` join instructions and writes only project-local configuration under
-`~/.vowp/orchestrators/<name>/`. It never edits your global app config. Use the printed session id:
+`~/.stackspirit/orchestrators/<name>/`. It never edits your global app config. Use the printed session id:
 
 ```sh
 stackspirit chat <session-id>

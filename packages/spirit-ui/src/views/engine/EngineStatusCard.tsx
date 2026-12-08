@@ -138,7 +138,7 @@ export function EngineStatusCard({
               </span>
               <span className="mono">{status.binary_path ?? "binary path unavailable"}</span>
               <span>StackSpirit Engine runs on opencode (MIT); see THIRD_PARTY_NOTICES.md.</span>
-              <span>Capability gate actions remain disabled until their VOWP phase ships.</span>
+              <span>Capability gate actions remain disabled until their StackSpirit phase ships.</span>
             </div>
           ) : null}
         </div>

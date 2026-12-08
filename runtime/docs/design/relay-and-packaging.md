@@ -16,7 +16,7 @@ the starting point, not the target:
 | npm | `packaging/npm-stackspirit` is `"private": true` and downloads a private archive in `postinstall` | Public `stackspirit` package plus four platform `optionalDependencies`; no install script |
 | PyPI | `packaging/pypi-stackspirit` is a private console-script launcher with a `Private :: Do Not Upload` classifier | Public `stackspirit` platform wheels; `uvx stackspirit` installs the matching wheel |
 | Release | `.github/workflows/release.yml` builds archives and a draft GitHub release; it publishes no package registry | The same draft gate, then OIDC trusted publishing to npm and PyPI; no long-lived registry token |
-| Remote access | `crates/vowp-agent/src/wss.rs` dials the owner's own TLS reverse proxy; there is no hosted relay | A machine dials `wss://relay.stackspirit.io` outbound; the relay routes an end-to-end encrypted channel |
+| Remote access | `crates/stackspirit-agent/src/wss.rs` dials the owner's own TLS reverse proxy; there is no hosted relay | A machine dials `wss://relay.stackspirit.io` outbound; the relay routes an end-to-end encrypted channel |
 | Machine identity | `node.key` is the v0.4 agent identity; no cloud identity exists | A separate `relay.key` Ed25519 identity; the private key never leaves the machine |
 | Cloud | none | `api.`, `relay.`, `app.` and `mcp.stackspirit.io`; Cloudflare Workers, Durable Objects and D1 |
 
@@ -101,7 +101,7 @@ These bind every slice.
 ### 2.1 Target layout
 
 The engine becomes the repository root. That keeps the existing Cargo workspace, the root
-`vowp-cli` package, the `include_str!` `framework/` files, `rust-toolchain.toml`, `scripts/release`
+`stackspirit-cli` package, the `include_str!` `framework/` files, `rust-toolchain.toml`, `scripts/release`
 and every current path exactly where they are. The UI repository is imported under `apps/`, so the
 UI keeps its own toolchain and the engine build does not acquire a second package manager.
 
@@ -258,7 +258,7 @@ fails CI. The release workflow repeats the check against the tag.
 ### 2.5 What stays where
 
 - The engine workspace stays at the root. Moving it into `engine/` would touch the root
-  `vowp-cli` package, its `include_str!` paths, the release archive layout and every documented
+  `stackspirit-cli` package, its `include_str!` paths, the release archive layout and every documented
   command for no user-visible benefit.
 - The UI keeps its own package manager and build. The engine never imports UI source; the only
   shared contract is the daemon `/api/v1` API and the relay client. If the desktop UI contains a
@@ -1736,7 +1736,7 @@ The API machine card and `relay.welcome` include the same list. A client tries a
 transport with a 3-second timeout, then falls back to the relay. The `RemoteFrame` and E2E handshake
 are transport-independent; Iroh carries the same `RelayDataFrame` bytes after a short stream
 handshake. No Iroh dependency is added in this design; the hook is the `transports` field plus a
-`RemoteTransport` trait in `vowp-agent`. Turning Iroh on is a later owner decision and a separate
+`RemoteTransport` trait in `stackspirit-agent`. Turning Iroh on is a later owner decision and a separate
 slice.
 
 ## 7. Contabo enrollment and the optional R2 backup
@@ -2047,13 +2047,13 @@ Every slice follows the repository rules:
 ### 9.2 Cross-language vectors
 
 The E2E implementation has one committed fixture,
-`crates/vowp-agent/tests/fixtures/relay-vectors.json`, with `test_only: true`. It contains a fixed
+`crates/stackspirit-agent/tests/fixtures/relay-vectors.json`, with `test_only: true`. It contains a fixed
 P-256 client key, P-256 machine key, nonces, ticket jti, transcript hash, `c2m`/`m2c` keys,
-plaintext, nonce, AAD and ciphertext. The Rust test (`crates/vowp-agent/tests/relay_vectors.rs`)
+plaintext, nonce, AAD and ciphertext. The Rust test (`crates/stackspirit-agent/tests/relay_vectors.rs`)
 and the TypeScript test read the same file and must produce byte-identical results. A change to the
 transcript, HKDF labels, nonce layout or AAD fails both tests. The fixture uses only test keys and
-is excluded from the published packages. The crypto test lives in `vowp-agent`, not
-`vowp-protocol`, so the pure-data crate does not acquire AES/P-256 dependencies.
+is excluded from the published packages. The crypto test lives in `stackspirit-agent`, not
+`stackspirit-protocol`, so the pure-data crate does not acquire AES/P-256 dependencies.
 
 ### 9.3 Test matrix
 
@@ -2092,7 +2092,7 @@ test` and the cross-language vectors. Every report states the exact commands and
 
 Seven slices. Slice 1 is the layout prerequisite; slices 2 and 3 can run in parallel after it;
 slice 4 follows 2 and 3; slice 5 follows 1 but must not run concurrently with slice 2 because both
-touch `crates/vowp-cli/src/cli.rs`; slice 6 follows 5; slice 7 follows 4 and 6. The supervisor's
+touch `crates/stackspirit-cli/src/cli.rs`; slice 6 follows 5; slice 7 follows 4 and 6. The supervisor's
 existing `owns` overlap rule serializes any pair that shares a path, including `cli.rs` and
 `docs/guides/relay.md`. Each slice is one job, commits on its own branch, never pushes and never
 publishes.
@@ -2109,7 +2109,7 @@ publishes.
 
 A later slice depends on an earlier slice's public types and endpoints; it does not change an
 earlier slice's files except where the shared CLI registration or docs index is named explicitly.
-The supervisor must serialize slices 5 → 6 → 7 because `crates/vowp-cli/src/cli.rs` and the relay
+The supervisor must serialize slices 5 → 6 → 7 because `crates/stackspirit-cli/src/cli.rs` and the relay
 docs are touched by more than one of them.
 
 ### 10.1 `v6-9-public-monorepo`
@@ -2202,12 +2202,12 @@ packages; prove `npx -y stackspirit` and `npx -y stackspirit mcp`.
 packaging/npm/**
 scripts/release/build-npm-packages.sh      (new)
 scripts/tests/npm.sh                       (new)
-crates/vowp-cli/src/mcp/mod.rs             (no-flag read-only mode)
-crates/vowp-cli/src/mcp/backend.rs
-crates/vowp-cli/src/mcp/tools.rs
-crates/vowp-cli/src/cmd/mcp.rs
-crates/vowp-cli/src/cli.rs
-crates/vowp-cli/tests/mcp.rs
+crates/stackspirit-cli/src/mcp/mod.rs             (no-flag read-only mode)
+crates/stackspirit-cli/src/mcp/backend.rs
+crates/stackspirit-cli/src/mcp/tools.rs
+crates/stackspirit-cli/src/cmd/mcp.rs
+crates/stackspirit-cli/src/cli.rs
+crates/stackspirit-cli/tests/mcp.rs
 ```
 
 **What changes.**
@@ -2369,32 +2369,32 @@ without Cloudflare; MCP and SSH are wired by slice 6.
 **Owns.**
 
 ```text
-crates/vowp-protocol/src/relay.rs          (new)
-crates/vowp-protocol/src/remote.rs         (new)
-crates/vowp-protocol/src/lib.rs
-crates/vowp-protocol/src/schema.rs
-crates/vowp-protocol/src/config.rs
-crates/vowp-protocol/tests/relay.rs        (new)
-crates/vowp-protocol/tests/schema.rs
-crates/vowp-protocol/tests/config.rs
-crates/vowp-agent/src/relay/mod.rs         (new)
-crates/vowp-agent/src/relay/auth.rs        (new)
-crates/vowp-agent/src/relay/crypto.rs      (new)
-crates/vowp-agent/src/relay/connector.rs   (new)
-crates/vowp-agent/src/relay/key.rs         (new)
-crates/vowp-agent/src/lib.rs
-crates/vowp-agent/Cargo.toml
-crates/vowp-agent/tests/relay.rs           (new)
-crates/vowp-agent/tests/relay_vectors.rs   (new)
-crates/vowp-agent/tests/fixtures/relay-vectors.json (new, test-only)
-crates/vowp-cli/src/cmd/relay.rs           (new)
-crates/vowp-cli/src/cmd/mod.rs
-crates/vowp-cli/src/cli.rs
-crates/vowp-cli/src/setup/commands.rs
-crates/vowp-cli/tests/relay.rs             (new)
-docs/design/crates/vowp-protocol.md
-docs/design/crates/vowp-agent.md
-docs/design/crates/vowp-cli.md
+crates/stackspirit-protocol/src/relay.rs          (new)
+crates/stackspirit-protocol/src/remote.rs         (new)
+crates/stackspirit-protocol/src/lib.rs
+crates/stackspirit-protocol/src/schema.rs
+crates/stackspirit-protocol/src/config.rs
+crates/stackspirit-protocol/tests/relay.rs        (new)
+crates/stackspirit-protocol/tests/schema.rs
+crates/stackspirit-protocol/tests/config.rs
+crates/stackspirit-agent/src/relay/mod.rs         (new)
+crates/stackspirit-agent/src/relay/auth.rs        (new)
+crates/stackspirit-agent/src/relay/crypto.rs      (new)
+crates/stackspirit-agent/src/relay/connector.rs   (new)
+crates/stackspirit-agent/src/relay/key.rs         (new)
+crates/stackspirit-agent/src/lib.rs
+crates/stackspirit-agent/Cargo.toml
+crates/stackspirit-agent/tests/relay.rs           (new)
+crates/stackspirit-agent/tests/relay_vectors.rs   (new)
+crates/stackspirit-agent/tests/fixtures/relay-vectors.json (new, test-only)
+crates/stackspirit-cli/src/cmd/relay.rs           (new)
+crates/stackspirit-cli/src/cmd/mod.rs
+crates/stackspirit-cli/src/cli.rs
+crates/stackspirit-cli/src/setup/commands.rs
+crates/stackspirit-cli/tests/relay.rs             (new)
+docs/design/crates/stackspirit-protocol.md
+docs/design/crates/stackspirit-agent.md
+docs/design/crates/stackspirit-cli.md
 docs/design/types.md
 docs/reference/schema/**
 ```
@@ -2405,7 +2405,7 @@ docs/reference/schema/**
   `MachineCapabilities`, `Jwk`, the close/error codes and the `[relay]` config table. The protocol
   types are pure data; no I/O.
 - Add the P-256/HKDF/AES-GCM channel implementation and the canonical transcript; add
-  `cargo add -p vowp-agent p256 aes-gcm hkdf base64`.
+  `cargo add -p stackspirit-agent p256 aes-gcm hkdf base64`.
 - Add `RelayKey` (a separate `relay.key`, not `node.key`), machine enrollment/credential/status
   files, the connector loop, heartbeat, reconnect and credential refresh.
 - Add `stackspirit relay enroll|status|run|rotate-key`; `run` discovers the loopback daemon through
@@ -2440,11 +2440,11 @@ fails if an unenabled channel is accepted.
 **Gates.**
 
 ```sh
-cargo test -p vowp-protocol --test relay
-cargo test -p vowp-protocol --test config
-cargo test -p vowp-agent --test relay
-cargo test -p vowp-agent --test relay_vectors
-cargo test -p vowp-cli --test relay
+cargo test -p stackspirit-protocol --test relay
+cargo test -p stackspirit-protocol --test config
+cargo test -p stackspirit-agent --test relay
+cargo test -p stackspirit-agent --test relay_vectors
+cargo test -p stackspirit-cli --test relay
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
@@ -2464,15 +2464,15 @@ cloudflare/api/**
 cloudflare/mcp/**
 apps/web/**
 apps/desktop/**                            (relay client integration only)
-crates/vowp-agent/src/relay/client.rs      (new; client-side transport)
-crates/vowp-cli/src/cmd/ssh.rs             (new)
-crates/vowp-cli/src/cmd/relay_proxy.rs     (new)
-crates/vowp-cli/src/cmd/mcp_remote.rs      (new)
-crates/vowp-cli/src/cmd/mod.rs
-crates/vowp-cli/src/cli.rs
-crates/vowp-cli/src/lib.rs
-crates/vowp-cli/tests/ssh.rs               (new)
-crates/vowp-cli/tests/relay_proxy.rs       (new)
+crates/stackspirit-agent/src/relay/client.rs      (new; client-side transport)
+crates/stackspirit-cli/src/cmd/ssh.rs             (new)
+crates/stackspirit-cli/src/cmd/relay_proxy.rs     (new)
+crates/stackspirit-cli/src/cmd/mcp_remote.rs      (new)
+crates/stackspirit-cli/src/cmd/mod.rs
+crates/stackspirit-cli/src/cli.rs
+crates/stackspirit-cli/src/lib.rs
+crates/stackspirit-cli/tests/ssh.rs               (new)
+crates/stackspirit-cli/tests/relay_proxy.rs       (new)
 docs/design/cloud-relay.md                 (new)
 docs/guides/relay.md                       (new)
 ```
@@ -2524,9 +2524,9 @@ pnpm --filter ./cloudflare/relay test
 pnpm --filter ./cloudflare/api test
 pnpm --filter ./cloudflare/mcp test
 pnpm --filter ./apps/web test
-cargo test -p vowp-cli --test ssh
-cargo test -p vowp-cli --test relay_proxy
-cargo test -p vowp-agent --test relay
+cargo test -p stackspirit-cli --test ssh
+cargo test -p stackspirit-cli --test relay_proxy
+cargo test -p stackspirit-agent --test relay
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace

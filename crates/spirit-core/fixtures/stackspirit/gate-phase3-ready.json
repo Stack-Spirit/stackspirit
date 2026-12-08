@@ -1,0 +1,58 @@
+{
+  "probed_at": "2026-11-14T12:00:00.000Z",
+  "local_orchestrator": {
+    "state": "ready",
+    "agent_protocol": "stackspirit-agent/1",
+    "node": "mac-studio",
+    "capabilities": [
+      "node_card",
+      "offload_status",
+      "surface_pair",
+      "surface_list",
+      "surface_revoke",
+      "surface_rotate",
+      "mcp_agent_socket",
+      "orchestrator_new_node",
+      "orchestrator_lifecycle",
+      "orchestrator_read",
+      "local_agent_connected",
+      "local_surface_pair",
+      "local_agent_run",
+      "backfill",
+      "local_path_map",
+      "local_cache"
+    ],
+    "evidence": [
+      "stackspirit node show --json: kind=agent status=active presence=online",
+      "stackspirit offload status --json: exit 0",
+      "stackspirit surface pair --help: exit 0",
+      "stackspirit surface rotate --help: exit 0",
+      "stackspirit mcp --help: exit 0",
+      "stackspirit orchestrator new --help: exit 0",
+      "stackspirit orchestrator ls --json: exit 0",
+      "stackspirit agent status --json: cache stats reported"
+    ]
+  },
+  "asif": {
+    "state": "waiting_for_stackspirit_asif",
+    "missing": [
+      "v4-asif-core",
+      "v4-asif-cli"
+    ],
+    "detected_version": "0.4.0",
+    "evidence": [
+      "session export --format asif: exit 2 (unsupported)"
+    ]
+  },
+  "local_agent": {
+    "state": "connected",
+    "node": "mac-studio",
+    "protocol": "stackspirit-agent/1",
+    "last_heartbeat": "2026-11-14T12:05:00.000Z",
+    "last_error": null
+  },
+  "features": {
+    "asif_actions": false,
+    "local_orchestrator_actions": true
+  }
+}

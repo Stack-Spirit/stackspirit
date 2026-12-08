@@ -29,10 +29,10 @@ describe("MockBridge virtual filesystem", () => {
     await bridge.fleet.refresh();
     const home = await bridge.files.list("~");
     expect(home.path).toBe("/home/owner");
-    expect(home.entries.map((entry) => entry.name)).toEqual(expect.arrayContaining(["stackspirit", "vowp", ".vowp", "notes.md"]));
-    const vowp = await bridge.files.list("~/.vowp");
-    expect(vowp.entries.map((entry) => entry.name)).toEqual(expect.arrayContaining(["vowp.db", "vowp.toml", "logs", "backups", "worktrees"]));
-    await expect(bridge.files.delete({ path: "~/.vowp/vowp.db" })).rejects.toMatchObject({ message: expect.stringMatching(/^protected_path/) });
+    expect(home.entries.map((entry) => entry.name)).toEqual(expect.arrayContaining(["stackspirit", ".stackspirit", "notes.md"]));
+    const stackspirit = await bridge.files.list("~/.stackspirit");
+    expect(stackspirit.entries.map((entry) => entry.name)).toEqual(expect.arrayContaining(["stackspirit.db", "stackspirit.toml", "logs", "backups", "worktrees"]));
+    await expect(bridge.files.delete({ path: "~/.stackspirit/stackspirit.db" })).rejects.toMatchObject({ message: expect.stringMatching(/^protected_path/) });
     await expect(bridge.files.delete({ path: "~" , confirm_protected: true })).rejects.toMatchObject({ code: "refused" });
     expect((await bridge.files.preview("~/stackspirit/.env")).masked).toBe(true);
     expect((await bridge.files.preview("~/stackspirit/.env", true)).text).toContain("EXAMPLE_VALUE");
@@ -49,9 +49,9 @@ describe("RemoteFilesView", () => {
     expect(within(nav).getByText("live database")).toBeInTheDocument();
 
     await user.click(within(nav).getByRole("button", { name: /StackSpirit Home/ }));
-    await screen.findByRole("table", { name: /\.vowp/ });
-    expect(screen.getByTestId("file-row-vowp.db")).toBeInTheDocument();
-    expect(screen.getByTestId("file-row-vowp.db")).toHaveTextContent("Live StackSpirit path");
+    await screen.findByRole("table", { name: /\.stackspirit/ });
+    expect(screen.getByTestId("file-row-stackspirit.db")).toBeInTheDocument();
+    expect(screen.getByTestId("file-row-stackspirit.db")).toHaveTextContent("Live StackSpirit path");
 
     const project = fleet.projects[0]?.name;
     expect(project).toBeTruthy();
@@ -68,7 +68,7 @@ describe("RemoteFilesView", () => {
     const user = userEvent.setup();
     await user.click(within(screen.getByTestId("file-row-README.md")).getByRole("button", { name: "README.md" }));
     const preview = await screen.findByTestId("file-preview");
-    await within(preview).findByText("Desktop control room for VOWP.");
+    await within(preview).findByText("Desktop control room for StackSpirit.");
 
     await user.click(within(screen.getByTestId("file-row-.env")).getByRole("button", { name: ".env" }));
     expect(await screen.findByTestId("masked-preview")).toHaveTextContent(MASKED_TEXT);
@@ -100,38 +100,38 @@ describe("RemoteFilesView", () => {
     await user.click(screen.getByRole("menuitem", { name: "Move…" }));
     const destination = screen.getByLabelText("Destination folder");
     await user.clear(destination);
-    await user.type(destination, "~/vowp");
+    await user.type(destination, "~/stackspirit");
     await user.click(screen.getByRole("button", { name: "Move" }));
     await waitFor(() => expect(screen.queryByTestId("file-row-archive")).not.toBeInTheDocument());
-    expect((await bridge.files.list("~/vowp")).entries.map((entry) => entry.name)).toContain("archive");
+    expect((await bridge.files.list("~/stackspirit")).entries.map((entry) => entry.name)).toContain("archive");
   });
 
   it("moves a row dropped onto a folder", async () => {
     const { bridge } = await mount();
     const note = screen.getByTestId("file-row-notes.md");
-    const folder = screen.getByTestId("file-row-vowp");
+    const folder = screen.getByTestId("file-row-stackspirit");
     fireEvent.dragStart(note);
     fireEvent.dragOver(folder);
     fireEvent.drop(folder);
     await waitFor(() => expect(screen.queryByTestId("file-row-notes.md")).not.toBeInTheDocument());
-    expect((await bridge.files.list("~/vowp")).entries.map((entry) => entry.name)).toContain("notes.md");
+    expect((await bridge.files.list("~/stackspirit")).entries.map((entry) => entry.name)).toContain("notes.md");
   });
 
-  it("asks for the seatbelt before deleting vowp.db and does nothing on cancel", async () => {
-    const { bridge } = await mount("~/.vowp");
+  it("asks for the seatbelt before deleting stackspirit.db and does nothing on cancel", async () => {
+    const { bridge } = await mount("~/.stackspirit");
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "Actions for vowp.db" }));
+    await user.click(screen.getByRole("button", { name: "Actions for stackspirit.db" }));
     await user.click(screen.getByRole("menuitem", { name: "Delete" }));
     await user.click(screen.getByRole("button", { name: "Delete" }));
     expect(await screen.findByTestId("seatbelt-text")).toHaveTextContent(SEATBELT_TEXT);
     await user.click(screen.getByRole("button", { name: "Cancel" }));
-    expect((await bridge.files.list("~/.vowp")).entries.map((entry) => entry.name)).toContain("vowp.db");
+    expect((await bridge.files.list("~/.stackspirit")).entries.map((entry) => entry.name)).toContain("stackspirit.db");
 
-    await user.click(screen.getByRole("button", { name: "Actions for vowp.db" }));
+    await user.click(screen.getByRole("button", { name: "Actions for stackspirit.db" }));
     await user.click(screen.getByRole("menuitem", { name: "Delete" }));
     await user.click(screen.getByRole("button", { name: "Delete" }));
     await user.click(await screen.findByRole("button", { name: "Continue anyway" }));
-    await waitFor(() => expect(screen.queryByTestId("file-row-vowp.db")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByTestId("file-row-stackspirit.db")).not.toBeInTheDocument());
   });
 
   it("renders Markdown without injecting HTML", () => {

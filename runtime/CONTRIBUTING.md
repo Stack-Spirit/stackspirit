@@ -33,7 +33,7 @@ reports only whether the **name** is present.
 ```sh
 cargo build --workspace
 cargo test --workspace
-cargo run -p vowp-cli --bin vowp -- --version
+cargo run -p stackspirit-cli --bin vowp -- --version
 ```
 
 The last command prints `vowp <version>`, with `<version>` taken from the workspace `Cargo.toml`.

@@ -150,8 +150,75 @@ Exported by `stackspirit schema FleetQueueRow` and generated from the protocol t
       ]
     },
     "ProjectName": {
-      "description": "Project name slug, for example `vowp`.\n\n`_node` is the reserved project that owns project-less session runs.",
+      "description": "Project name slug, for example `stackspirit`.\n\n`_node` is the reserved project that owns project-less session runs.",
       "type": "string"
+    },
+    "QueueWait": {
+      "description": "A typed wait reason for one queued job. Safe to show: it names jobs and providers, never paths.",
+      "properties": {
+        "detail": {
+          "description": "Optional safe text, such as the overlapping glob patterns.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kind": {
+          "$ref": "#/$defs/QueueWaitKind",
+          "description": "What kind of hold this is."
+        },
+        "with": {
+          "description": "Jobs or providers involved (blockers, unmet dependencies, limited provider).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "type": "object"
+    },
+    "QueueWaitKind": {
+      "description": "The concrete reason the dispatcher is holding a queued job.",
+      "oneOf": [
+        {
+          "const": "slots",
+          "description": "No idle worker (or verifier) slot.",
+          "type": "string"
+        },
+        {
+          "const": "owns",
+          "description": "A running job holds overlapping `owns` globs.",
+          "type": "string"
+        },
+        {
+          "const": "deps",
+          "description": "Upstream `needs` are not done yet.",
+          "type": "string"
+        },
+        {
+          "const": "provider",
+          "description": "The executor provider has no free concurrent session.",
+          "type": "string"
+        },
+        {
+          "const": "profile",
+          "description": "The job's profile is not configured.",
+          "type": "string"
+        },
+        {
+          "const": "limit",
+          "description": "Every usable provider is in a limit cooldown.",
+          "type": "string"
+        },
+        {
+          "const": "capacity",
+          "description": "Capacity admission (RAM/CPU) is holding the job.",
+          "type": "string"
+        }
+      ]
     },
     "Role": {
       "description": "The role a profile and its runs serve.",
@@ -180,7 +247,7 @@ Exported by `stackspirit schema FleetQueueRow` and generated from the protocol t
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "One row of `vowp fleet queue --json`.",
+  "description": "One row of `stackspirit fleet queue --json`.",
   "properties": {
     "age_secs": {
       "description": "Age in seconds.",
@@ -216,6 +283,17 @@ Exported by `stackspirit schema FleetQueueRow` and generated from the protocol t
     "title": {
       "description": "Job title.",
       "type": "string"
+    },
+    "wait_reason": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/QueueWait"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Typed reason the dispatcher is holding this job. Absent in older builds."
     },
     "waiting_reason": {
       "description": "Last admission or brake reason.",

@@ -1,13 +1,13 @@
-//! The VOWP local-orchestrator endpoint resolver for `global`/`project` chat.
+//! The StackSpirit local-orchestrator endpoint resolver for `global`/`project` chat.
 //!
-//! `vowp agent orchestrator endpoint <NAME> --json` is the only source of the loopback
+//! `stackspirit agent orchestrator endpoint <NAME> --json` is the only source of the loopback
 //! endpoint and native session for a Local orchestrator session. The resolver runs it with
 //! an argv array (never a shell), a bounded timeout and a minimal child environment that
-//! carries no inherited secret. The document's URL, host, port, auth value, VOWP session id
+//! carries no inherited secret. The document's URL, host, port, auth value, StackSpirit session id
 //! and native session id stay core-only: no `Debug`, error, log or serialized chat value
 //! carries them.
 //!
-//! VOWP 0.5.1 also reports cooperative ownership (`owner`) and this caller's writability
+//! StackSpirit 0.5.1 also reports cooperative ownership (`owner`) and this caller's writability
 //! (`access`). The resolver keeps only the display-safe owner fields and drops surface
 //! identity, log identity, epoch and lease timestamps; an absent or unknown `access`
 //! value is treated as `read_only`.
@@ -24,7 +24,7 @@ use zeroize::Zeroizing;
 use crate::engine::chat::model::{ChatOwnershipView, ChatWriterReason};
 use crate::error::{SpiritError, SpiritErrorCode};
 
-/// The bounded budget for the local `vowp agent orchestrator endpoint` read.
+/// The bounded budget for the local `stackspirit agent orchestrator endpoint` read.
 ///
 /// The command only reads private files on this Mac; a slower answer is treated as a
 /// typed `chat_not_configured` failure rather than a hang.
@@ -39,12 +39,12 @@ const WATCH_TIMEOUT: Duration = Duration::from_secs(5);
 /// The largest endpoint document this resolver accepts.
 const MAX_ENDPOINT_DOCUMENT: usize = 64 * 1024;
 
-/// A loopback address accepted from VOWP.
+/// A loopback address accepted from StackSpirit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum LoopbackHost {
-    /// `127.0.0.1`, the canonical form VOWP reports.
+    /// `127.0.0.1`, the canonical form StackSpirit reports.
     V4,
-    /// `[::1]`, accepted only when VOWP reports it explicitly.
+    /// `[::1]`, accepted only when StackSpirit reports it explicitly.
     V6,
 }
 
@@ -96,7 +96,7 @@ impl fmt::Debug for LoopbackAuth {
 
 /// One validated Local orchestrator endpoint.
 ///
-/// It is core-only. The `Debug` impl redacts the host, port, VOWP session id, native
+/// It is core-only. The `Debug` impl redacts the host, port, StackSpirit session id, native
 /// session id and auth value so an accidental `{:?}` cannot leak them.
 #[derive(Clone)]
 pub struct ResolvedEndpoint {
@@ -110,29 +110,29 @@ pub struct ResolvedEndpoint {
     pub(crate) location: String,
     /// Node that runs the app, when reported (safe metadata).
     pub(crate) node: Option<String>,
-    /// Lifecycle state reported by VOWP (safe metadata).
+    /// Lifecycle state reported by StackSpirit (safe metadata).
     pub(crate) state: String,
     /// Loopback host; core-only.
     pub(crate) host: LoopbackHost,
     /// Loopback port; core-only.
     pub(crate) port: u16,
-    /// Native OpenCode session to attach to, when VOWP reports one; core-only.
+    /// Native OpenCode session to attach to, when StackSpirit reports one; core-only.
     ///
     /// `None` tells the chat transport to discover the host's newest session instead
     /// of creating a new one.
     pub(crate) native_session_id: Option<String>,
-    /// Display-only cooperative owner reported by VOWP, when one is held.
+    /// Display-only cooperative owner reported by StackSpirit, when one is held.
     ///
     /// Only the safe display fields survive parsing; surface identity, log identity,
     /// epoch and lease timestamps never reach a view or an error.
     pub(crate) owner: Option<SessionOwnerWire>,
     /// Whether this caller may write to the surface. Absent documents are read-only.
     pub(crate) access: EndpointAccessWire,
-    /// Private orchestrator workspace reported by VOWP, when it provides one; core-only.
+    /// Private orchestrator workspace reported by StackSpirit, when it provides one; core-only.
     ///
-    /// The current VOWP endpoint document does not carry this field. It is accepted
+    /// The current StackSpirit endpoint document does not carry this field. It is accepted
     /// forward-compatibly so the transport can send the `x-opencode-directory` header
-    /// as soon as VOWP reports the workspace.
+    /// as soon as StackSpirit reports the workspace.
     pub(crate) workspace: Option<PathBuf>,
     /// Optional loopback credential; core-only.
     pub(crate) auth: Option<LoopbackAuth>,
@@ -158,10 +158,10 @@ impl fmt::Debug for ResolvedEndpoint {
     }
 }
 
-/// The injected VOWP endpoint boundary.
+/// The injected StackSpirit endpoint boundary.
 ///
-/// Production uses [`VowpEndpointResolver`]; tests may supply a fake resolver, while the
-/// integration tests exercise the real command against a fake `vowp` on `PATH`.
+/// Production uses [`StackspiritEndpointResolver`]; tests may supply a fake resolver, while the
+/// integration tests exercise the real command against a fake `stackspirit` on `PATH`.
 #[async_trait]
 pub trait ChatEndpointResolver: Send + Sync {
     /// Resolves the local endpoint for one orchestrator name.
@@ -174,23 +174,121 @@ pub trait ChatEndpointResolver: Send + Sync {
         name: &str,
         expected_session_id: Option<&str>,
     ) -> Result<ResolvedEndpoint, SpiritError>;
+
+    /// Reads the user/assistant turns the home mirrored for `session_id` (ss-240), oldest
+    /// first. Best effort: any failure, or a resolver with no home, is an empty list.
+    async fn mirrored_history(&self, _session_id: &str) -> Vec<MirroredMessage> {
+        Vec::new()
+    }
+
+    /// Best-effort `stackspirit --json session compact <id>` on the gateway so the
+    /// Universal Session capsule follows an app-side compaction. A resolver with no
+    /// gateway, or a remote CLI without the subcommand, is silently a no-op.
+    async fn compact_session(&self, _session_id: &str) {}
 }
 
-/// The minimal, non-secret child environment every local VOWP command receives.
+/// One user or assistant message from the home `session_events` mirror.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MirroredMessage {
+    /// Stable monotonic Home sequence number, when reported.
+    pub seq: Option<u64>,
+    /// The app-side id the `native_events` index maps to this event, when reported.
+    pub native_id: Option<String>,
+    /// True for a user message, false for an assistant message.
+    pub user: bool,
+    /// The message text.
+    pub text: String,
+    /// Event time as RFC 3339, when reported.
+    pub at: Option<String>,
+}
+
+/// The largest `session tail` document the mirrored-history read accepts.
+const MAX_HISTORY_DOCUMENT: usize = 4 * 1024 * 1024;
+
+/// Parses `stackspirit --json session tail` output into mirrored user/assistant messages.
+pub(crate) fn parse_mirrored_history(stdout: &[u8]) -> Vec<MirroredMessage> {
+    let text = String::from_utf8_lossy(stdout);
+    let trimmed = text.trim();
+    let mut rows: Vec<serde_json::Value> = Vec::new();
+    if let Ok(value) = serde_json::from_str::<serde_json::Value>(trimmed) {
+        match value {
+            serde_json::Value::Array(items) => rows = items,
+            serde_json::Value::Object(map) => match map.get("events") {
+                Some(serde_json::Value::Array(items)) => rows = items.clone(),
+                _ if map.contains_key("seq") => rows.push(serde_json::Value::Object(map)),
+                _ => {}
+            },
+            _ => {}
+        }
+    } else {
+        rows.extend(
+            trimmed
+                .lines()
+                .filter_map(|line| serde_json::from_str(line).ok()),
+        );
+    }
+    let mut indexed: Vec<(u64, MirroredMessage)> = Vec::new();
+    for row in &rows {
+        let kind = row
+            .get("type")
+            .or_else(|| row.get("kind"))
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_default();
+        let user = match kind {
+            "user.message" => true,
+            "assistant.message" => false,
+            _ => continue,
+        };
+        let payload = row.get("payload").unwrap_or(&serde_json::Value::Null);
+        let Some(body) = payload
+            .get("text")
+            .and_then(serde_json::Value::as_str)
+            .filter(|body| !body.trim().is_empty())
+        else {
+            continue;
+        };
+        let native_id = row
+            .get("native_id")
+            .or_else(|| payload.get("native_id"))
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_owned);
+        let at = row
+            .get("ts")
+            .or_else(|| row.get("at"))
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_owned);
+        let explicit_seq = row.get("seq").and_then(serde_json::Value::as_u64);
+        let seq = explicit_seq.unwrap_or_else(|| u64::try_from(indexed.len()).unwrap_or(u64::MAX));
+        indexed.push((
+            seq,
+            MirroredMessage {
+                seq: explicit_seq,
+                native_id,
+                user,
+                text: body.to_owned(),
+                at,
+            },
+        ));
+    }
+    indexed.sort_by_key(|(seq, _)| *seq);
+    indexed.into_iter().map(|(_, message)| message).collect()
+}
+
+/// The minimal, non-secret child environment every local StackSpirit command receives.
 ///
 /// Production reads the process environment. Tests set explicit values so no real home,
 /// agent state, provider key or token is inherited.
 #[derive(Clone, Default)]
-pub(crate) struct VowpEnv {
+pub(crate) struct StackspiritEnv {
     /// Explicit child `PATH`, when configured.
     path: Option<std::ffi::OsString>,
-    /// Explicit child `VOWP_AGENT_HOME`, when configured.
+    /// Explicit child `STACKSPIRIT_AGENT_HOME`, when configured.
     agent_home: Option<std::ffi::OsString>,
-    /// Explicit child home (`STACKSPIRIT_HOME`/`VOWP_HOME`), when configured.
+    /// Explicit child home (`STACKSPIRIT_HOME`/`STACKSPIRIT_HOME`), when configured.
     home: Option<std::ffi::OsString>,
 }
 
-impl VowpEnv {
+impl StackspiritEnv {
     /// Builds the production environment from the process environment.
     pub(crate) fn from_process() -> Self {
         Self::default()
@@ -202,13 +300,13 @@ impl VowpEnv {
         self
     }
 
-    /// Overrides the child `VOWP_AGENT_HOME`.
+    /// Overrides the child `STACKSPIRIT_AGENT_HOME`.
     pub(crate) fn with_agent_home(mut self, path: impl Into<std::ffi::OsString>) -> Self {
         self.agent_home = Some(path.into());
         self
     }
 
-    /// Overrides the child home (`STACKSPIRIT_HOME`/`VOWP_HOME`).
+    /// Overrides the child home (`STACKSPIRIT_HOME`/`STACKSPIRIT_HOME`).
     pub(crate) fn with_home(mut self, path: impl Into<std::ffi::OsString>) -> Self {
         self.home = Some(path.into());
         self
@@ -222,9 +320,24 @@ impl VowpEnv {
             .map(|path| path.to_string_lossy().into_owned())
     }
 
+    /// Resolves the engine to an absolute path, independent of the child `PATH`.
+    pub(crate) fn engine_program(
+        &self,
+    ) -> Result<std::path::PathBuf, crate::ssh::command::EngineNotFound> {
+        let search_path = self.search_path();
+        if self.path.is_some() {
+            // An explicitly pinned child `PATH` is hermetic: search it alone.
+            return crate::ssh::command::EngineSearch::only_path(
+                search_path.as_deref().unwrap_or_default(),
+            )
+            .resolve();
+        }
+        crate::ssh::command::require_local_engine_path(search_path.as_deref())
+    }
+
     /// Clears the child environment and applies only the allow-list.
     ///
-    /// VOWP needs `PATH` to find itself and `HOME` to find `~/.vowp-agent`. The explicit
+    /// StackSpirit needs `PATH` to find itself and `HOME` to find `~/.stackspirit-agent`. The explicit
     /// home and agent variables are non-secret overrides. Every other inherited variable,
     /// including provider keys and `OPENCODE_AUTH_CONTENT`, is absent from the child.
     pub(crate) fn apply(&self, command: &mut Command) {
@@ -240,20 +353,15 @@ impl VowpEnv {
         if let Some(agent_home) = self
             .agent_home
             .clone()
-            .or_else(|| std::env::var_os("VOWP_AGENT_HOME"))
+            .or_else(|| std::env::var_os("STACKSPIRIT_AGENT_HOME"))
         {
-            tokio::process::Command::env(command, "VOWP_AGENT_HOME", agent_home);
+            tokio::process::Command::env(command, "STACKSPIRIT_AGENT_HOME", agent_home);
         }
         let home = self.home.clone().or_else(|| {
             crate::ssh::command::engine_home_from_process_env().map(std::ffi::OsString::from)
         });
         if let Some(home) = home {
             tokio::process::Command::env(command, crate::ssh::command::ENGINE_HOME_ENV, &home);
-            tokio::process::Command::env(
-                command,
-                crate::ssh::command::LEGACY_ENGINE_HOME_ENV,
-                &home,
-            );
         }
     }
 }
@@ -265,17 +373,19 @@ impl VowpEnv {
 /// transport; a home document with `location: "node"` is metadata-only.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum EndpointSource {
-    /// `vowp agent orchestrator endpoint <NAME> --json`.
+    /// `stackspirit agent orchestrator endpoint <NAME> --json`.
     Agent,
-    /// `vowp orchestrator endpoint <NAME> [--surface <ID>] --json`.
+    /// `stackspirit orchestrator endpoint <NAME> [--surface <ID>] --json`.
     Home,
 }
 
-/// Why one local VOWP command did not return an endpoint document.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Why one local engine command did not return an endpoint document.
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum CommandFailure {
-    /// The executable could not be spawned.
+    /// The executable was found but could not be spawned.
     Spawn,
+    /// No engine binary exists in any known location; carries the directories tried.
+    Missing(String),
     /// The command exited 2 (unknown command or usage) or timed out.
     Unsupported,
     /// The command exited 3 (no local record).
@@ -295,13 +405,14 @@ impl CommandFailure {
             EndpointSource::Home => "",
         };
         match self {
-            Self::Spawn => not_configured(name, "the installed VOWP command is unavailable"),
+            Self::Spawn => not_configured(name, "the StackSpirit command is unavailable"),
+            Self::Missing(detail) => not_configured(name, &detail),
             Self::Unsupported => not_configured(
                 name,
                 if matches!(source, EndpointSource::Agent) {
-                    "the installed VOWP has no `agent orchestrator endpoint` command"
+                    "the installed StackSpirit has no `agent orchestrator endpoint` command"
                 } else {
-                    "the installed VOWP has no `orchestrator endpoint` command"
+                    "the installed StackSpirit has no `orchestrator endpoint` command"
                 },
             ),
             Self::NotFound => {
@@ -310,40 +421,145 @@ impl CommandFailure {
             Self::Failed => not_configured(
                 name,
                 if matches!(source, EndpointSource::Agent) {
-                    "the installed VOWP agent command failed"
+                    "the installed StackSpirit agent command failed"
                 } else {
-                    "the installed VOWP home command failed"
+                    "the installed StackSpirit home command failed"
                 },
             ),
-            Self::Timeout => not_configured(name, "the installed VOWP command timed out"),
+            Self::Timeout => not_configured(name, "the installed StackSpirit command timed out"),
             Self::Unparseable => not_configured(
                 name,
                 if command.is_empty() {
-                    "the VOWP home answer was not a readable endpoint document"
+                    "the StackSpirit home answer was not a readable endpoint document"
                 } else {
-                    "the VOWP agent answer was not a readable endpoint document"
+                    "the StackSpirit agent answer was not a readable endpoint document"
                 },
             ),
         }
     }
 }
 
-/// The production resolver backed by the installed local `vowp` CLI.
-#[derive(Clone, Default)]
-pub struct VowpEndpointResolver {
-    /// The explicit child environment; production reads the process environment.
-    child_environment: VowpEnv,
+/// Whether a node-hosted orchestrator runs on this app's own machine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NodeLocality {
+    /// The orchestrator's node is the agent node this app is connected to on this machine.
+    /// Its loopback engine is reachable directly, with no tunnel.
+    CoLocated,
+    /// The node is another machine, or co-location could not be established.
+    RemoteNode,
 }
 
-impl fmt::Debug for VowpEndpointResolver {
+/// The agent node the app is connected to, and whether that agent runs on this machine.
+///
+/// It holds only a safe node name and a boolean. It is the input to
+/// [`classify_node_locality`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConnectedAgentNode {
+    node: String,
+    same_machine: bool,
+}
+
+impl ConnectedAgentNode {
+    /// The agent node that runs on this machine (the local agent's configured node).
+    #[must_use]
+    pub fn local(node: impl Into<String>) -> Self {
+        Self {
+            node: node.into(),
+            same_machine: true,
+        }
+    }
+
+    /// The agent node of a connected host profile.
+    ///
+    /// The agent counts as local only when the profile's SSH target is this machine
+    /// (`localhost`, `127.0.0.1` or `::1`). A profile that points at another machine names
+    /// a remote node even when the node name matches.
+    #[must_use]
+    pub fn from_profile(profile: &crate::host::HostProfile, node: impl Into<String>) -> Self {
+        let host = profile
+            .ssh
+            .host
+            .trim()
+            .trim_start_matches('[')
+            .trim_end_matches(']');
+        let same_machine = matches!(host, "localhost" | "127.0.0.1" | "::1");
+        Self {
+            node: node.into(),
+            same_machine,
+        }
+    }
+}
+
+/// A shared, updatable slot for the connected agent node.
+///
+/// Clones share one value, so the desktop can refresh the connected agent on connect,
+/// reconnect and disconnect and every resolver and writer built from the same slot sees it.
+#[derive(Debug, Clone, Default)]
+pub struct ConnectedAgentCell(std::sync::Arc<std::sync::RwLock<Option<ConnectedAgentNode>>>);
+
+impl ConnectedAgentCell {
+    /// Builds a slot holding `value`.
+    #[must_use]
+    pub fn new(value: Option<ConnectedAgentNode>) -> Self {
+        Self(std::sync::Arc::new(std::sync::RwLock::new(value)))
+    }
+
+    /// The current connected agent, if any.
+    #[must_use]
+    pub fn get(&self) -> Option<ConnectedAgentNode> {
+        self.0
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    /// Replaces the connected agent; `None` clears it.
+    pub fn set(&self, value: Option<ConnectedAgentNode>) {
+        *self
+            .0
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = value;
+    }
+}
+
+/// Decides whether an orchestrator's node is co-located with this app.
+///
+/// `CoLocated` needs a connected agent that runs on this machine and an endpoint node that
+/// names exactly that agent's node. Anything else, including an unknown node on either
+/// side, is `RemoteNode`: the honest default is read-only.
+#[must_use]
+pub fn classify_node_locality(
+    connected: Option<&ConnectedAgentNode>,
+    endpoint_node: Option<&str>,
+) -> NodeLocality {
+    match (connected, endpoint_node) {
+        (Some(connected), Some(node))
+            if connected.same_machine && !node.is_empty() && connected.node == node =>
+        {
+            NodeLocality::CoLocated
+        }
+        _ => NodeLocality::RemoteNode,
+    }
+}
+
+/// The production resolver backed by the installed local `stackspirit` CLI.
+#[derive(Clone, Default)]
+pub struct StackspiritEndpointResolver {
+    /// The explicit child environment; production reads the process environment.
+    child_environment: StackspiritEnv,
+    /// The agent node this app is connected to, used to accept a co-located node endpoint.
+    connected_agent: ConnectedAgentCell,
+}
+
+impl fmt::Debug for StackspiritEndpointResolver {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("VowpEndpointResolver")
+        f.debug_struct("StackspiritEndpointResolver")
             .finish_non_exhaustive()
     }
 }
 
-impl VowpEndpointResolver {
-    /// Builds a resolver that uses the installed `vowp` on the inherited `PATH`.
+impl StackspiritEndpointResolver {
+    /// Builds a resolver that uses the installed `stackspirit` on the inherited `PATH`.
     #[must_use]
     pub fn new() -> Self {
         Self::default()
@@ -351,17 +567,33 @@ impl VowpEndpointResolver {
 
     /// Builds a resolver with an explicit child `PATH`.
     ///
-    /// Integration tests point this at a directory holding a fake `vowp`; production
+    /// Integration tests point this at a directory holding a fake `stackspirit`; production
     /// never calls it. The rest of the child environment is still the minimal allow-list
-    /// built by [`VowpEnv::apply`].
+    /// built by [`StackspiritEnv::apply`].
     #[must_use]
     pub fn with_path_env(path: impl Into<std::ffi::OsString>) -> Self {
         Self {
-            child_environment: VowpEnv::from_process().with_path(path),
+            child_environment: StackspiritEnv::from_process().with_path(path),
+            connected_agent: ConnectedAgentCell::default(),
         }
     }
 
-    /// Overrides the child `VOWP_AGENT_HOME`.
+    /// Names the agent node this app is connected to, so a co-located node-hosted
+    /// orchestrator can pass the takeover probe.
+    #[must_use]
+    pub fn with_connected_agent(mut self, connected: Option<ConnectedAgentNode>) -> Self {
+        self.connected_agent = ConnectedAgentCell::new(connected);
+        self
+    }
+
+    /// Shares a live connected-agent slot, so later updates reach this resolver.
+    #[must_use]
+    pub fn with_connected_agent_cell(mut self, cell: ConnectedAgentCell) -> Self {
+        self.connected_agent = cell;
+        self
+    }
+
+    /// Overrides the child `STACKSPIRIT_AGENT_HOME`.
     ///
     /// Integration tests point this at a private temporary directory. Production inherits
     /// the process value.
@@ -371,7 +603,7 @@ impl VowpEndpointResolver {
         self
     }
 
-    /// Overrides the child home (`STACKSPIRIT_HOME`/`VOWP_HOME`).
+    /// Overrides the child home (`STACKSPIRIT_HOME`/`STACKSPIRIT_HOME`).
     ///
     /// Integration tests point this at a private temporary directory. Production inherits
     /// the process value, when one is set.
@@ -382,25 +614,28 @@ impl VowpEndpointResolver {
     }
 
     /// Builds a resolver from an explicit child environment.
-    pub(crate) fn with_env(env: VowpEnv) -> Self {
+    pub(crate) fn with_env(env: StackspiritEnv) -> Self {
         Self {
             child_environment: env,
+            connected_agent: ConnectedAgentCell::default(),
         }
     }
 
-    /// Runs one local `vowp` command with argv only and the minimal child environment.
+    /// Runs one local `stackspirit` command with argv only and the minimal child environment.
     async fn run_command(&self, args: &[&str]) -> Result<EndpointDocument, CommandFailure> {
         self.run_command_with_timeout(args, ENDPOINT_TIMEOUT).await
     }
 
-    /// Runs one local `vowp` command with an explicit read budget.
+    /// Runs one local `stackspirit` command with an explicit read budget.
     async fn run_command_with_timeout(
         &self,
         args: &[&str],
         budget: Duration,
     ) -> Result<EndpointDocument, CommandFailure> {
-        let search_path = self.child_environment.search_path();
-        let program = crate::ssh::command::resolve_local_engine_binary(search_path.as_deref());
+        let program = self
+            .child_environment
+            .engine_program()
+            .map_err(|missing| CommandFailure::Missing(missing.to_string()))?;
         let mut command = Command::new(program);
         command
             .args(args)
@@ -468,6 +703,7 @@ impl VowpEndpointResolver {
         if !valid_orchestrator_name(name) {
             return Err(ChatWriterReason::NotHome);
         }
+        let mut from_agent = true;
         let document = match self
             .run_command_with_timeout(
                 &["agent", "orchestrator", "endpoint", name, "--json"],
@@ -477,6 +713,7 @@ impl VowpEndpointResolver {
         {
             Ok(document) => document,
             Err(CommandFailure::NotFound) => {
+                from_agent = false;
                 match self
                     .run_command_with_timeout(
                         &["orchestrator", "endpoint", name, "--json"],
@@ -485,14 +722,24 @@ impl VowpEndpointResolver {
                     .await
                 {
                     Ok(document) => document,
-                    Err(CommandFailure::Unsupported) => return Err(ChatWriterReason::VowpTooOld),
+                    Err(CommandFailure::Unsupported) => {
+                        return Err(ChatWriterReason::StackspiritTooOld);
+                    }
                     Err(_) => return Err(ChatWriterReason::NotHome),
                 }
             }
-            Err(CommandFailure::Unsupported) => return Err(ChatWriterReason::VowpTooOld),
+            Err(CommandFailure::Unsupported) => return Err(ChatWriterReason::StackspiritTooOld),
             Err(_) => return Err(ChatWriterReason::NotHome),
         };
-        validate_strict_endpoint(&document, name, expected_session_id)
+        // A node endpoint is takeable only when the local agent itself reported it (the
+        // agent command reads this machine only) and its node is the connected agent node.
+        let colocated = from_agent
+            && document.location == "node"
+            && classify_node_locality(
+                self.connected_agent.get().as_ref(),
+                document.node.as_deref(),
+            ) == NodeLocality::CoLocated;
+        validate_strict_endpoint(&document, name, expected_session_id, colocated)
     }
 
     /// Reads the authoritative endpoint document for one held surface.
@@ -523,7 +770,7 @@ impl VowpEndpointResolver {
             )
             .await
             .map_err(|_| ChatWriterReason::LeaseLost)?;
-        validate_strict_endpoint(&document, name, Some(expected_session_id))
+        validate_strict_endpoint(&document, name, Some(expected_session_id), false)
     }
 }
 
@@ -532,6 +779,7 @@ fn validate_strict_endpoint(
     document: &EndpointDocument,
     requested: &str,
     expected_session_id: Option<&str>,
+    colocated: bool,
 ) -> Result<ResolvedEndpoint, ChatWriterReason> {
     if document.name != requested {
         return Err(ChatWriterReason::NotHome);
@@ -541,6 +789,7 @@ fn validate_strict_endpoint(
     }
     match document.location.as_str() {
         "home" => {}
+        "node" if colocated => {}
         "node" => return Err(ChatWriterReason::NodeHosted),
         _ => return Err(ChatWriterReason::NotHome),
     }
@@ -599,7 +848,7 @@ fn validate_strict_endpoint(
 }
 
 #[async_trait]
-impl ChatEndpointResolver for VowpEndpointResolver {
+impl ChatEndpointResolver for StackspiritEndpointResolver {
     async fn resolve(
         &self,
         name: &str,
@@ -608,18 +857,121 @@ impl ChatEndpointResolver for VowpEndpointResolver {
         let (document, source) = self.read_endpoint(name).await?;
         document.into_endpoint(name, expected_session_id, source)
     }
+
+    async fn mirrored_history(&self, session_id: &str) -> Vec<MirroredMessage> {
+        if !valid_surface_id(session_id) {
+            return Vec::new();
+        }
+        // `session tail` routes through the paired agent when this machine has no home. An
+        // older Home CLI rejects `--limit` with exit code 2: retry once without it.
+        match self.tail_once(session_id, true).await {
+            Ok(rows) => rows,
+            Err(Some(2)) => {
+                crate::engine::chat::diag::record_takeover(
+                    "mirrored_history retry without --limit (exit 2)",
+                );
+                self.tail_once(session_id, false).await.unwrap_or_default()
+            }
+            Err(_) => Vec::new(),
+        }
+    }
+
+    async fn compact_session(&self, session_id: &str) {
+        if valid_surface_id(session_id) {
+            self.compact_once(session_id).await;
+        }
+    }
 }
 
-/// The display-safe subset of VOWP's cooperative owner report.
+impl StackspiritEndpointResolver {
+    /// Runs `session compact`; every failure (including an older CLI) is ignored.
+    async fn compact_once(&self, session_id: &str) {
+        let Ok(program) = self.child_environment.engine_program() else {
+            return;
+        };
+        let mut command = Command::new(program);
+        command
+            .args(["--json", "session", "compact", session_id])
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .kill_on_drop(true);
+        self.child_environment.apply(&mut command);
+        let Ok(mut child) = command.spawn() else {
+            return;
+        };
+        let _ = tokio::time::timeout(ENDPOINT_TIMEOUT, child.wait()).await;
+    }
+
+    /// Runs one `session tail`; `Err` carries the exit code (`None` for spawn/timeout/size).
+    /// Every failure is logged secret-free (status only) through the chat diagnostics.
+    async fn tail_once(
+        &self,
+        session_id: &str,
+        with_limit: bool,
+    ) -> Result<Vec<MirroredMessage>, Option<i32>> {
+        let Ok(program) = self.child_environment.engine_program() else {
+            crate::engine::chat::diag::record_takeover("mirrored_history engine program missing");
+            return Err(None);
+        };
+        let mut command = Command::new(program);
+        command.args(["--json", "session", "tail", session_id]);
+        if with_limit {
+            command.args(["--limit", "200"]);
+        }
+        command
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null())
+            .kill_on_drop(true);
+        self.child_environment.apply(&mut command);
+        let Ok(child) = command.spawn() else {
+            crate::engine::chat::diag::record_takeover("mirrored_history spawn failed");
+            return Err(None);
+        };
+        match tokio::time::timeout(ENDPOINT_TIMEOUT, child.wait_with_output()).await {
+            Ok(Ok(output)) if output.status.success() => {
+                if output.stdout.len() > MAX_HISTORY_DOCUMENT {
+                    crate::engine::chat::diag::record_takeover(
+                        "mirrored_history output over the size bound",
+                    );
+                    return Err(None);
+                }
+                Ok(parse_mirrored_history(&output.stdout))
+            }
+            Ok(Ok(output)) => {
+                let code = output.status.code();
+                crate::engine::chat::diag::record_takeover(&format!(
+                    "mirrored_history exit={}",
+                    code.map_or_else(|| "signal".to_owned(), |code| code.to_string())
+                ));
+                Err(code)
+            }
+            Ok(Err(_)) => {
+                crate::engine::chat::diag::record_takeover("mirrored_history wait failed");
+                Err(None)
+            }
+            Err(_) => {
+                crate::engine::chat::diag::record_takeover("mirrored_history timeout");
+                Err(None)
+            }
+        }
+    }
+}
+
+/// The display-safe subset of StackSpirit's cooperative owner report.
 ///
-/// VOWP also reports surface ids, the mirrored log id, an epoch and lease timestamps.
+/// StackSpirit also reports surface ids, the mirrored log id, an epoch and lease timestamps.
 /// None of those are parsed: they are identity or lease data, not display data. `kind`
-/// stays a free-form string so a newer VOWP kind never rejects the whole document.
+/// stays a free-form string so a newer StackSpirit kind never rejects the whole document.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 pub(crate) struct SessionOwnerWire {
     /// `chat`, `opencode`, `claude-code`, `mcp`, `mirror`, `api`, `agent` or a newer kind.
     #[serde(default)]
     pub(crate) kind: String,
+    /// The owning surface, compared to this app's own surface; never displayed.
+    #[serde(default)]
+    pub(crate) surface_id: Option<String>,
     /// Optional human label for the holder.
     #[serde(default)]
     pub(crate) label: Option<String>,
@@ -641,10 +993,10 @@ pub(crate) struct SessionOwnerWire {
 }
 
 impl SessionOwnerWire {
-    /// Reduces VOWP's owner report to the display-only view.
+    /// Reduces StackSpirit's owner report to the display-only view.
     ///
     /// Every value is redacted and capped. An empty or missing kind becomes `unknown`, so
-    /// an older or newer VOWP still yields a safe kind string.
+    /// an older or newer StackSpirit still yields a safe kind string.
     pub(crate) fn display_view(&self) -> ChatOwnershipView {
         let field = |value: Option<&str>| {
             let value = crate::engine::chat::model::display_snippet(value?);
@@ -665,7 +1017,7 @@ impl SessionOwnerWire {
 /// Whether the calling surface may write to a local orchestrator.
 ///
 /// Parsing is deliberately lenient: an absent, null or unknown value is `read_only`,
-/// so a newer VOWP access name never grants write access by accident.
+/// so a newer StackSpirit access name never grants write access by accident.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) enum EndpointAccessWire {
     /// This caller holds the cooperative lease.
@@ -702,13 +1054,13 @@ struct EndpointDocument {
     url: Option<String>,
     #[serde(default)]
     native_session_id: Option<String>,
-    /// The cooperative owner, when VOWP reports one. Only display fields are kept.
+    /// The cooperative owner, when StackSpirit reports one. Only display fields are kept.
     #[serde(default)]
     owner: Option<SessionOwnerWire>,
     /// This caller's writability. Absent documents are read-only.
     #[serde(default)]
     access: EndpointAccessWire,
-    /// Forward-compatible private workspace, absent from the current VOWP document.
+    /// Forward-compatible private workspace, absent from the current StackSpirit document.
     #[serde(
         default,
         alias = "working_dir",
@@ -882,7 +1234,7 @@ impl AuthDocument {
     }
 }
 
-/// Parses the VOWP loopback URL into a host and port.
+/// Parses the StackSpirit loopback URL into a host and port.
 ///
 /// Only `http://127.0.0.1:<port>`, `http://localhost:<port>` and `http://[::1]:<port>`
 /// are accepted. Userinfo, a query, a fragment, a path and port zero are rejected.
@@ -927,9 +1279,9 @@ pub(crate) fn valid_orchestrator_name(name: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
 }
 
-/// Validates a VOWP surface id for the lease watch.
+/// Validates a StackSpirit surface id for the lease watch.
 ///
-/// The value is identity, not a secret; it stays core-only. VOWP uses a ULID, but the
+/// The value is identity, not a secret; it stays core-only. StackSpirit uses a ULID, but the
 /// shape is kept permissive enough for a future id with `-`/`_`.
 pub(crate) fn valid_surface_id(surface: &str) -> bool {
     !surface.is_empty()
@@ -992,7 +1344,7 @@ fn valid_scheme(scheme: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
 }
 
-fn safe_detail<'a>(value: &'a str, fallback: &'a str) -> &'a str {
+pub(crate) fn safe_detail<'a>(value: &'a str, fallback: &'a str) -> &'a str {
     if !value.is_empty()
         && value.len() <= 32
         && value
@@ -1014,7 +1366,7 @@ fn not_configured(name: &str, detail: &str) -> SpiritError {
         ),
     )
     .with_hint(
-        "Enroll this Mac with VOWP's local agent, create or pair the orchestrator, then retry.",
+        "Enroll this Mac with the StackSpirit local agent, create or pair the orchestrator, then retry.",
     )
 }
 
@@ -1038,19 +1390,21 @@ fn not_mirrored(name: &str, detail: &str) -> SpiritError {
         ),
     )
     .with_hint(
-        "VOWP must report a usable OpenCode session mirrored to the home log; StackSpirit never creates one.",
+        "StackSpirit must report a usable OpenCode session mirrored to the home log; StackSpirit never creates one.",
     )
 }
 
 fn incompatible(name: &str, detail: &str) -> SpiritError {
     SpiritError::new(
-        SpiritErrorCode::VowpIncompatible,
+        SpiritErrorCode::StackspiritIncompatible,
         format!(
             "the {} orchestrator {detail}",
             safe_detail(name, "requested")
         ),
     )
-    .with_hint("Update VOWP or StackSpirit. The endpoint values are never shown or guessed.")
+    .with_hint(
+        "Update the StackSpirit engine or app. The endpoint values are never shown or guessed.",
+    )
 }
 
 /// Encodes bytes as standard base64, used only for the Basic endpoint credential.
@@ -1081,6 +1435,35 @@ fn base64(input: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_command_failure_renders_stackspirit_wording() {
+        let missing = CommandFailure::Missing(
+            "the StackSpirit command was not found (looked in /usr/bin, /bin)".to_owned(),
+        );
+        for failure in [
+            CommandFailure::Spawn,
+            missing,
+            CommandFailure::Unsupported,
+            CommandFailure::NotFound,
+            CommandFailure::Failed,
+            CommandFailure::Timeout,
+            CommandFailure::Unparseable,
+        ] {
+            for source in [EndpointSource::Agent, EndpointSource::Home] {
+                let error = failure.clone().into_spirit("global", source);
+                let rendered = format!("{} {:?}", error.message, error.hint);
+                assert!(!rendered.contains("STACKSPIRIT"), "{rendered}");
+                assert!(!rendered.contains("stackspirit"), "{rendered}");
+            }
+        }
+        let spawn = CommandFailure::Spawn.into_spirit("global", EndpointSource::Agent);
+        assert!(
+            spawn
+                .message
+                .contains("the StackSpirit command is unavailable")
+        );
+    }
 
     #[test]
     fn loopback_urls_are_strict_and_normalized() {
@@ -1196,7 +1579,7 @@ mod tests {
         )
         .into_endpoint("global", None, EndpointSource::Agent)
         .unwrap_err();
-        assert_eq!(error.code, SpiritErrorCode::VowpIncompatible);
+        assert_eq!(error.code, SpiritErrorCode::StackspiritIncompatible);
         assert!(!error.message.contains("0.0.0.0"));
 
         // A missing native id is a discovery signal, not a fence.
@@ -1269,7 +1652,7 @@ mod tests {
         let error = document("../escape")
             .into_endpoint("global", None, EndpointSource::Agent)
             .unwrap_err();
-        assert_eq!(error.code, SpiritErrorCode::VowpIncompatible);
+        assert_eq!(error.code, SpiritErrorCode::StackspiritIncompatible);
         assert!(!error.message.contains("../escape"));
     }
 

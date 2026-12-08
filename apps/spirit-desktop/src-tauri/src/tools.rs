@@ -464,6 +464,7 @@ fn probe_manifest(entry: &ToolEntry) -> Option<HarnessManifest> {
         docs_url: String::new(),
         oauth_callback_port: None,
         builtin: false,
+        continuity: Vec::new(),
     })
 }
 

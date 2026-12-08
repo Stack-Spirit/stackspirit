@@ -25,7 +25,7 @@ async function seededWithNotice() {
   const notice = {
     ...fleet.inbox[0]!,
     id: "01MOCKINBOX000000000000000003",
-    project: "vowp",
+    project: "stackspirit",
     kind: "notice",
     title: "Merge finished",
     body: "ss-8 merged cleanly.",
@@ -42,7 +42,7 @@ describe("InboxView", () => {
     const bridge = await seededWithNotice();
     const dismiss = vi.spyOn(bridge.fleet, "dismissInbox");
     render(
-      <InboxView scope={{ project: "vowp" }} onOpenSession={() => undefined} />,
+      <InboxView scope={{ project: "stackspirit" }} onOpenSession={() => undefined} />,
     );
     const user = userEvent.setup();
     const card = (await screen.findByText("Merge finished")).closest(
@@ -60,10 +60,10 @@ describe("InboxView", () => {
   it.each([
     [
       "Choose a merge queue policy",
-      "project:vowp",
+      "project:stackspirit",
       "01MOCKINBOX000000000000000001",
     ],
-    ["Merge finished", "project:vowp", "01MOCKINBOX000000000000000003"],
+    ["Merge finished", "project:stackspirit", "01MOCKINBOX000000000000000003"],
     [
       "Raise the worker target to 6?",
       "global",
@@ -81,7 +81,7 @@ describe("InboxView", () => {
       await user.click(
         within(card).getByRole("button", { name: "Answer with orchestrator" }),
       );
-      expect(open).toHaveBeenCalledWith(session === "global" ? null : "vowp");
+      expect(open).toHaveBeenCalledWith(session === "global" ? null : "stackspirit");
       const draft = useShellUi.getState().composerDraft;
       expect(draft?.session).toBe(session);
       expect(draft?.text).toContain(`Regarding inbox ${id} (${title})`);
@@ -103,23 +103,23 @@ describe("InboxView", () => {
     expect(screen.getByText("Raise the worker target to 6?")).toBeInTheDocument();
     expect(screen.getByText("Choose a merge queue policy")).toBeInTheDocument();
     const projects = screen.getAllByTestId("inbox-project").map((node) => node.textContent);
-    expect(projects.sort()).toEqual(["Global", "vowp"]);
+    expect(projects.sort()).toEqual(["Global", "stackspirit"]);
     // Options come from the full read, not the snapshot summary.
     expect(await screen.findByRole("button", { name: "Apply" })).toBeInTheDocument();
 
     const user = userEvent.setup();
-    const filter = screen.getByRole("group", { name: "Filter inbox" });
+    const filter = screen.getByRole("toolbar", { name: "Filter inbox" });
     await user.click(within(filter).getByRole("button", { name: /^Global/ }));
     expect(screen.getAllByTestId("inbox-item")).toHaveLength(1);
     expect(screen.getByText("Raise the worker target to 6?")).toBeInTheDocument();
-    await user.click(within(filter).getByRole("button", { name: /^vowp/ }));
+    await user.click(within(filter).getByRole("button", { name: /^stackspirit/ }));
     expect(screen.getAllByTestId("inbox-item")).toHaveLength(1);
     expect(screen.getByText("Choose a merge queue policy")).toBeInTheDocument();
   });
 
   it("project scope shows only that project's items", async () => {
     await seeded();
-    render(<InboxView scope={{ project: "vowp" }} />);
+    render(<InboxView scope={{ project: "stackspirit" }} />);
     expect(await screen.findByText("Choose a merge queue policy")).toBeInTheDocument();
     expect(screen.queryByText("Raise the worker target to 6?")).not.toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "Filter inbox" })).not.toBeInTheDocument();
@@ -141,7 +141,7 @@ describe("InboxView", () => {
   it("a typed answer is sent through the bridge", async () => {
     const bridge = await seeded();
     const answer = vi.spyOn(bridge.fleet, "answerInbox");
-    render(<InboxView scope={{ project: "vowp" }} />);
+    render(<InboxView scope={{ project: "stackspirit" }} />);
     const user = userEvent.setup();
     await user.type(await screen.findByLabelText("Answer for Choose a merge queue policy"), "Neither");
     await user.click(screen.getByRole("button", { name: "Send" }));

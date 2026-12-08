@@ -86,7 +86,7 @@ describe("Web read-only shell", () => {
     expect(screen.getByTestId("web-job-detail")).toHaveTextContent("Gate check");
     expect(fields).toHaveTextContent("reviewing");
     expect(fields).toHaveTextContent("Verifier reported a failing report gate.");
-    expect(fields).toHaveTextContent(".vowp/jobs/ss-9-gate-check/report.md");
+    expect(fields).toHaveTextContent(".stackspirit/jobs/ss-9-gate-check/report.md");
 
     const runs = screen.getByTestId("job-runs");
     expect(runs).toHaveTextContent("Runs (2)");
@@ -109,7 +109,7 @@ describe("Web read-only shell", () => {
     expect(screen.queryByText(JOB_DETAIL_UNAVAILABLE)).not.toBeInTheDocument();
     const text = document.body.textContent ?? "";
     expect(text).not.toContain("/home/");
-    expect(text).not.toContain("VOWP_API_TOKEN");
+    expect(text).not.toContain("STACKSPIRIT_API_TOKEN");
   });
 
   it("shows a true no-runs and no-gates state for a job that never ran", async () => {

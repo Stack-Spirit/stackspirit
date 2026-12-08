@@ -16,8 +16,8 @@ pub enum ConnectStage {
     ResolvingHostKey,
     /// Opening the SSH transport.
     OpeningSsh,
-    /// Running `vowp --version`.
-    CheckingVowp,
+    /// Running `stackspirit --version`.
+    CheckingStackspirit,
     /// Reading and parsing `fleet status`.
     ReadingSnapshot,
 }
@@ -29,7 +29,7 @@ impl ConnectStage {
         match self {
             Self::ResolvingHostKey => "Resolving host key",
             Self::OpeningSsh => "Opening SSH",
-            Self::CheckingVowp => "Checking VOWP",
+            Self::CheckingStackspirit => "Checking StackSpirit",
             Self::ReadingSnapshot => "Reading snapshot",
         }
     }

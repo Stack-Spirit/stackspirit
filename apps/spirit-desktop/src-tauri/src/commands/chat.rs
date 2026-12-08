@@ -6,8 +6,8 @@
 //! safe request. No reply contains an endpoint URL, port, credential, native session id,
 //! workspace, binary path or settings path; none is logged here.
 //!
-//! `global` and `project:<name>` stay gated in core until VOWP's orchestrator endpoint
-//! resolves; these adapters only hand the ensured VOWP universal session to core.
+//! `global` and `project:<name>` stay gated in core until StackSpirit's orchestrator endpoint
+//! resolves; these adapters only hand the ensured StackSpirit universal session to core.
 //!
 //! `chat_start` dispatches through the harness router, so an app-owned `setup` start is
 //! checked against the persisted default before the delegate can create a session. The
@@ -31,13 +31,20 @@ use crate::state::AppState;
 /// Ensures the engine and creates or resumes the native session, idempotently.
 ///
 /// This is the only session-creation path: the router gates an app-owned `setup` start
-/// through the persisted harness default and records the per-session capture. VOWP
+/// through the persisted harness default and records the per-session capture. StackSpirit
 /// `global`/`project` starts bypass the default in core.
 #[tauri::command]
 pub async fn chat_start(
     state: State<'_, AppState>,
     input: ChatStartInput,
 ) -> CommandResult<ChatSessionView> {
+    if !input.session.is_bundled() {
+        // Refresh the local agent identity before the first orchestrator probe so a
+        // co-located orchestrator on this Mac is recognized immediately on launch
+        // (enabling auto-reclaim and Take over without switching through Local chat).
+        state.refresh_connected_agent().await;
+        state.warm_orchestrator_catalog();
+    }
     let chat = state.chat_harness();
     chat.start(input).await
 }
@@ -146,18 +153,50 @@ fn harness_gate_error(gate: &HarnessChatGate) -> SpiritError {
         .with_hint("Choose OpenCode or another embedded-chat harness in Settings.")
 }
 
-/// One-click Start for a project orchestrator. Core attaches VOWP's local endpoint or
-/// falls back to a project session on the bundled engine.
+/// One-click Start for the global or a project orchestrator. Core attaches StackSpirit's local
+/// endpoint or falls back to a project session on the bundled engine.
 #[tauri::command]
 pub async fn chat_provision_orchestrator(
     state: State<'_, AppState>,
     project: String,
 ) -> CommandResult<ChatSessionView> {
-    // Create the real VOWP universal session on the VPS first when a host and an enrolled
+    // Create the real StackSpirit universal session on the VPS first when a host and an enrolled
     // local node are connected; otherwise core falls back to the bundled engine.
     let known =
         crate::commands::local_orchestrator::ensure_project_orchestrator(state.inner(), &project)
             .await?;
+    if project == "global" {
+        state.refresh_connected_agent().await;
+        state.warm_orchestrator_catalog();
+        let chat = state.chat_harness();
+        let mut last_err = None;
+        for attempt in 0..6 {
+            if attempt > 0 {
+                tokio::time::sleep(std::time::Duration::from_millis(600)).await;
+            }
+            match chat
+                .start(ChatStartInput {
+                    session: ChatSessionId::Global,
+                    project: None,
+                    location: ChatSessionLocation::Local,
+                    resume: Some(true),
+                })
+                .await
+            {
+                Ok(view) => return Ok(view),
+                Err(error) if error.message.starts_with("chat_not_configured") && attempt < 5 => {
+                    last_err = Some(error);
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        return Err(last_err.unwrap_or_else(|| {
+            SpiritError::new(
+                SpiritErrorCode::Engine,
+                "Global orchestrator was created but its local endpoint did not become ready in time.",
+            )
+        }));
+    }
     let chat = state.chat();
     chat.provision_orchestrator_with(&project, known).await
 }
@@ -168,6 +207,9 @@ pub async fn chat_attach(
     state: State<'_, AppState>,
     session: ChatSessionId,
 ) -> CommandResult<ChatSessionView> {
+    // Refresh the local agent identity first so a node-hosted orchestrator on this Mac is
+    // classified against the agent as it is now, not as it was at startup.
+    state.refresh_connected_agent().await;
     let chat = state.chat_harness();
     chat.attach(&session).await
 }
@@ -208,6 +250,17 @@ pub async fn chat_set_model(
 ) -> CommandResult<ChatSessionView> {
     let chat = state.chat_harness();
     chat.set_model(&session, &model_id).await
+}
+
+/// Compacts the session's LLM context (OpenCode `compact`, 1.x `summarize`) and returns
+/// the refreshed view. An orchestrator session needs the writer lease.
+#[tauri::command]
+pub async fn chat_compact(
+    state: State<'_, AppState>,
+    session: ChatSessionId,
+) -> CommandResult<ChatSessionView> {
+    let chat = state.chat_harness();
+    chat.compact(&session).await
 }
 
 /// Aborts the current turn when supported and returns the stopped view.
@@ -255,7 +308,7 @@ pub async fn chat_reply_permission(
         .await
 }
 
-/// Takes the cooperative VOWP writer lease for an attached local orchestrator session.
+/// Takes the cooperative StackSpirit writer lease for an attached local orchestrator session.
 ///
 /// This is Phase 2 plumbing from `docs/SESSION-TAKEOVER.md` §2.8: the bridge exposes it,
 /// but the read-only chat notice keeps no action and no UI calls it yet.
@@ -272,9 +325,24 @@ pub async fn chat_take_over(
     session: ChatSessionId,
     takeover: Option<bool>,
 ) -> CommandResult<ChatSessionView> {
+    state.refresh_connected_agent().await;
     let chat = state.chat();
     ensure_local_writer_session(&chat, &session).await?;
-    let view = chat.take_over(&session, takeover.unwrap_or(false)).await?;
+    let confirmed = takeover.unwrap_or(false);
+    spirit_core::engine::chat::diag::record_takeover(&format!(
+        "takeover_command confirmed={confirmed}"
+    ));
+    let view = match chat.take_over(&session, confirmed).await {
+        Ok(view) => view,
+        Err(error) => {
+            spirit_core::engine::chat::diag::record_takeover(&format!(
+                "takeover_command_error code={:?} message={}",
+                error.code,
+                error.message.split(':').next().unwrap_or("unknown")
+            ));
+            return Err(error);
+        }
+    };
     if view.location != ChatSessionLocation::Local {
         // Defense in depth: never return a server view for a writer action, and do not
         // leave a lease behind if a future transport reported one after the guard.
@@ -314,7 +382,7 @@ pub async fn chat_release_writer(
 ///
 /// `spirit-core` owns the full session rules. This adapter adds the two boundaries the
 /// renderer must not cross: `setup` is app-owned, and a server-gated transport has no
-/// VOWP writer lease to take.
+/// StackSpirit writer lease to take.
 async fn ensure_local_writer_session(
     chat: &LocalChatProvider,
     session: &ChatSessionId,
@@ -380,6 +448,7 @@ mod tests {
                 can_release: true,
                 reason: None,
             }),
+            harness: None,
         };
         let serialized = serde_json::to_string(&view).expect("the safe view serializes");
         for forbidden in [

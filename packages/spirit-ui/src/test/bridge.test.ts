@@ -15,7 +15,7 @@ const draft: HostDraft = {
   label: "test-vps",
   ssh: { user: "owner", host: "203.0.113.20", port: 22 },
   identity_file: null,
-  vowp_home: null,
+  stackspirit_home: null,
   default_project: null,
 };
 
@@ -227,11 +227,11 @@ describe("MockBridge chat", () => {
   it("streams preview deltas and finishes every assistant message as preview", async () => {
     const bridge = new MockBridge("chat-streaming");
     const chat = requireChat(bridge);
-    await chat.start(startInput("project:vowp", "server"));
+    await chat.start(startInput("project:stackspirit", "server"));
     const events: ChatEvent[] = [];
     chat.subscribe((event) => events.push(event));
 
-    await chat.send({ session: "project:vowp", text: "How busy is the server?" });
+    await chat.send({ session: "project:stackspirit", text: "How busy is the server?" });
     await vi.advanceTimersByTimeAsync(250);
 
     expect(events.filter((event) => event.kind === "delta").length).toBeGreaterThan(0);

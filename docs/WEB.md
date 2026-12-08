@@ -9,10 +9,10 @@
 
 Status: frozen pre-build contract, 2026-11-15. The W1a read-only implementation is
 recorded in §9.
-Audience: the W1 Web job, `packages/spirit-ui`, and the VOWP daemon owner.
+Audience: the W1 Web job, `packages/spirit-ui`, and the StackSpirit daemon owner.
 
 This document is the contract for `apps/spirit-web` **before any Web app code exists**. It
-maps the current `vowp-daemon` HTTP/SSE API to the `SpiritBridge` groups (`hosts`,
+maps the current `stackspirit-daemon` HTTP/SSE API to the `SpiritBridge` groups (`hosts`,
 `connection`, `fleet`, `engine`, `gates`), names every gap, and fixes the honest read-only
 fallback so a Web build cannot invent capacity, supervisor, or host data.
 
@@ -21,11 +21,11 @@ behaviour; it names the exact bridge additions the Web app needs.
 
 Sources pinned for this document:
 
-- VOWP `docs/design/v0.3/http-api.md`, `docs/design/v0.3/web-window.md`.
-- VOWP `crates/vowp-daemon/src/app.rs`, `stream.rs`, `auth.rs`, `main.rs`
+- StackSpirit `docs/design/v0.3/http-api.md`, `docs/design/v0.3/web-window.md`.
+- StackSpirit `crates/stackspirit-daemon/src/app.rs`, `stream.rs`, `auth.rs`, `main.rs`
   (read-only).
-- VOWP `crates/vowp-protocol/src/api.rs`, `job.rs`, `session.rs`, `inbox.rs`.
-- VOWP `crates/vowp-core/src/ledger/board.rs` (the exact `Board` calculation).
+- StackSpirit `crates/stackspirit-protocol/src/api.rs`, `job.rs`, `session.rs`, `inbox.rs`.
+- StackSpirit `crates/stackspirit-core/src/ledger/board.rs` (the exact `Board` calculation).
 - StackSpirit `docs/PLAN.md` §9.9 and §10.4, `docs/VOWP-CONTRACT.md`,
   `packages/spirit-ui/src/bridge/SpiritBridge.ts`, `wire.ts`, `state/fleetStore.ts`.
 
@@ -39,13 +39,13 @@ in both places, not a reason to guess at runtime.
 | # | Decision | Consequence |
 |---|---|---|
 | 1 | W1 is **read-only first** (W1a). | The Web shell makes no `POST` in W1a. Job actions and inbox answering stay hidden until W1c. |
-| 2 | The Web app talks to **one daemon, one project**. | No project switcher, no multi-host rail, no `All projects`. The daemon serves one project selected by `vowp up`. |
+| 2 | The Web app talks to **one daemon, one project**. | No project switcher, no multi-host rail, no `All projects`. The daemon serves one project selected by `stackspirit up`. |
 | 3 | **Capacity detail is unavailable.** There is no capacity/storage read route. | The UI shows the exact copy in §3.7, never zeroes, never a guessed worker target. |
 | 4 | **Host management and engine lifecycle are desktop-only.** | The Web shell hides those surfaces or shows the exact desktop-only notice. No bridge call is attempted. |
-| 5 | Reads are **token-free**; writes are bearer-token gated. | The browser never holds `VOWP_API_TOKEN` or a provider key. W1c uses a narrow local write proxy. |
+| 5 | Reads are **token-free**; writes are bearer-token gated. | The browser never holds `STACKSPIRIT_API_TOKEN` or a provider key. W1c uses a narrow local write proxy. |
 | 6 | The daemon sends **no CORS headers**. | The Web app and `/api/v1` must be same-origin behind an explicit reverse proxy (or the Vite dev proxy). A separate-origin SPA cannot call the daemon. |
 | 7 | The daemon binds `127.0.0.1` only. | Never expose it directly. A public deployment is a reverse proxy that authenticates users itself. |
-| 8 | The capacity/fleet routes are a **VOWP v0.3 API gap**, not an existing `v4-*` milestone. | Do not claim they exist and do not block on an invented milestone. |
+| 8 | The capacity/fleet routes are a **StackSpirit v0.3 API gap**, not an existing `v4-*` milestone. | Do not claim they exist and do not block on an invented milestone. |
 
 ---
 
@@ -53,15 +53,15 @@ in both places, not a reason to guess at runtime.
 
 ### 1.1 Daemon address discovery
 
-`vowp up` starts `vowp-daemon` as a separate child process:
+`stackspirit up` starts `stackspirit-daemon` as a separate child process:
 
 - The daemon binds `127.0.0.1` and `--port 0` by default, so the OS chooses an ephemeral
   port. It prints exactly one line:
-  `vowp-daemon: listening on http://127.0.0.1:<port>`.
+  `stackspirit-daemon: listening on http://127.0.0.1:<port>`.
 - The supervisor prints `web window: http://127.0.0.1:<port>/` and, for a human on another
   machine, the exact
-  `vowp tunnel open window --remote-port <port>` hint.
-- `vowp up --json` keeps the optional address in the `web_window` field; the supervisor also
+  `stackspirit tunnel open window --remote-port <port>` hint.
+- `stackspirit up --json` keeps the optional address in the `web_window` field; the supervisor also
   writes the address to the home's `web-window` file for a detached `up`.
 
 There is no fixed port, no port file the Web app should parse, and no default fallback. The
@@ -73,7 +73,7 @@ Web app learns the base URL from configuration, not from a guessed port.
 
 1. The `daemon` query parameter on the page URL, for example
    `/app?daemon=http%3A%2F%2F127.0.0.1%3A<port>`.
-2. The build-time `VITE_VOWP_DAEMON_URL` value.
+2. The build-time `VITE_STACKSPIRIT_DAEMON_URL` value.
 3. Otherwise there is **no base URL**: the shell shows a setup panel that asks for the
    address. It never falls back to a port, a previous origin, or mock data.
 
@@ -88,7 +88,7 @@ The resolved value MUST be an absolute `http` or `https` URL with:
 
 - a host (`127.0.0.1`, `[::1]`, `localhost`, a DNS name, or a reverse-proxy host);
 - an optional explicit port;
-- an optional path prefix, with no trailing slash (for a proxy mounted under `/vowp`);
+- an optional path prefix, with no trailing slash (for a proxy mounted under `/stackspirit`);
 - **no** userinfo (`user:password@`), **no** query string, **no** fragment.
 
 Any other value is `invalid_input` and the setup panel is shown. The bridge strips the
@@ -107,25 +107,25 @@ requires the page origin and the API origin to be the same. Two supported shapes
 | Shape | How it works | Status |
 |---|---|---|
 | **Reverse proxy** (production) | The proxy serves the built SPA and forwards `<base>/api/v1/*` to the loopback daemon on the same origin. | Required for a browser deployment; the proxy itself is out of scope for W1a. |
-| **Vite dev proxy** | `apps/spirit-web/vite.config.ts` proxies `/api` to the server-side `VOWP_DAEMON_URL` (the actual loopback daemon). `VITE_VOWP_DAEMON_URL` is the dev-server origin, so the browser base and the page origin match. | Development and Playwright only. |
+| **Vite dev proxy** | `apps/spirit-web/vite.config.ts` proxies `/api` to the server-side `STACKSPIRIT_DAEMON_URL` (the actual loopback daemon). `VITE_STACKSPIRIT_DAEMON_URL` is the dev-server origin, so the browser base and the page origin match. | Development and Playwright only. |
 
 A deployment that serves the SPA from a different origin than the API does not work with the
 current daemon. The bridge detects this at startup (base origin differs from
 `window.location.origin`) and fails fast with `daemon_incompatible` and the same-origin copy
 in §3.7, instead of showing a browser CORS error.
 
-`vowp tunnel open window` forwards a loopback port to the daemon. That is a supported way
-for a human to reach VOWP's own page, but it does **not** serve the StackSpirit SPA. A remote
+`stackspirit tunnel open window` forwards a loopback port to the daemon. That is a supported way
+for a human to reach StackSpirit's own page, but it does **not** serve the StackSpirit SPA. A remote
 StackSpirit Web deployment still needs one origin that serves the SPA and `/api/v1`.
 
 ### 1.4 What the Web app never does
 
 - It never changes the daemon bind address, adds `0.0.0.0`, or asks the daemon to listen on
   a public interface.
-- It never puts `VOWP_API_TOKEN`, a provider key, an SSH key, or a home path in a URL,
+- It never puts `STACKSPIRIT_API_TOKEN`, a provider key, an SSH key, or a home path in a URL,
   `localStorage`, a log line, or an error message.
 - It never reuses the daemon's own static pages at `/`, `/board`, `/jobs`, `/sessions`,
-  `/cost`, `/inbox`, `/nodes`, or `/import`. Those are VOWP's embedded pages, not
+  `/cost`, `/inbox`, `/nodes`, or `/import`. Those are StackSpirit's embedded pages, not
   StackSpirit.
 
 ---
@@ -155,7 +155,7 @@ if its route exists, but it is hidden until the W1c write proxy is present.
 | `hosts.remove()` | no route | desktop-only | Reject with `desktop_only`. |
 | `hosts.scanFingerprint()` | no route | desktop-only | SSH host-key scanning is a desktop action. |
 | `hosts.trustFingerprint()` | no route | desktop-only | The app-private `known_hosts` entry lives on the desktop. |
-| `hosts.probe()` | no route | desktop-only | SSH reachability, auth, host key, and remote `vowp --version` are desktop actions. |
+| `hosts.probe()` | no route | desktop-only | SSH reachability, auth, host key, and remote `stackspirit --version` are desktop actions. |
 
 The Web shell does not render the Hosts rail. If a `/hosts` URL is opened directly, it
 renders the desktop-only panel with the exact copy in §3.7 and makes no bridge call.
@@ -166,7 +166,7 @@ renders the desktop-only panel with the exact copy in §3.7 and makes no bridge 
 |---|---|---|---|
 | `connection.connect(hostId)` | no route | desktop-only | There is no SSH connection to establish; the page already speaks HTTP to one daemon. Reject with `desktop_only`. |
 | `connection.disconnect(hostId)` | no route | desktop-only | There is no daemon connect/disconnect control. Reject with `desktop_only`. |
-| `connection.status()` | `GET /api/v1/health` (base) | available | Synthesized connection state: `connected` after a successful health read, `reconnecting` after a stream failure, `stale` after three failed polls, `failed` when the base is unreachable. `host_id` is the constant `"daemon"`; it is not a `HostProfile` id. `latency` is HTTP round-trip to the daemon, not SSH/VOWP latency. |
+| `connection.status()` | `GET /api/v1/health` (base) | available | Synthesized connection state: `connected` after a successful health read, `reconnecting` after a stream failure, `stale` after three failed polls, `failed` when the base is unreachable. `host_id` is the constant `"daemon"`; it is not a `HostProfile` id. `latency` is HTTP round-trip to the daemon, not SSH/StackSpirit latency. |
 | `connection.subscribe(listener)` | `GET /api/v1/board/stream` + local liveness | available | Emits `connection`, `fleet`, and `error` events. Never emits `engine` or `gates`. Returns an unsubscribe that closes the `EventSource`, clears timers, and aborts in-flight requests. |
 
 ### 2.4 `fleet`
@@ -242,7 +242,7 @@ in this table: they now back `fleet.job(id)` in §2.4.
 
 The daemon also serves static pages and PWA assets (`/`, `/board`, `/jobs`, `/sessions`,
 `/cost`, `/inbox`, `/nodes`, `/import`, `/manifest.webmanifest`, `/sw.js`, `/icon.svg`).
-They are VOWP's own window and are not part of the StackSpirit Web contract.
+They are StackSpirit's own window and are not part of the StackSpirit Web contract.
 
 W1a does not need the job-detail reads because `GET /api/v1/jobs` returns every job. They
 now power the read-only job drawer and the review/fix lane (§6.2, Ask 3).
@@ -250,7 +250,7 @@ now power the read-only job drawer and the review/fix lane (§6.2, Ask 3).
 ### 2.8 Token-gated writes
 
 Every route in this table is a token-gated write; every other route named in §2 is a
-token-free read. The daemon reads `VOWP_API_TOKEN` at startup. A missing or empty value
+token-free read. The daemon reads `STACKSPIRIT_API_TOKEN` at startup. A missing or empty value
 leaves every `GET` working and disables every write with `503`. A missing or wrong bearer
 value is `401` with `WWW-Authenticate: Bearer`, checked before the id or body is read.
 
@@ -307,7 +307,7 @@ they are hidden in W1a and enabled only in W1c.
 | `GET /api/v1/inbox?state=open` | `InboxPage` (`Page<InboxItem>`) | the full `InboxItem` fields |
 
 `JobPage.total` is the number of rows in this response, not a server-side total. The list is
-unpaginated in this slice and `next` is `null`; if VOWP adds a cap, the bridge must label the
+unpaginated in this slice and `next` is `null`; if StackSpirit adds a cap, the bridge must label the
 truncation rather than present the page as complete.
 
 ### 3.2 `FleetView` field map
@@ -324,7 +324,7 @@ non-nullable field; it never means `0`, `false`, `"active"`, or an empty array p
 | `fetched_at` | client clock | The moment the complete snapshot was received. RFC 3339 UTC with milliseconds. |
 | `generated_at` | `Board.at` | The time the **changed** board snapshot was collected. It is not a freshness signal: the daemon resends a frame only when the board changes apart from `at`, so a stable board keeps an old `at`. Label it “snapshot changed at”, never “data as of”. |
 | `source` | none | The new documented value `"daemon"`, meaning “computed live by the daemon from the project store”. Never claim `local`, `remote`, or `cache`; the daemon exposes no `FleetStatus.source`. |
-| `stale` | local liveness | `true` only after three consecutive failed polls (or a `stale` connection event). It is not VOWP's `stale` flag; label it “no data from the daemon”. |
+| `stale` | local liveness | `true` only after three consecutive failed polls (or a `stale` connection event). It is not StackSpirit's `stale` flag; label it “no data from the daemon”. |
 | `home` | `Health.node` | Exact node name. Exactly one. |
 | `supervisor` | none | `null`. `Health.heartbeat` is only the last heartbeat timestamp; it does not tell us `running`, `pid`, `paused`, `last_tick_at`, `last_tick_age_secs`, `tick_secs`, `fail_streak`, or the supervisor version. `Health.version` is the daemon version and must not be copied into `SupervisorView.version`. Show “supervisor state unavailable” plus the heartbeat age as a separate fact. |
 | `projects` | `Health.project`, `Board` | One entry. `name` = `Health.project` (must equal `Board.project`; otherwise `daemon_incompatible`). `state` = `"unknown"`; `paused_reason` = `""` only because the field is non-nullable — consumers must gate on `state == "unknown"` and must not render the empty reason as “active”. `jobs_by_state` = `Board.jobs` (exact). `cost_today_usd` = `Board.cost_today_usd` (`null` stays unknown). |
@@ -342,11 +342,11 @@ non-nullable field; it never means `0`, `false`, `"active"`, or an empty array p
 | `inbox` | `GET /api/v1/inbox?state=open` | Full `InboxItem` rows, including `body`, `options`, `answer`, `answered_by`, and `answered_at`. `age_secs` is derived from `created_at` and labelled as an age. The badge uses `Board.inbox_open`; if it differs from the loaded list, show both (“N open, M loaded”) rather than picking one. |
 | `sessions` | `GET /api/v1/sessions` partially | `[]` plus the `active_surfaces` notice. `Session` has no `active_surface` and no `last_event_at`; setting `active_surface: null` would claim “no lease”, which is false. The W1 shell does not render a sessions drawer. |
 | `orchestrators` | no route | `[]` plus the `orchestrators` notice. Never render an empty state that implies “no orchestrators”. |
-| `latency` | local HTTP timings | HTTP round-trip to the daemon for the board reads (last 20 samples). Label “daemon RTT”, never “SSH latency” or “VOWP latency”. |
+| `latency` | local HTTP timings | HTTP round-trip to the daemon for the board reads (last 20 samples). Label “daemon RTT”, never “SSH latency” or “StackSpirit latency”. |
 
 ### 3.3 `CapacityView` field map
 
-There is **no** capacity or storage read route in `vowp-daemon`. `Board` contains only job
+There is **no** capacity or storage read route in `stackspirit-daemon`. `Board` contains only job
 counts, worker-slot counts, limits, cost, inbox count, and checkpoint time. It does not
 contain a host sample, a target, a brake, or estimates. Therefore W1a does not construct a
 `CapacityView` at all: every row below is “not constructed”, not a zeroed field. The “W1
@@ -548,7 +548,7 @@ does **not** say “retrying”: retrying cannot create a missing route.
 | `JOB_GATES_TRUNCATED` | `The daemon paginated this job's gate results; only the returned page is shown.` |
 | `SESSION_SURFACES_UNAVAILABLE` | `Session surfaces are unavailable — the daemon does not expose active surface leases or last-event times.` |
 | `ORCHESTRATORS_UNAVAILABLE` | `Orchestrators are unavailable — the daemon has no orchestrator read route.` |
-| `RAW_DOCUMENT_UNAVAILABLE` | `Raw VOWP documents are unavailable — the daemon serves board and list documents, not the fleet-status or capacity-report documents.` |
+| `RAW_DOCUMENT_UNAVAILABLE` | `Raw StackSpirit documents are unavailable — the daemon serves board and list documents, not the fleet-status or capacity-report documents.` |
 | `SAME_ORIGIN_REQUIRED` | `This daemon has no CORS support. Serve this app and /api/v1 from the same origin through the reverse proxy.` |
 
 ---
@@ -613,7 +613,7 @@ state:
 The 5 s poll and 15 s heartbeat mirror the daemon's own board page. The 30 s stale backoff
 mirrors `fleetStore`. The Web stale notice must use `FleetView.fetched_at` and the local
 heartbeat time, never `generated_at` (the changed-snapshot time) or
-`supervisor.last_tick_age_secs` (unavailable). It says “no data from the daemon”, not “VOWP
+`supervisor.last_tick_age_secs` (unavailable). It says “no data from the daemon”, not “StackSpirit
 is stale”.
 
 ### 4.4 Revision monotonicity and older snapshots
@@ -670,10 +670,10 @@ daemon's path-free `message`, never raw HTML, a stack trace, or a response body.
 | `fetch` rejects, connection refused, DNS failure | `daemon_unreachable` | true | `The daemon at <origin> did not answer.` |
 | 10 s read timeout / `AbortError` | `remote_timeout` | true | `The daemon did not answer in time.` |
 | `400` + `invalid_input` | `invalid_input` | false | Show the daemon message. |
-| `401` + `auth` | `auth` | false | Clear the proxy session, hide actions, show `The write proxy rejected this session.` Never prompt for `VOWP_API_TOKEN` in the browser. |
+| `401` + `auth` | `auth` | false | Clear the proxy session, hide actions, show `The write proxy rejected this session.` Never prompt for `STACKSPIRIT_API_TOKEN` in the browser. |
 | `404` on a fixed **required** read route | `daemon_incompatible` | false | Name the missing route; disable that feature; keep other views. The optional `/api/v1/capacity` and `/api/v1/fleet` probes treat `404` as `no_route`, not as an error. |
 | `404` on a write for a specific id | `not_found` | false | `That item no longer exists.` Refresh. |
-| `409` + `conflict` | `conflict` | false | `VOWP changed this item; refreshing.` Refresh and show the new state. |
+| `409` + `conflict` | `conflict` | false | `StackSpirit changed this item; refreshing.` Refresh and show the new state. |
 | `413` | `invalid_input` | false | `The item is too large for this daemon.` |
 | `415` | `invalid_input` | false | Show the daemon message. |
 | `503` + `config` | `writes_disabled` | false | `Writes are disabled on this daemon. The local write proxy is not configured.` |
@@ -722,7 +722,7 @@ return HttpSseBridge.fromEnvironment();
 
 ### 5.1 Browser boundary
 
-- The browser never holds `VOWP_API_TOKEN`. W1a has no token input and sends no
+- The browser never holds `STACKSPIRIT_API_TOKEN`. W1a has no token input and sends no
   `Authorization` header.
 - The browser never holds a provider API key. The `engine` group is desktop-only; no key
   material is fetched, rendered, or stored.
@@ -741,16 +741,16 @@ return HttpSseBridge.fromEnvironment();
 |---|---|
 | Listener | Loopback or the private network only; never the daemon directly. |
 | TLS | Terminate TLS for any non-loopback deployment; an `https` page must not call an `http` API. |
-| Upstream | The daemon's `127.0.0.1:<port>` from `vowp up`; no public bind. |
+| Upstream | The daemon's `127.0.0.1:<port>` from `stackspirit up`; no public bind. |
 | Paths | Serve the SPA and proxy `<base>/api/v1/*` on the same origin. Do not rewrite the `ApiError` JSON. |
 | SSE | Disable response buffering and compression on `/api/v1/board/stream`; allow at least 60 s idle (the stream heartbeats every 15 s); do not cache `text/event-stream`. |
 | Caching | `Cache-Control: no-store` for `/api/v1/*`; never cache board or inbox responses. |
-| Headers | Set the CSP in §5.3; do not add CORS headers; do not inject `VOWP_API_TOKEN`. |
+| Headers | Set the CSP in §5.3; do not add CORS headers; do not inject `STACKSPIRIT_API_TOKEN`. |
 | Logs | Do not log `Authorization`, cookies, query strings, request bodies, or response bodies. |
 | Auth | Require a user login/session for any non-loopback deployment. Reads are otherwise open to anyone who reaches the proxy. |
 
-The daemon remains loopback-only. `vowp tunnel open window` is an SSH-forwarded loopback
-path, not a public listener, but it still serves VOWP's page rather than the StackSpirit SPA.
+The daemon remains loopback-only. `stackspirit tunnel open window` is an SSH-forwarded loopback
+path, not a public listener, but it still serves StackSpirit's page rather than the StackSpirit SPA.
 
 ### 5.3 URL, log, and error hygiene
 
@@ -765,7 +765,7 @@ path, not a public listener, but it still serves VOWP's page rather than the Sta
 - Errors show the daemon's path-free message plus a fixed StackSpirit title. They never
   concatenate raw response text, HTML, a stack trace, or an internal URL.
 - `fleet.job(id)` omits `Job.worktree` and every home path. `report_path` is kept only when
-  VOWP reports a repo-relative value; absolute, home, traversal, and Windows paths become
+  StackSpirit reports a repo-relative value; absolute, home, traversal, and Windows paths become
   `null`. Run detail and gate evidence summaries strip control characters and local
   absolute paths, and never include a raw output tail, report body, token, or provider key.
 - The UI renders all server strings as text nodes (React escapes by default); no
@@ -799,7 +799,7 @@ The proxy is a separate narrow component, not the Web app and not a generic reve
 | Property | Contract |
 |---|---|
 | Bind | Loopback only, behind the same-origin reverse proxy. |
-| Token | Reads `VOWP_API_TOKEN` from its own environment; never forwards it to the browser; never logs it. |
+| Token | Reads `STACKSPIRIT_API_TOKEN` from its own environment; never forwards it to the browser; never logs it. |
 | Allowlist | `POST /api/v1/jobs/{id}/retry`, `/park`, `/cancel`, and `POST /api/v1/inbox/{id}/answer`. No other method, route, or path prefix. No GET proxying, no ASIF, no switch. |
 | Proxy routing | The reverse proxy sends exactly those four `POST` path shapes to the write proxy and every other `/api/v1/*` request to the daemon. The proxy's capability route is `/api/spirit/write-capabilities`, outside `/api/v1`, so it never shadows a daemon route. |
 | Origin | Exact `Origin`/`Sec-Fetch-Site` check; reject foreign origins. |
@@ -809,7 +809,7 @@ The proxy is a separate narrow component, not the Web app and not a generic reve
 | Capability probe | `GET /api/spirit/write-capabilities` returns `{"job_actions":true,"inbox_answer":true}`. The bridge probes it once; absence means actions stay hidden. |
 | Response | Pass through the daemon's status and `ApiError` JSON unchanged; the bridge performs the `401`/`503` mapping. Do not expose the daemon's URL. |
 | Audit | Method, route template, id, status, duration. No bodies, headers, token, or home path. |
-| Shutdown | Closing the proxy must not stop `vowp up` or the daemon. |
+| Shutdown | Closing the proxy must not stop `stackspirit up` or the daemon. |
 
 The proxy does not make reads. Reads continue to go directly to the daemon through the
 reverse proxy on the same origin.
@@ -837,7 +837,7 @@ Scope:
 
 Acceptance:
 
-- With the dev proxy pointed at a live `vowp up` daemon (or the production proxy in front
+- With the dev proxy pointed at a live `stackspirit up` daemon (or the production proxy in front
   of it), the board, running cards, job lanes, and open inbox render.
 - The network trace contains only `GET` to `/api/v1/health`, `/api/v1/board`,
   `/api/v1/board/stream`, `/api/v1/jobs`, `/api/v1/sessions`, and `/api/v1/inbox`, plus the
@@ -858,16 +858,16 @@ Acceptance:
 - No console errors, no unhandled rejection, and no mock fallback when the live daemon is
   unreachable.
 
-### 6.2 W1b — VOWP contract ask: capacity/storage and fleet state
+### 6.2 W1b — StackSpirit contract ask: capacity/storage and fleet state
 
-This is a **VOWP v0.3 daemon API gap**, not a `v4-*` milestone. Neither
-`docs/design/v0.3/http-api.md` nor the `vowp-daemon` router serves a capacity/storage
+This is a **StackSpirit v0.3 daemon API gap**, not a `v4-*` milestone. Neither
+`docs/design/v0.3/http-api.md` nor the `stackspirit-daemon` router serves a capacity/storage
 document. Do not claim the route exists and do not gate the ask on an invented milestone.
 
 #### Ask 1: `GET /api/v1/capacity`
 
 Token-free read, `Cache-Control: no-store`, `Content-Type: application/json`. Return the
-exact `vowp capacity report --json` document (the `vowp-protocol` `CapacityReport` plus the
+exact `stackspirit capacity report --json` document (the `stackspirit-protocol` `CapacityReport` plus the
 CLI extras `provider_caps` and `reload_pending`), so StackSpirit keeps one parser. Exact
 fields:
 
@@ -896,7 +896,7 @@ capacity copy remains. No code change is needed to flip the capability.
 
 #### Ask 2: `GET /api/v1/fleet`
 
-Token-free read returning the exact `vowp fleet status --json` wrapper for the served
+Token-free read returning the exact `stackspirit fleet status --json` wrapper for the served
 project: `snapshot`, `source`, `fetched_at`, `stale`. The snapshot fields W1 needs are:
 
 - `home`, `generated_at`, `sequence`.
@@ -930,7 +930,7 @@ StackSpirit gap is now closed by `fleet.job(id)`:
 
 The review/fix lane uses the same method for jobs in `gating`, `reviewing`, and `fixing`
 and shows the real failed gate or a true empty state. The remaining job-detail gap is only
-the daemon contract itself: the routes stay unpaginated (`next: null`); if VOWP ever
+the daemon contract itself: the routes stay unpaginated (`next: null`); if StackSpirit ever
 paginates them, the view sets `runs_truncated`/`gates_truncated` and the drawer labels it
 rather than presenting the page as complete.
 
@@ -951,7 +951,7 @@ Scope:
 - Show confirmations for cancel and park; `cancel` is danger-styled and confirmed.
 - On `202`, say “queued; the supervisor applies it on its next tick”, refresh the board and
   jobs, and never claim the job already moved.
-- On `409`, say “VOWP changed this item; refreshing” and refresh.
+- On `409`, say “StackSpirit changed this item; refreshing” and refresh.
 - On `401`/`503`, hide actions and show the auth/writes-disabled copy; never ask for the
   daemon token.
 
@@ -971,9 +971,9 @@ Acceptance:
 - No live SSH, host-key, keychain, engine supervision, or gate probe in the browser.
 - No project switcher, multi-home, or `All projects` view.
 - No ASIF export/import in W1; those remain desktop D5 and gated on `v4-asif-*`.
-- No local orchestrator actions; those remain desktop D6 and gated on VOWP Phase 2/3.
+- No local orchestrator actions; those remain desktop D6 and gated on StackSpirit Phase 2/3.
 - No capacity values, supervisor state, host list, or engine state from a guessed source.
-- No CORS change in VOWP and no public daemon bind.
+- No CORS change in StackSpirit and no public daemon bind.
 
 ---
 
@@ -1039,7 +1039,7 @@ The scenario is fixed at build time; a test must not switch it silently.
 - A compile-time exhaustive coverage map lists every `SpiritBridge` method and its
   availability class; the test fails if a method is added without a class.
 - A route constant lists every route in §2; a test asserts the bridge only calls those
-  routes and never a static VOWP page.
+  routes and never a static StackSpirit page.
 - A shape test asserts `Health.project == Board.project`; a mismatch is
   `daemon_incompatible`, not a mixed view.
 
@@ -1047,7 +1047,7 @@ The scenario is fixed at build time; a test must not switch it silently.
 
 - A read-only build sends zero `POST`s and zero `Authorization` headers (fetch spy and
   Playwright).
-- No `VOWP_API_TOKEN`, provider key, PEM block, or home-directory prefix appears in source,
+- No `STACKSPIRIT_API_TOKEN`, provider key, PEM block, or home-directory prefix appears in source,
   fixtures, built assets, error strings, or URLs. The test asserts on patterns, so no real
   credential is ever needed.
 - Base URL validation rejects userinfo and query strings; the error never echoes the value.
@@ -1060,10 +1060,10 @@ The scenario is fixed at build time; a test must not switch it silently.
 
 ### 7.5 Manual live smoke (not CI)
 
-1. Run `vowp up` against a disposable test home and read the `web window` address from its
-   output or `vowp up --json`'s `web_window`. Never commit the address or the token.
-2. Start the Web dev server with `VOWP_DAEMON_URL` set to the daemon base for the Vite proxy
-   target and `VITE_VOWP_DAEMON_URL` set to the dev-server origin.
+1. Run `stackspirit up` against a disposable test home and read the `web window` address from its
+   output or `stackspirit up --json`'s `web_window`. Never commit the address or the token.
+2. Start the Web dev server with `STACKSPIRIT_DAEMON_URL` set to the daemon base for the Vite proxy
+   target and `VITE_STACKSPIRIT_DAEMON_URL` set to the dev-server origin.
 3. Verify the board, running cards, lanes, and inbox against the daemon's own page; verify
    the capacity notice and the supervisor notice.
 4. Stop the daemon and verify `daemon_unreachable`, then restart and verify recovery.
@@ -1090,17 +1090,17 @@ gates stay unchanged.
 
 | Gap | Status | Owner | Exact route / field |
 |---|---|---|---|
-| Capacity and storage read | missing | VOWP daemon | `GET /api/v1/capacity`; the exact `CapacityReport` fields in §6.2 |
-| Supervisor state | missing | VOWP daemon | `GET /api/v1/fleet`; `snapshot.supervisor` |
-| Project state and paused reason | missing | VOWP daemon | `GET /api/v1/fleet`; `snapshot.projects[]` |
-| Session active surface and last event | missing | VOWP daemon | `GET /api/v1/fleet`; `snapshot.sessions[]` |
-| Orchestrator cards with node | missing | VOWP daemon | `GET /api/v1/fleet`; `snapshot.orchestrators[]` |
+| Capacity and storage read | missing | StackSpirit daemon | `GET /api/v1/capacity`; the exact `CapacityReport` fields in §6.2 |
+| Supervisor state | missing | StackSpirit daemon | `GET /api/v1/fleet`; `snapshot.supervisor` |
+| Project state and paused reason | missing | StackSpirit daemon | `GET /api/v1/fleet`; `snapshot.projects[]` |
+| Session active surface and last event | missing | StackSpirit daemon | `GET /api/v1/fleet`; `snapshot.sessions[]` |
+| Orchestrator cards with node | missing | StackSpirit daemon | `GET /api/v1/fleet`; `snapshot.orchestrators[]` |
 | Job detail and gate failures | closed (W1b) | StackSpirit | `fleet.job(id)` consumes `GET /api/v1/jobs/{id}` with `/runs` and `/gates` |
-| Capacity target write | missing | VOWP daemon | `POST /api/v1/capacity/target`, token-gated |
+| Capacity target write | missing | StackSpirit daemon | `POST /api/v1/capacity/target`, token-gated |
 | Host profiles, SSH, keychain, engine | desktop-only | StackSpirit | no daemon route; §2.2, §2.5 |
 | Capability gates | desktop-only | StackSpirit | no daemon route; §2.6 |
 | Job/inbox writes in the browser | W1c | StackSpirit | local write proxy; §5.4 |
-| CORS | not provided | VOWP daemon | same-origin proxy is the supported path; §1.3 |
+| CORS | not provided | StackSpirit daemon | same-origin proxy is the supported path; §1.3 |
 | Web app | W1a read-only implemented | StackSpirit W1 | `apps/spirit-web`; see §9 |
 
 Until every “missing” row lands, the Web shell shows the exact copy in §3.7 and no data for
@@ -1134,11 +1134,11 @@ Development against a real daemon needs both the server-side proxy target and th
 origin:
 
 ```sh
-# Terminal 1: the real loopback daemon started by `vowp up` (read the port from its output).
-export VOWP_DAEMON_URL=http://127.0.0.1:<port>
+# Terminal 1: the real loopback daemon started by `stackspirit up` (read the port from its output).
+export STACKSPIRIT_DAEMON_URL=http://127.0.0.1:<port>
 
-# Terminal 2: Vite proxies /api to VOWP_DAEMON_URL; the browser uses this same origin.
-export VITE_VOWP_DAEMON_URL=http://127.0.0.1:5174
+# Terminal 2: Vite proxies /api to STACKSPIRIT_DAEMON_URL; the browser uses this same origin.
+export VITE_STACKSPIRIT_DAEMON_URL=http://127.0.0.1:5174
 npm run dev:web
 ```
 
@@ -1434,7 +1434,7 @@ account.
   account token is never sent to the daemon or used for `/api/v1` reads.
 
 The historical no-browser-token statements in §5.1 and §9.7 remain true for the daemon
-`VOWP_API_TOKEN` and the no-account cockpit; the StackSpirit account token is a separate cloud
+`STACKSPIRIT_API_TOKEN` and the no-account cockpit; the StackSpirit account token is a separate cloud
 credential.
 
 ### 11.3 No-account daemon cockpit

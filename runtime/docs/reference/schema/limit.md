@@ -34,8 +34,8 @@ Exported by `stackspirit schema Limit` and generated from the protocol types in
           "type": "string"
         },
         {
-          "const": "vowp",
-          "description": "Events VOWP itself writes (system events, shell and gate runs).",
+          "const": "stackspirit",
+          "description": "Events StackSpirit itself writes (system events, shell and gate runs).",
           "type": "string"
         }
       ]

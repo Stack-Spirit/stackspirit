@@ -41,7 +41,7 @@ export function VpsRootCard({ fleet }: { fleet: FleetView }) {
         </div>
       </dl>
       <div className="vps-root-card__footer">
-        <span className="mono small">VOWP {fleet.supervisor.version}</span>
+        <span className="mono small">StackSpirit {fleet.supervisor.version}</span>
         <span className="muted small">
           last tick {tickAge === null ? "unknown" : `${formatAge(tickAge)} ago`}
         </span>

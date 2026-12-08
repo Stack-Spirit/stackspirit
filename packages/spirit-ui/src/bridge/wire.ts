@@ -3,7 +3,7 @@
  *
  * The Rust structs in `crates/spirit-core` are the source of truth. Every `Option<T>`
  * maps to `T | null`; timestamps are canonical RFC 3339 UTC strings with millis.
- * Components must consume these view models, never raw VOWP JSON.
+ * Components must consume these view models, never raw StackSpirit JSON.
  */
 
 export type Timestamp = string;
@@ -32,7 +32,7 @@ export interface HostDraft {
   label: string;
   ssh: { user: string; host: string; port: number };
   identity_file: string | null;
-  vowp_home: string | null;
+  stackspirit_home: string | null;
   default_project: string | null;
 }
 
@@ -59,7 +59,7 @@ export interface HostProfilePatch {
   label?: string;
   ssh?: { user: string; host: string; port: number };
   identity_file?: string | null;
-  vowp_home?: string | null;
+  stackspirit_home?: string | null;
   default_project?: string | null;
 }
 
@@ -84,7 +84,7 @@ export interface HostProbe {
   reachable: boolean;
   auth_ok: boolean;
   host_key_ok: boolean;
-  vowp_version: string | null;
+  stackspirit_version: string | null;
   latency_ms: number;
   stages: HostProbeStage[];
 }
@@ -153,22 +153,22 @@ export interface SecretEntryView {
   name: string;
   /** The last four characters of the value, at most four characters. */
   last4: string;
-  /** When VOWP first stored the secret. */
+  /** When StackSpirit first stored the secret. */
   created_at: Timestamp;
-  /** When VOWP last replaced the secret. */
+  /** When StackSpirit last replaced the secret. */
   updated_at: Timestamp;
 }
 
 /**
- * The `vowp secret ls` read model.
+ * The `stackspirit secret ls` read model.
  *
- * `storage` is the `mode` of the VOWP `0.5.1` `secret ls --json` document (serde alias
+ * `storage` is the `mode` of the StackSpirit `0.5.1` `secret ls --json` document (serde alias
  * `mode`): `basic`, `vault_user` or `encrypted`; any other safe token is passed through
- * verbatim. It is `null` when VOWP does not report one (the `0.4.0` bare array); `null`
+ * verbatim. It is `null` when StackSpirit does not report one (the `0.4.0` bare array); `null`
  * never means "basic".
  */
 export interface SecretListView {
-  /** Secrets in the exact order VOWP returned them. */
+  /** Secrets in the exact order StackSpirit returned them. */
   secrets: SecretEntryView[];
   storage: string | null;
 }
@@ -193,7 +193,7 @@ export interface SecretSetOutcome {
   last4: string;
 }
 
-/** The `vowp secret rm NAME --yes` result. */
+/** The `stackspirit secret rm NAME --yes` result. */
 export interface SecretRemoveOutcome {
   name: string;
   removed: boolean;
@@ -202,7 +202,7 @@ export interface SecretRemoveOutcome {
 /** What kind of node a remote directory entry is. */
 export type RemoteEntryKind = "file" | "dir" | "symlink";
 
-/** One row of a server directory listing (`spirit_core::vowp::files::RemoteEntry`). */
+/** One row of a server directory listing (`spirit_core::stackspirit::files::RemoteEntry`). */
 export interface RemoteEntry {
   name: string;
   /** Absolute path of the entry. */
@@ -214,7 +214,7 @@ export interface RemoteEntry {
   modified_at: Timestamp | null;
   /** `.env*`, `id_*`, `*.pem`, `*.key`, `auth.json`, `credentials*`: preview is masked. */
   is_secret_like: boolean;
-  /** `vowp.db*`, `vowp.toml`, `.ssh` or a worktree: changing it shows the seatbelt. */
+  /** `stackspirit.db*`, `stackspirit.toml`, `.ssh` or a worktree: changing it shows the seatbelt. */
   is_protected_hint: boolean;
 }
 
@@ -266,7 +266,7 @@ export interface RemoteMoveInput {
   from: string;
   /** The exact destination path (a folder drop passes `folder/name`). */
   to: string;
-  /** The user accepted the live-VOWP-path seatbelt. The host re-checks it. */
+  /** The user accepted the live-StackSpirit-path seatbelt. The host re-checks it. */
   confirm_protected?: boolean;
 }
 
@@ -376,7 +376,7 @@ export interface EngineStatus {
  *
  * A harness manifest describes how StackSpirit launches and signs in to one coding
  * harness. It deliberately has no key, token or password field; credentials stay in the
- * harness's own store, the OS keychain or VOWP's `vowp secret` vault. Probe results are
+ * harness's own store, the OS keychain or StackSpirit's `stackspirit secret` vault. Probe results are
  * path-free and never carry raw command output.
  */
 
@@ -433,10 +433,113 @@ export interface HarnessProbe {
   version: string | null;
   auth: HarnessAuthState;
   auth_detail: string;
+  /** Provider names the harness's own status command listed as signed in (names only). */
+  auth_providers?: string[];
   readiness: HarnessReadiness;
   oauth_callback_port: number | null;
   requires_loopback_forward: boolean;
   warnings: string[];
+  /**
+   * Three-state card status. Optional on the wire: the backend serializes it with
+   * `serde(default)`, so an old payload omits it. Fall back to `readiness`:
+   * `ready` -> "ready", `auth_required` -> "installed_needs_signin", otherwise
+   * "not_installed".
+   */
+  status?: HarnessCardStatus;
+  /**
+   * Optional. When absent, treat the harness as `workers_only` (never offer it as an
+   * orchestrator).
+   */
+  capability?: HarnessCapability;
+  /** Optional. Lower sorts first. When absent, sort after every ranked harness. */
+  popularity_rank?: number;
+  /** Optional. When absent, treat as `false` (readiness came from a sign-in probe). */
+  bundled?: boolean;
+}
+
+/** The three-state card status every harness probe resolves to. */
+export type HarnessCardStatus = "ready" | "installed_needs_signin" | "not_installed";
+/** Whether a harness can orchestrate or only run worker jobs. */
+export type HarnessCapability = "orchestrator_and_workers" | "workers_only";
+
+/** CLI sign-in state. Mirrors `spirit-core::clis`. */
+export type CliAuthStatus = "signed_in" | "not_signed_in" | "unknown" | "not_installed";
+
+/** One scanned CLI. Never carries a path or raw command output. */
+export interface CliScanEntry {
+  id: string;
+  installed: boolean;
+  version: string | null;
+  auth: CliAuthStatus;
+}
+
+/** The result of `scanClis`. */
+export interface CliScanReport {
+  target: HarnessTarget;
+  clis: CliScanEntry[];
+  /** True when the overall deadline cut the scan short. */
+  timed_out: boolean;
+}
+
+/** One CLI on both machines; a side is null when it was not scanned. */
+export interface UnifiedCliEntry {
+  id: string;
+  local: CliScanEntry | null;
+  remote: CliScanEntry | null;
+}
+
+/** The result of `rescanClis` / `loadCachedClis`: This Mac and Home / VPS together. */
+export interface UnifiedCliReport {
+  clis: UnifiedCliEntry[];
+  timed_out: boolean;
+}
+
+export type HarnessConnection = "local" | "remote" | "both" | "disconnected";
+export type ConnectionScope = "both" | "local" | "remote";
+
+/** Persisted connection state of one harness. */
+export interface HarnessConnectionEntry {
+  id: string;
+  connection: HarnessConnection;
+  /** True for bundled OpenCode: always connected, cannot be disconnected. */
+  pinned: boolean;
+}
+
+export type McpTransport = "stdio" | "http" | "sse";
+
+/** One MCP server. Names only for env/header; never a value. */
+export interface McpServerView {
+  name: string;
+  transport: McpTransport;
+  command: string | null;
+  args: string[];
+  /** URL without userinfo, query or fragment. */
+  url: string | null;
+  env_keys: string[];
+  header_keys: string[];
+  enabled_harnesses: string[];
+}
+
+export interface McpHarnessView {
+  harness_id: string;
+  label: string;
+  config_present: boolean;
+  servers: string[];
+}
+
+export interface McpInventory {
+  target: HarnessTarget;
+  servers: McpServerView[];
+  harnesses: McpHarnessView[];
+  warnings: string[];
+}
+
+export interface ToggleHarnessMcpInput {
+  target: HarnessTarget;
+  harness_id: string;
+  server_name: string;
+  enabled: boolean;
+  source_harness_id?: string;
 }
 
 /** A display-safe connect plan. */
@@ -460,7 +563,19 @@ export interface HarnessConnectStarted {
   auth_started: boolean;
   browser_opened: boolean;
   forward_port: number | null;
+  /** The embedded terminal running the login; null when the harness has no login command. */
+  terminal_id: string | null;
+  /** The login command shown to the owner. */
+  command: string | null;
   message: string;
+}
+
+/** How a login ended: a typed error on failure, plus the re-probe taken afterwards. */
+export interface HarnessConnectOutcome {
+  /** True only when the login exited cleanly; connected is decided by `report`. */
+  exited_ok: boolean;
+  error: SpiritErrorDto | null;
+  report: HarnessProbeReport;
 }
 
 export type LocalAgentState =
@@ -494,7 +609,7 @@ export type LocalOrchestratorGate =
       evidence: string[];
     }
   | {
-      state: "waiting_for_vowp_phase3";
+      state: "waiting_for_stackspirit_phase3";
       missing: string[];
       detected_version: string | null;
       evidence: string[];
@@ -518,7 +633,7 @@ export type AsifGate =
       evidence: string[];
     }
   | {
-      state: "waiting_for_vowp_asif";
+      state: "waiting_for_stackspirit_asif";
       missing: string[];
       detected_version: string | null;
       evidence: string[];
@@ -618,7 +733,7 @@ export interface AgentPathView {
   invalid_reason: string | null;
 }
 
-/** The redacted `vowp node show --json` fields the D6 UI displays. */
+/** The redacted `stackspirit node show --json` fields the D6 UI displays. */
 export interface NodeCardView {
   name: string;
   kind: string;
@@ -642,7 +757,7 @@ export interface LocalOrchestratorOverview {
   paths_error: string | null;
 }
 
-/** One home surface row from `vowp surface ls --json`. */
+/** One home surface row from `stackspirit surface ls --json`. */
 export interface SurfaceEntryView {
   id: string;
   node: string;
@@ -711,7 +826,7 @@ export interface SurfaceRotateInput {
   grace?: string | null;
 }
 
-/** The `vowp surface rotate --json` result; the token itself is never on the wire. */
+/** The `stackspirit surface rotate --json` result; the token itself is never on the wire. */
 export interface SurfaceRotateResult {
   surface: string;
   node: string;
@@ -722,14 +837,14 @@ export interface SurfaceRotateResult {
   queued_at: Timestamp | null;
 }
 
-/** The `vowp surface revoke --json` result. */
+/** The `stackspirit surface revoke --json` result. */
 export interface SurfaceRevokeResult {
   surface: string;
   status: string;
   tokens_revoked: number;
 }
 
-/** A requested `vowp orchestrator new` local app host. */
+/** A requested `stackspirit orchestrator new` local app host. */
 export interface OrchestratorNewInput {
   node: string;
   app: "opencode" | "claude_code" | "chat";
@@ -761,7 +876,7 @@ export interface WireWarning {
 /**
  * Parsed wire documents kept by core for the raw-document drawer. `status` and
  * `capacity` are the complete parsed DTOs (unknown here on purpose: the UI must not
- * depend on VOWP field names), while the warnings are always preserved even when
+ * depend on StackSpirit field names), while the warnings are always preserved even when
  * tracing is off.
  */
 export interface RawDocument {
@@ -851,7 +966,7 @@ export interface SurfaceRefView {
   heartbeat_at: Timestamp;
 }
 
-/** Structured session ownership (VOWP 0.5.1). Absent on older snapshots. */
+/** Structured session ownership (StackSpirit 0.5.1). Absent on older snapshots. */
 export interface SessionOwnerView {
   surface_id: string | null;
   /** Display name: the saved label, else the holder. */
@@ -878,7 +993,7 @@ export interface SessionTakeoverResult {
   previous: string | null;
 }
 
-/** One redacted event of a worker session's log (`vowp session tail`). */
+/** One redacted event of a worker session's log (`stackspirit session tail`). */
 export interface SessionEventView {
   seq: number;
   at: string;
@@ -967,7 +1082,7 @@ export interface AsifImportResult {
   session_id: string;
   loss_count: number;
   losses: AsifLoss[];
-  /** VOWP reindex warnings (for example a project left null), not declared losses. */
+  /** StackSpirit reindex warnings (for example a project left null), not declared losses. */
   warnings: string[];
   unsupported: string[];
   state: "idle";
@@ -988,7 +1103,7 @@ export type OrchestratorMoveTarget =
 export type ProjectSource = { kind: "git"; url: string } | { kind: "folder"; path: string };
 
 /**
- * A one-step `vowp project add` request. There is no branch: VOWP clones the
+ * A one-step `stackspirit project add` request. There is no branch: StackSpirit clones the
  * repository's default branch.
  */
 export interface ProjectAddInput {
@@ -998,7 +1113,123 @@ export interface ProjectAddInput {
   orchestrator?: "chat" | "opencode" | "claude_code" | null;
 }
 
-/** The result of `project add`. The home-side path VOWP prints is never included. */
+/** The result of `project add`. The home-side path StackSpirit prints is never included. */
+/** `stackspirit headroom status`: the fail-open context-compression sidecar. */
+export interface HeadroomStatusView {
+  enabled: boolean;
+  installed: boolean;
+  healthy: boolean;
+  /** `cache`: prior turns stay byte-faithful. */
+  mode: string;
+  tokens_saved: number;
+  compression_ratio: number | null;
+  compressors: string[];
+  /** True only when provider traffic is actually routed through the proxy; false while no caller routes, even if enabled and healthy. */
+  routing: boolean;
+}
+
+/**
+ * `stackspirit brain model show|set`: the saved Brain / Hindsight model. Key-free and
+ * path-free. A configured model is not proof of live routing.
+ */
+export interface BrainModelView {
+  mode: "hindsight" | "local_only" | "unset";
+  /** `provider/model`, when `mode` is `hindsight`. */
+  model: string | null;
+  /** `direct` or `warm_session` after a set; null on show. */
+  layer: string | null;
+}
+
+/** Hindsight sidecar state of the Shared Brain. */
+export interface BrainSidecarView {
+  installed: boolean;
+  version: string | null;
+}
+
+/** `stackspirit brain status`; never carries a home-side path. */
+export interface BrainStatusView {
+  /** `global` or a project name. */
+  scope: string;
+  /** `hindsight` (Active) or `fail_open_local` (Hot-tier fallback). */
+  mode: string;
+  hindsight: BrainSidecarView;
+  bank: string;
+  memory_bytes: number;
+  decisions_bytes: number;
+  retained_entries: number;
+  unsynced_entries: number;
+}
+
+/** `stackspirit brain snapshot`: the standing mental model and the hot tier. */
+export interface BrainSnapshotView {
+  scope: string;
+  mental_model_cached: boolean;
+  mental_model: string | null;
+  /** `MEMORY.md` */
+  memory: string;
+  /** `DECISIONS.md` */
+  decisions: string;
+}
+
+export interface BrainRecallHit {
+  /** `hindsight` or `local`. */
+  source: string;
+  kind: string;
+  text: string;
+  score: number | null;
+}
+
+/** `stackspirit brain recall <query>`. */
+export interface BrainRecallView {
+  scope: string;
+  query: string;
+  hindsight: boolean;
+  hits: BrainRecallHit[];
+  mental_model: string | null;
+}
+
+/** `stackspirit brain reflect`. */
+export interface BrainReflectView {
+  scope: string;
+  /** `hindsight` or `local`. */
+  via: string;
+  fallback_reason: string | null;
+  mental_model_bytes: number;
+}
+
+/** One node of the Brain knowledge graph (`brain graph`). */
+export interface BrainGraphNodeView {
+  id: string;
+  label: string;
+  /** `entity`, `decision`, `fact`, `job`, `session` or `topic`. */
+  kind: string;
+  summary: string;
+  timestamp: string | null;
+  weight: number;
+  /** True when part of the query's subgraph. */
+  highlighted: boolean;
+}
+
+/** One edge of the Brain knowledge graph. */
+export interface BrainGraphEdgeView {
+  id: string;
+  source: string;
+  target: string;
+  /** `mentions`, `decided_for`, `related_to`, `from_session` or `supersedes`. */
+  relation: string;
+  weight: number;
+  highlighted: boolean;
+}
+
+/** `stackspirit brain graph [--query <text>]`. */
+export interface BrainGraphView {
+  scope: string;
+  /** `hindsight` or `local`. */
+  source: string;
+  nodes: BrainGraphNodeView[];
+  edges: BrainGraphEdgeView[];
+}
+
 /** One historic (terminal) job from `job ls --all`, loaded on demand for the History tab. */
 export interface HistoryJobView {
   job_id: string;
@@ -1013,7 +1244,7 @@ export interface HistoryJobView {
 
 /** Per-class totals of a history clean-up pass; never carries a path. */
 export interface GcClassView {
-  /** a VOWP lifecycle class such as `closed_session`, `run_output`, `worktree` or `cache`. */
+  /** a StackSpirit lifecycle class such as `closed_session`, `run_output`, `worktree` or `cache`. */
   class: string;
   files: number;
   bytes: number;
@@ -1049,6 +1280,19 @@ export interface OrchestratorView {
   state: string;
   join: JoinView;
   node: string | null;
+  /** What this placement can reach. Optional: an older host omits it and the UI derives it from `node`. */
+  capabilities?: OrchestratorCapabilitiesView;
+}
+
+/** Placement capabilities, matching `OrchestratorCapabilities` in the StackSpirit protocol. */
+export interface OrchestratorCapabilitiesView {
+  location: "home" | "node";
+  node?: string | null;
+  has_local_logins: boolean;
+  has_local_files: boolean;
+  has_local_tools: boolean;
+  keeps_running_on_home: boolean;
+  labels?: string[];
 }
 
 export interface HostSampleView {
@@ -1209,16 +1453,16 @@ export type ClusterAgentState =
 export type ClusterHostRole = "home" | "worker" | "backup";
 
 /** Which source produced the pooled totals. */
-export type ClusterTotalsSource = "vowp_cluster" | "computed";
+export type ClusterTotalsSource = "stackspirit_cluster" | "computed";
 
 /** A backup interval and the owner's retention expectation. */
 export interface BackupPolicyInput {
-  /** Interval between backup runs; VOWP's schedule minimum is 60 seconds. */
+  /** Interval between backup runs; StackSpirit's schedule minimum is 60 seconds. */
   every_secs: number;
   keep: number;
 }
 
-/** A saved backup policy plus VOWP's schedule specification. */
+/** A saved backup policy plus StackSpirit's schedule specification. */
 export interface BackupPolicyView extends BackupPolicyInput {
   /** For example `every 1d`, as `BackupPolicy::schedule_spec` renders it. */
   schedule: string;
@@ -1228,7 +1472,7 @@ export interface BackupPolicyView extends BackupPolicyInput {
 export interface ClusterWorkerInput {
   /** Saved host profile id. */
   host: string;
-  /** VOWP node name; a lowercase slug unique inside the cluster. */
+  /** StackSpirit node name; a lowercase slug unique inside the cluster. */
   node_name: string;
   role: ClusterWorkerRole;
 }
@@ -1238,7 +1482,7 @@ export interface ClusterWorkerView extends ClusterWorkerInput {
   agent_state: ClusterAgentState;
 }
 
-/** The Home project whose `vowp.toml` receives the `[offload]` settings. */
+/** The Home project whose `stackspirit.toml` receives the `[offload]` settings. */
 export interface ClusterProjectInput {
   /** Project slug; it is the `--project` selector for the backup schedule. */
   name: string;
@@ -1246,7 +1490,7 @@ export interface ClusterProjectInput {
   root: string;
 }
 
-/** One optional worker path map added with `vowp agent paths add`. */
+/** One optional worker path map added with `stackspirit agent paths add`. */
 export interface ClusterWorkerProjectInput {
   /** Worker host profile the mapping belongs to. */
   worker: string;
@@ -1268,9 +1512,9 @@ export interface ClusterFormInput {
   workers: ClusterWorkerInput[];
   backup: BackupPolicyInput;
   home_project: ClusterProjectInput;
-  /** Optional path maps; an empty list leaves VOWP's existing mappings alone. */
+  /** Optional path maps; an empty list leaves StackSpirit's existing mappings alone. */
   worker_projects: ClusterWorkerProjectInput[];
-  /** Path or rsync target for `vowp backup --to`; never a secret. */
+  /** Path or rsync target for `stackspirit backup --to`; never a secret. */
   backup_target: string;
   /** The owner's explicit yes. The host refuses an unconfirmed request. */
   confirmed: boolean;
@@ -1316,7 +1560,7 @@ export interface ClusterHealthView {
   home_target_workers: number;
   /** Maximum slots contributed by the online workers only. */
   worker_slots: number;
-  /** Home target plus online worker slots, or VOWP 0.5's cluster total. */
+  /** Home target plus online worker slots, or StackSpirit 0.5's cluster total. */
   pooled_target_workers: number;
   /** Home running runs plus online worker busy slots. */
   busy_workers: number;
@@ -1352,7 +1596,7 @@ export interface ClusterPromoteInput {
   target: string;
   /** Absolute backup directory on the target. Never stored. */
   backup_dir: string;
-  /** Fresh home directory on the target; null uses the profile's VOWP home. */
+  /** Fresh home directory on the target; null uses the profile's StackSpirit home. */
   new_home: string | null;
   /** Must equal `promote-backup-to-home`. */
   confirmation: string;
@@ -1384,9 +1628,9 @@ export interface JobCardView {
   session_id: string | null;
   /** Upstream job ids; explicit `needs`, else derived for verify/fix child jobs. */
   needs?: string[];
-  /** Executor a queued job will run on once dispatched; absent on older VOWP snapshots. */
+  /** Executor a queued job will run on once dispatched; absent on older StackSpirit snapshots. */
   planned_executor?: ExecutorView | null;
-  /** Usage of a running job; each field is absent or null when VOWP does not report it. */
+  /** Usage of a running job; each field is absent or null when StackSpirit does not report it. */
   tokens_input?: number | null;
   tokens_output?: number | null;
   tokens_cache_read?: number | null;
@@ -1396,7 +1640,7 @@ export interface JobCardView {
   billing_mode?: BillingMode | null;
 }
 
-/** How a run is billed. Unknown values from newer VOWP builds are shown as unknown usage. */
+/** How a run is billed. Unknown values from newer StackSpirit builds are shown as unknown usage. */
 export type BillingMode = "subscription" | "api" | "free";
 
 export interface JobLanes {
@@ -1425,7 +1669,7 @@ export interface JobRunView {
   /** `RunOutcome` string, or `null` while the run is still open. */
   outcome: string | null;
   exit_code: number | null;
-  /** Redacted by VOWP; StackSpirit also strips control characters and local paths. */
+  /** Redacted by StackSpirit; StackSpirit also strips control characters and local paths. */
   detail: string;
 }
 
@@ -1448,7 +1692,7 @@ export interface JobGateView {
  * oldest first, and the gate results of its newest attempt.
  *
  * `Job.worktree` (an absolute local path) and every home path are deliberately omitted.
- * `report_path` is present only when VOWP reports a repo-relative path.
+ * `report_path` is present only when StackSpirit reports a repo-relative path.
  */
 export interface JobDetailView {
   id: string;
@@ -1494,7 +1738,7 @@ export interface FleetView {
   lanes: JobLanes;
   inbox: InboxItemView[];
   sessions: SessionCardView[];
-  /** Structured session owners keyed by `session_id`; absent or empty on older VOWP. */
+  /** Structured session owners keyed by `session_id`; absent or empty on older StackSpirit. */
   session_owners?: SessionOwnerView[];
   orchestrators: OrchestratorView[];
   latency: LatencyStats;
@@ -1603,7 +1847,7 @@ export interface ProjectRequest {
 /**
  * The writer state machine from `docs/SESSION-TAKEOVER.md` §2.7.
  *
- * It describes whether *this app* holds the cooperative writer lease for a VOWP
+ * It describes whether *this app* holds the cooperative writer lease for a StackSpirit
  * orchestrator session. It is not the session state and it is not `access`: a document
  * can say `access: "owner"` while no lease is held here.
  */
@@ -1616,12 +1860,12 @@ export type ChatWriterState =
   | "lost";
 
 /**
- * Safe, fixed reasons for a writer state. Raw VOWP text, a path, a holder name and
+ * Safe, fixed reasons for a writer state. Raw StackSpirit text, a path, a holder name and
  * command output never become a reason.
  */
 export type ChatWriterReason =
   | "node_hosted"
-  | "vowp_too_old"
+  | "stackspirit_too_old"
   | "not_home"
   | "orchestrator_stopped"
   | "attach_refused"
@@ -1638,7 +1882,11 @@ export type ChatWriterReason =
  */
 export interface ChatWriterView {
   state: ChatWriterState;
-  /** True only when a takeover action is honest and safe to offer. */
+  /**
+   * True only when a takeover action is honest and safe to offer. A co-located node-hosted
+   * orchestrator (an agent node on this same computer) reports `available` with this set;
+   * a remote node keeps `reason: "node_hosted"` with it false.
+   */
   can_take_over: boolean;
   /** True only while this app holds the lease and can release it. */
   can_release: boolean;
@@ -1662,14 +1910,14 @@ export type ChatSessionState =
 export type ChatAccess = "owner" | "read_only";
 
 /**
- * Display-only cooperative ownership reported by VOWP.
+ * Display-only cooperative ownership reported by StackSpirit.
  *
  * These values name another writer so the UI can make the previous writer read-only.
  * They never include a surface id, a session/log id, an epoch, a lease timestamp or a
- * token; `kind` stays free-form so a newer VOWP kind never rejects the whole view.
+ * token; `kind` stays free-form so a newer StackSpirit kind never rejects the whole view.
  */
 export interface ChatOwnershipView {
-  /** Surface kind such as `opencode`, or a newer safe kind string from VOWP. */
+  /** Surface kind such as `opencode`, or a newer safe kind string from StackSpirit. */
   kind: string;
   /** Human label for the holder, when reported. */
   label?: string | null;
@@ -1781,7 +2029,12 @@ export interface ChatSessionView {
    */
   access?: ChatAccess;
   /**
-   * Whether this app holds the writer lease for a VOWP orchestrator.
+   * The harness app an orchestrator runs (for example `opencode`), from its endpoint
+   * document. Absent for the setup/Local chats and for an older core.
+   */
+  harness?: string;
+  /**
+   * Whether this app holds the writer lease for a StackSpirit orchestrator.
    *
    * Phase 2 plumbing from `docs/SESSION-TAKEOVER.md` §2.8. Absent for the bundled
    * setup/engine-backed chat, for an older bridge and for a provider that does not
@@ -1795,14 +2048,14 @@ export interface ChatStartInput {
   /** The project name for project:<name>; null for setup/global. Never a path. */
   project: string | null;
   /**
-   * A transport hint. Setup is always local. For global/project, VOWP's endpoint is
+   * A transport hint. Setup is always local. For global/project, StackSpirit's endpoint is
    * authoritative and may override this hint; the reply reports the actual location.
    */
   location: SessionLocation;
   /**
    * Reuse the stored native session when true (default). For `setup` only,
    * `false` creates a new local session and leaves the old log intact.
-   * `global`/`project` never create a session here; they attach to VOWP's.
+   * `global`/`project` never create a session here; they attach to StackSpirit's.
    */
   resume?: boolean;
 }
@@ -1955,7 +2208,7 @@ export interface BridgeCapabilities {
 export interface DaemonHealth {
   /** Scheme + host + optional port. Never a path, query, or token. */
   origin: string;
-  /** Version of the running `vowp-daemon` binary. */
+  /** Version of the running `stackspirit-daemon` binary. */
   version: string;
   node: string;
   project: string;
@@ -2051,11 +2304,11 @@ export interface WebFleetView {
   running: WorkerCardView[];
   lanes: WebJobLanes;
   inbox: InboxItemView[];
-  /** Empty plus an `active_surfaces` notice; VOWP exposes no surface lease. */
+  /** Empty plus an `active_surfaces` notice; StackSpirit exposes no surface lease. */
   sessions: SessionCardView[];
   /** Empty plus an `orchestrators` notice. */
   orchestrators: OrchestratorView[];
-  /** HTTP round-trip to the daemon. Never SSH or VOWP latency. */
+  /** HTTP round-trip to the daemon. Never SSH or StackSpirit latency. */
   latency: LatencyStats;
   unavailable: UnavailableNotice[];
   daemon: DaemonHealth;

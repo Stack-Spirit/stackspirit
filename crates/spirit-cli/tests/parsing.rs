@@ -78,7 +78,7 @@ fn parses_read_commands_and_global_flags_after_the_subcommand() {
         "spirit",
         "fleet",
         "--project",
-        "vowp",
+        "stackspirit",
         "--json",
         "--host",
         "abc",
@@ -87,7 +87,7 @@ fn parses_read_commands_and_global_flags_after_the_subcommand() {
     assert_eq!(cli.host.as_deref(), Some("abc"));
     assert!(matches!(
         cli.command,
-        Command::Fleet(ref args) if args.project.as_deref() == Some("vowp")
+        Command::Fleet(ref args) if args.project.as_deref() == Some("stackspirit")
     ));
 
     let cli = parse(&[

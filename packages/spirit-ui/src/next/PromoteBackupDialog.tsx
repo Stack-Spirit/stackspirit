@@ -212,7 +212,7 @@ export function PromoteBackupDialog({
             id={ids.backup}
             value={backupDir}
             disabled={busy}
-            placeholder="/srv/vowp-backups/cluster-backup"
+            placeholder="/srv/stackspirit-backups/cluster-backup"
             spellCheck={false}
             autoComplete="off"
             aria-invalid={backupDir.length > 0 && !backupPathOk}

@@ -27,14 +27,14 @@ decoration, not the source of truth.
 
 ## Existing crates it builds on
 
-- `vowp-store::CostQuery`, `CostGroup` and `Store::cost_totals` — group by job, role, provider, model
+- `stackspirit-store::CostQuery`, `CostGroup` and `Store::cost_totals` — group by job, role, provider, model
   or UTC day; filters for `since`, `until`, project and job.
-- `vowp-store::CostRow` — `usd`, `tokens`, `receipt_entries`, `price_table_entries`,
+- `stackspirit-store::CostRow` — `usd`, `tokens`, `receipt_entries`, `price_table_entries`,
   `unknown_entries` and `entries`.
-- `vowp-core::ledger::board::BoardSnapshot` — `cost_today` and its `Cost` value.
-- `vowp-core::ledger::price` — the configured price-table estimate used when a harness reports no
+- `stackspirit-core::ledger::board::BoardSnapshot` — `cost_today` and its `Cost` value.
+- `stackspirit-core::ledger::price` — the configured price-table estimate used when a harness reports no
   receipt.
-- `vowp-cli::cmd::cost` — the exact JSON shape and the `receipt`/`price-table`/`unknown`/`mixed`
+- `stackspirit-cli::cmd::cost` — the exact JSON shape and the `receipt`/`price-table`/`unknown`/`mixed`
   source derivation.
 - [`http-api.md`](../v0.3/http-api.md) — the transport.
 

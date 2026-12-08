@@ -12,12 +12,10 @@ const { isMusl, targetFor, unsupportedMessage } = require("./targets");
 // The private archive has no public default URL: the owner points the install
 // at the private release location with STACKSPIRIT_RELEASE_BASE_URL.
 const PRODUCT = "stackspirit";
-// Every private archive carries both CLIs and both daemons.
+// Every private archive carries the CLI and the daemon.
 const MEMBERS = Object.freeze([
   "stackspirit",
-  "vowp",
   "stackspirit-daemon",
-  "vowp-daemon",
 ]);
 const MAX_ARCHIVE_BYTES = 256 * 1024 * 1024;
 const MAX_CHECKSUM_BYTES = 64 * 1024;
@@ -70,7 +68,7 @@ function parseChecksum(text, archiveName) {
 }
 
 /**
- * Download, verify and install the prebuilt `vowp` binary into the package's
+ * Download, verify and install the prebuilt `stackspirit` binary into the package's
  * `vendor/` directory.
  *
  * @param {object} [options]

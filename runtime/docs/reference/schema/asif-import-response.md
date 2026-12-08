@@ -78,7 +78,7 @@ Exported by `stackspirit schema AsifImportResponse` and generated from the proto
       "type": "object"
     },
     "AsifReport": {
-      "description": "Stable, adapter-free summary of one ASIF export or import report.\n\nThis is the document printed under `\"report\"` by `vowp session export\n--json` and `vowp session import --json`; the full\n`vowp-asif-report-v1` document is written only through `--report`.",
+      "description": "Stable, adapter-free summary of one ASIF export or import report.\n\nThis is the document printed under `\"report\"` by `stackspirit session export\n--json` and `stackspirit session import --json`; the full\n`vowp-asif-report-v1` document is written only through `--report`.",
       "properties": {
         "adapter_version": {
           "description": "Adapter version that performed the translation.",
@@ -124,7 +124,7 @@ Exported by `stackspirit schema AsifImportResponse` and generated from the proto
           ]
         },
         "unsupported": {
-          "description": "VOWP operations that are not captured by the ASIF document.",
+          "description": "StackSpirit operations that are not captured by the ASIF document.",
           "items": {
             "type": "string"
           },
@@ -159,7 +159,7 @@ Exported by `stackspirit schema AsifImportResponse` and generated from the proto
       "type": "string"
     },
     "ProjectName": {
-      "description": "Project name slug, for example `vowp`.\n\n`_node` is the reserved project that owns project-less session runs.",
+      "description": "Project name slug, for example `stackspirit`.\n\n`_node` is the reserved project that owns project-less session runs.",
       "type": "string"
     },
     "Session": {
@@ -290,7 +290,7 @@ Exported by `stackspirit schema AsifImportResponse` and generated from the proto
       "type": "string"
     },
     "SessionRole": {
-      "description": "The role a session serves. User sessions exist for `vowp session new`.\n\nDefined in the event module because [`SessionCreated`] needs it; the session domain\nrows use the same role vocabulary.",
+      "description": "The role a session serves. User sessions exist for `stackspirit session new`.\n\nDefined in the event module because [`SessionCreated`] needs it; the session domain\nrows use the same role vocabulary.",
       "oneOf": [
         {
           "const": "planner",
@@ -360,7 +360,7 @@ Exported by `stackspirit schema AsifImportResponse` and generated from the proto
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "The shared body of `vowp session import --format asif --json` and the web\nimport response.",
+  "description": "The shared body of `stackspirit session import --format asif --json` and the web\nimport response.",
   "properties": {
     "report": {
       "$ref": "#/$defs/AsifReport",

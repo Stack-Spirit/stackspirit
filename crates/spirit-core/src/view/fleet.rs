@@ -16,7 +16,7 @@ use crate::wire::{
     SessionOwner, SessionSurfaceCard, Snapshot, SurfaceRef,
 };
 
-/// VOWP's reserved project for project-less node sessions, such as the global orchestrator.
+/// StackSpirit's reserved project for project-less node sessions, such as the global orchestrator.
 const NODE_PROJECT: &str = "_node";
 
 /// The whole cockpit view for one revision.
@@ -26,7 +26,7 @@ pub struct FleetView {
     pub revision: u64,
     /// Connected host id.
     pub host_id: HostId,
-    /// When VOWP produced or fetched the answer.
+    /// When StackSpirit produced or fetched the answer.
     pub fetched_at: Timestamp,
     /// When the snapshot was generated.
     pub generated_at: Timestamp,
@@ -50,7 +50,7 @@ pub struct FleetView {
     pub inbox: Vec<InboxItemView>,
     /// Session cards.
     pub sessions: Vec<SessionCardView>,
-    /// Structured session owners (VOWP 0.5.1), one per owned session; empty on older
+    /// Structured session owners (StackSpirit 0.5.1), one per owned session; empty on older
     /// snapshots. Keyed by `session_id`.
     #[serde(default)]
     pub session_owners: Vec<SessionOwnerView>,
@@ -77,7 +77,7 @@ pub struct SupervisorView {
     pub tick_secs: u64,
     /// Consecutive failed ticks.
     pub fail_streak: u32,
-    /// VOWP version.
+    /// StackSpirit version.
     pub version: String,
 }
 
@@ -264,7 +264,7 @@ pub struct OrchestratorView {
 }
 
 impl OrchestratorView {
-    /// Projects one `vowp orchestrator ls --json` card.
+    /// Projects one `stackspirit orchestrator ls --json` card.
     #[must_use]
     pub fn from_card(card: &OrchestratorCard) -> Self {
         Self {
@@ -290,7 +290,7 @@ pub struct JoinView {
     pub desktop: String,
     /// Phone steps.
     pub phone: String,
-    /// `vowp chat` command.
+    /// `stackspirit chat` command.
     pub chat: String,
 }
 
@@ -360,10 +360,10 @@ impl FleetView {
         self.stale
     }
 
-    /// Returns the VOWP project that owns a session.
+    /// Returns the StackSpirit project that owns a session.
     ///
     /// The global orchestrator and other project-less sessions have no `project` on their
-    /// card; VOWP keeps them in the reserved `_node` project database, so they resolve to
+    /// card; StackSpirit keeps them in the reserved `_node` project database, so they resolve to
     /// `_node`. Returns `None` when the session is not in the snapshot.
     #[must_use]
     pub fn project_for_session(&self, session_id: &str) -> Option<String> {

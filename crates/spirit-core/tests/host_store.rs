@@ -29,8 +29,8 @@ fn draft(label: &str) -> HostDraft {
         label: label.to_owned(),
         ssh: target(),
         identity_file: Some(PathBuf::from("/tmp/opencode/does-not-exist")),
-        vowp_home: Some("/srv/vowp-home".to_owned()),
-        default_project: Some("vowp".to_owned()),
+        stackspirit_home: Some("/srv/stackspirit-home".to_owned()),
+        default_project: Some("stackspirit".to_owned()),
     }
 }
 
@@ -236,22 +236,22 @@ async fn host_probe_reports_every_stage_and_blocks_without_a_pin() {
     use spirit_core::ssh::{FakeCommandRunner, SshOptions};
     use std::sync::Arc;
 
-    let fresh = include_str!("../fixtures/vowp/fleet-status-fresh.json");
+    let fresh = include_str!("../fixtures/stackspirit/fleet-status-fresh.json");
     let runner = FakeCommandRunner::new(vec![
-        CommandOutput::ok("vowp 0.4.0\n"),
+        CommandOutput::ok("stackspirit 0.4.0\n"),
         CommandOutput::ok(fresh),
     ]);
     let input = HostProbeInput {
         target: target(),
         options: SshOptions::new("/tmp/opencode/known_hosts"),
-        vowp_home: Some("/srv/vowp-home".to_owned()),
+        stackspirit_home: Some("/srv/stackspirit-home".to_owned()),
         pin: Some(pin()),
     };
     let probe = probe_host(Arc::new(runner), &input).await;
     assert!(probe.reachable);
     assert!(probe.auth_ok);
     assert!(probe.host_key_ok);
-    assert_eq!(probe.vowp_version.as_deref(), Some("0.4.0"));
+    assert_eq!(probe.stackspirit_version.as_deref(), Some("0.4.0"));
     assert_eq!(probe.stages.len(), 5);
     assert!(probe.save_allowed());
     assert!(probe.stage("supervisor").unwrap().ok);
@@ -279,7 +279,7 @@ async fn host_probe_classifies_a_changed_host_key() {
     let input = HostProbeInput {
         target: target(),
         options: SshOptions::new("/tmp/opencode/known_hosts"),
-        vowp_home: None,
+        stackspirit_home: None,
         pin: Some(pin()),
     };
     let probe = probe_host(Arc::new(runner), &input).await;
@@ -302,15 +302,19 @@ fn nullable_patch_fields_distinguish_absent_from_null() {
     assert_eq!(absent.identity_file, None);
     let cleared: HostProfilePatch = serde_json::from_str(r#"{"default_project":null}"#).unwrap();
     assert_eq!(cleared.default_project, Some(None));
-    let changed: HostProfilePatch = serde_json::from_str(r#"{"vowp_home":"/srv/other"}"#).unwrap();
-    assert_eq!(changed.vowp_home, Some(Some("/srv/other".to_owned())));
-    let empty: HostProfilePatch = serde_json::from_str(r#"{"vowp_home":""}"#).unwrap();
+    let changed: HostProfilePatch =
+        serde_json::from_str(r#"{"stackspirit_home":"/srv/other"}"#).unwrap();
+    assert_eq!(
+        changed.stackspirit_home,
+        Some(Some("/srv/other".to_owned()))
+    );
+    let empty: HostProfilePatch = serde_json::from_str(r#"{"stackspirit_home":""}"#).unwrap();
     let profile = HostProfile::create(new_host("empty-home"), Timestamp::now()).unwrap();
     let mut profile = profile;
     profile
         .apply_patch(empty, Timestamp::parse("2026-11-14T12:00:01.000Z").unwrap())
         .unwrap();
-    assert_eq!(profile.vowp_home, None);
+    assert_eq!(profile.stackspirit_home, None);
 }
 
 #[test]

@@ -1,0 +1,27 @@
+# Cloudflare Pages headers for app.stackspirit.io (the StackSpirit Web SPA).
+#
+# Vite copies this file from public/ into dist/. The SPA loads only its own
+# bundled scripts and styles; React inline style attributes need
+# style-src 'unsafe-inline'. It talks to the StackSpirit API over HTTPS and to
+# the relay over WSS. Cloudflare Pages treats lines beginning with "#" as comments.
+
+/*
+  Content-Security-Policy: default-src 'self'; base-uri 'self'; object-src 'none'; frame-src 'none'; frame-ancestors 'none'; form-action 'self' https://api.stackspirit.io; img-src 'self' data: blob:; font-src 'self' data:; script-src 'self'; style-src 'self' 'unsafe-inline'; worker-src 'self'; manifest-src 'self'; connect-src 'self' https://api.stackspirit.io wss://relay.stackspirit.io https://relay.stackspirit.io; upgrade-insecure-requests
+  Cross-Origin-Opener-Policy: same-origin-allow-popups
+  Referrer-Policy: strict-origin-when-cross-origin
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Permissions-Policy: camera=(), geolocation=(), microphone=(), payment=(), usb=()
+
+/index.html
+  Cache-Control: public, max-age=0, must-revalidate
+
+/sw.js
+  Cache-Control: public, max-age=0, must-revalidate
+
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+https://:project.pages.dev/*
+  X-Robots-Tag: noindex

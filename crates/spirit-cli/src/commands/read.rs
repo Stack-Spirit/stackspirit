@@ -1,6 +1,6 @@
 //! Read commands: fleet, capacity and gates.
 //!
-//! Live commands use the same `VowpClient`, host store, SSH runner, fixture client and
+//! Live commands use the same `StackspiritClient`, host store, SSH runner, fixture client and
 //! view models as the desktop host. Fixture mode is explicit and prints a banner.
 
 use spirit_core::connection::LatencyStats;
@@ -10,12 +10,12 @@ use spirit_core::engine::gate::{
 };
 use spirit_core::error::{SpiritError, SpiritErrorCode};
 use spirit_core::host::{HostId, HostStore};
+use spirit_core::stackspirit::StackspiritClient;
 use spirit_core::time::Timestamp;
 use spirit_core::view::FleetView;
 use spirit_core::view::format::{
     format_age_secs, format_bytes_gib, format_percent, truncate_chars,
 };
-use spirit_core::vowp::VowpClient;
 use spirit_core::wire::{CapacityReportDoc, FleetStatus, ProjectName};
 
 use crate::args::{Cli, FleetArgs};
@@ -147,7 +147,7 @@ async fn live_view(
 }
 
 async fn load_view(
-    client: &dyn VowpClient,
+    client: &dyn StackspiritClient,
     host_id: HostId,
     project: Option<&str>,
     require_report: bool,
@@ -171,7 +171,7 @@ async fn load_view(
         client
             .take_warnings()
             .into_iter()
-            .map(|warning| format!("VOWP {}: {}", warning.path, warning.detail)),
+            .map(|warning| format!("STACKSPIRIT {}: {}", warning.path, warning.detail)),
     );
 
     if let Some(project) = project {
@@ -253,7 +253,7 @@ async fn live_gates(cli: &Cli, env: &CliEnv) -> Result<GateSnapshot, CliError> {
     let options = GateProbeOptions {
         target: host.ssh.clone(),
         ssh: env.ssh_options(host.identity_file.clone()),
-        home: host.vowp_home.clone(),
+        home: host.stackspirit_home.clone(),
         active_project,
     };
     let (local_orchestrator, local_agent) = probe_local_orchestrator(
@@ -491,12 +491,12 @@ fn local_orchestrator_summary(gate: &LocalOrchestratorGate) -> String {
                 .map_or("unknown".to_owned(), |node| { safe_text(node, 64) }),
             capabilities.len()
         ),
-        LocalOrchestratorGate::WaitingForVowpPhase3 {
+        LocalOrchestratorGate::WaitingForStackspiritPhase3 {
             missing,
             detected_version,
             ..
         } => format!(
-            "waiting for VOWP Phase 3 (version {}, missing: {})",
+            "waiting for STACKSPIRIT Phase 3 (version {}, missing: {})",
             detected_version.as_deref().unwrap_or("unknown"),
             truncate_chars(&missing.join(", "), 300)
         ),
@@ -528,12 +528,12 @@ fn asif_summary(gate: &AsifGate) -> String {
             import,
             detected_version.as_deref().unwrap_or("unknown")
         ),
-        AsifGate::WaitingForVowpAsif {
+        AsifGate::WaitingForStackspiritAsif {
             missing,
             detected_version,
             ..
         } => format!(
-            "waiting for VOWP ASIF (version {}, missing: {})",
+            "waiting for STACKSPIRIT ASIF (version {}, missing: {})",
             detected_version.as_deref().unwrap_or("unknown"),
             truncate_chars(&missing.join(", "), 300)
         ),

@@ -242,7 +242,7 @@ run_check --index --manifest public-tree-test.txt >/dev/null 2>&1 ||
 #    in the index only, is idempotent, accepts an already-clean file, and fails
 #    on a duplicate or a partial paragraph.
 srepo=$tmp/scrub-repo
-mkdir -p "$srepo/scripts/audit" "$srepo/scripts/release" "$srepo/crates/vowp-protocol/tests"
+mkdir -p "$srepo/scripts/audit" "$srepo/scripts/release" "$srepo/crates/stackspirit-protocol/tests"
 cp "$script_dir/public-tree-scrub.sh" "$script_dir/public-tree-scrub.py" "$srepo/scripts/audit/"
 chmod +x "$srepo/scripts/audit/public-tree-scrub.sh"
 git init -q -b main "$srepo"
@@ -258,20 +258,20 @@ show_staged() {
 }
 
 show_staged_domain() {
-    (cd "$srepo" && git show :crates/vowp-protocol/tests/domain.rs)
+    (cd "$srepo" && git show :crates/stackspirit-protocol/tests/domain.rs)
 }
 
 cat > "$srepo/scripts/release/version-test.rs" <<'EOF'
 //! Integration test for the `vowp --version` output.
 //!
-//! The publishable `vowp-cli` package manifest lives at the workspace root (see the comment
+//! The publishable `stackspirit-cli` package manifest lives at the workspace root (see the comment
 //! in the root `Cargo.toml`), so this test is wired up as the `version` target there. It is
-//! the same check as `crates/vowp-cli/tests/version.rs`, which the packaging job does not own
+//! the same check as `crates/stackspirit-cli/tests/version.rs`, which the packaging job does not own
 //! and therefore cannot update with the release version.
 
 use std::process::Command;
 EOF
-cat > "$srepo/crates/vowp-protocol/tests/domain.rs" <<'EOF'
+cat > "$srepo/crates/stackspirit-protocol/tests/domain.rs" <<'EOF'
 {
   "name": "vps",
   "ssh_target": "dev@vps",
@@ -281,7 +281,7 @@ EOF
 git -C "$srepo" add -A
 git -C "$srepo" commit -qm "scrub fixture with the old paragraph"
 original=$(cat "$srepo/scripts/release/version-test.rs")
-original_domain=$(cat "$srepo/crates/vowp-protocol/tests/domain.rs")
+original_domain=$(cat "$srepo/crates/stackspirit-protocol/tests/domain.rs")
 run_scrub >/dev/null 2>&1 || fail "the scrub should rewrite the old paragraph"
 if ! show_staged | grep -q 'asserts the same version that the root package publishes'; then
     fail "the scrub did not write the product paragraph"
@@ -297,7 +297,7 @@ fi
 if show_staged_domain | grep -q 'dev@vps'; then
     fail "the scrub left the concrete ssh_target in the index"
 fi
-[ "$(cat "$srepo/crates/vowp-protocol/tests/domain.rs")" = "$original_domain" ] ||
+[ "$(cat "$srepo/crates/stackspirit-protocol/tests/domain.rs")" = "$original_domain" ] ||
     fail "the scrub changed the private domain fixture"
 
 run_scrub >/dev/null 2>&1 ||
@@ -310,14 +310,14 @@ fi
 cat > "$srepo/scripts/release/version-test.rs" <<'EOF'
 //! Integration test for the `vowp --version` output.
 //!
-//! The publishable `vowp-cli` package manifest lives at the workspace root (see the comment
+//! The publishable `stackspirit-cli` package manifest lives at the workspace root (see the comment
 //! in the root `Cargo.toml`), so this test is wired up as the `version` target there. It is
-//! the same check as `crates/vowp-cli/tests/version.rs`, which the packaging job does not own
+//! the same check as `crates/stackspirit-cli/tests/version.rs`, which the packaging job does not own
 //! and therefore cannot update with the release version.
 //!
-//! The publishable `vowp-cli` package manifest lives at the workspace root (see the comment
+//! The publishable `stackspirit-cli` package manifest lives at the workspace root (see the comment
 //! in the root `Cargo.toml`), so this test is wired up as the `version` target there. It is
-//! the same check as `crates/vowp-cli/tests/version.rs`, which the packaging job does not own
+//! the same check as `crates/stackspirit-cli/tests/version.rs`, which the packaging job does not own
 //! and therefore cannot update with the release version.
 
 use std::process::Command;

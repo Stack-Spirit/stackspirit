@@ -4,7 +4,7 @@
 //! `docs/HARNESS-CHAT.md` §4.1. For the app-owned `local` session it resolves the persisted
 //! harness default with [`preflight`] before touching the delegate, records the immutable
 //! [`ChatHarnessCapture`] on a ready start and refuses every other selection with a typed
-//! gate error whose message is exactly the stable gate token. VOWP `global`/`project`
+//! gate error whose message is exactly the stable gate token. StackSpirit `global`/`project`
 //! sessions and the Setup assistant are OpenCode by contract and bypass the default
 //! entirely.
 //!
@@ -89,7 +89,7 @@ enum Route {
 
 /// Routes the app-owned Local chat through the harness gate before the OpenCode delegate.
 ///
-/// `global`/`project` sessions and orchestrator provisioning bypass the gate: VOWP owns
+/// `global`/`project` sessions and orchestrator provisioning bypass the gate: StackSpirit owns
 /// those sessions as OpenCode and they are not candidates for the stored default.
 pub struct HarnessChatProvider {
     delegate: Arc<dyn ChatTransport>,
@@ -383,6 +383,7 @@ impl HarnessChatProvider {
             ownership: None,
             access: ChatAccess::Owner,
             writer: None,
+            harness: None,
         };
         let record = Arc::new(Mutex::new(AcpRecord {
             session,
@@ -747,7 +748,7 @@ fn upsert_tool(message: &mut ChatMessage, activity: ChatToolActivity) {
 #[async_trait]
 impl ChatTransport for HarnessChatProvider {
     async fn start(&self, input: ChatStartInput) -> Result<ChatSessionView, SpiritError> {
-        // Setup is always the OpenCode assistant, whatever the saved default says. VOWP
+        // Setup is always the OpenCode assistant, whatever the saved default says. StackSpirit
         // global/project sessions are OpenCode by contract too.
         if !matches!(&input.session, ChatSessionId::Local) {
             return self.delegate.start(input).await;
@@ -860,6 +861,17 @@ impl ChatTransport for HarnessChatProvider {
             )),
             Route::Lost => Err(session_lost_error()),
             Route::Delegate => self.delegate.set_model(session, model_id).await,
+        }
+    }
+
+    async fn compact(&self, session: &ChatSessionId) -> Result<ChatSessionView, SpiritError> {
+        match self.route(session) {
+            Route::Acp(_) => Err(SpiritError::new(
+                SpiritErrorCode::Conflict,
+                "chat_compact_gated: this harness session cannot be compacted from here",
+            )),
+            Route::Lost => Err(session_lost_error()),
+            Route::Delegate => self.delegate.compact(session).await,
         }
     }
 

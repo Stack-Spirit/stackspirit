@@ -33,7 +33,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.goto(`/?scenario=inbox-notice&theme=${theme}`);
     await page.getByTestId("sidebar-connect").click();
     const sidebar = page.getByRole("navigation", { name: "Sessions" });
-    await sidebar.getByRole("button", { name: /^vowp/ }).click();
+    await sidebar.getByRole("button", { name: /^stackspirit/ }).click();
     await sidebar.getByRole("button", { name: /^Workers/ }).click();
     await page.getByTestId("project-inbox-tab").click();
     const card = page
@@ -79,11 +79,11 @@ for (const theme of ["light", "dark"] as const) {
     await page.goto(`/?scenario=busy&theme=${theme}`);
     await page.getByTestId("sidebar-connect").click();
     const sidebar = page.getByRole("navigation", { name: "Sessions" });
-    await sidebar.getByRole("button", { name: /^vowp/ }).click();
+    await sidebar.getByRole("button", { name: /^stackspirit/ }).click();
     await sidebar.getByRole("button", { name: /^Workers/ }).click();
     await page.getByTestId("panel-toggle").click();
 
-    const main = page.getByRole("region", { name: "vowp workers" });
+    const main = page.getByRole("region", { name: "stackspirit workers" });
     const head = main.locator("header.nx-chat-head");
     const headBox = (await head.boundingBox())!;
     for (const name of ["Map", "Board", "Active", "History", "Inbox", "Open orchestrator"]) {

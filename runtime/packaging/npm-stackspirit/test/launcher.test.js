@@ -8,7 +8,7 @@ const path = require("node:path");
 const test = require("node:test");
 
 const packageRoot = path.resolve(__dirname, "..");
-const NAMES = ["stackspirit", "vowp", "stackspirit-daemon", "vowp-daemon"];
+const NAMES = ["stackspirit", "stackspirit-daemon"];
 
 function makeLauncher() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "stackspirit-npm-launcher-"));
@@ -41,12 +41,12 @@ test("each launcher runs its own binary and passes arguments and the exit code",
 test("launcher reports a missing binary with a rebuild hint", () => {
   const root = makeLauncher();
   try {
-    const result = spawnSync(process.execPath, [path.join(root, "bin", "vowp.js")], {
+    const result = spawnSync(process.execPath, [path.join(root, "bin", "stackspirit.js")], {
       encoding: "utf8",
       timeout: 30_000,
     });
     assert.equal(result.status, 1);
-    assert.match(result.stderr, /prebuilt vowp binary is not installed/);
+    assert.match(result.stderr, /prebuilt stackspirit binary is not installed/);
     assert.match(result.stderr, /npm rebuild -g stackspirit/);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });

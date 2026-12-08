@@ -25,18 +25,18 @@ const ORCHESTRATOR_NEW_LOCAL_NODE_TEXT: [&str; 2] =
     ["names the node that runs the app", "not an SSH redirect"];
 
 /// The `surface pair` after-help sentence that proves `--node` is the surface's node.
-/// The top-level `vowp surface --help` sentence is not accepted; the probe reads
-/// `vowp surface pair --help`, where the v0.4.0 CLI repeats the local meaning.
+/// The top-level `stackspirit surface --help` sentence is not accepted; the probe reads
+/// `stackspirit surface pair --help`, where the v0.4.0 CLI repeats the local meaning.
 const SURFACE_PAIR_LOCAL_NODE_TEXT: [&str; 2] =
     ["names the node the surface runs on", "not an SSH redirect"];
 
-/// The `vowp agent trust --help` flag that proves the local binary can record a changed
+/// The `stackspirit agent trust --help` flag that proves the local binary can record a changed
 /// system-mode WSS leaf fingerprint. This is optional evidence, never a `Ready` gate:
 /// the SSH transport does not use it, and a trust confirmation is owner-only after an
 /// out-of-band fingerprint check. The probe never runs `agent trust` itself.
 const AGENT_TRUST_HELP_REQUIRED: &str = "--fingerprint";
 
-/// The complete Phase 3 capability set named by `VOWP-CONTRACT.md` §11.3.
+/// The complete Phase 3 capability set named by `STACKSPIRIT-CONTRACT.md` §11.3.
 pub const PHASE3_MILESTONES: [&str; 6] = [
     "local opencode app host",
     "surface bridge",
@@ -46,7 +46,7 @@ pub const PHASE3_MILESTONES: [&str; 6] = [
     "local cache",
 ];
 
-/// The VOWP milestones the ASIF gate needs.
+/// The StackSpirit milestones the ASIF gate needs.
 pub const ASIF_MILESTONES: [&str; 2] = ["v4-asif-core", "v4-asif-cli"];
 
 /// Returns the complete Phase 3 capability set for a details drawer.
@@ -77,11 +77,11 @@ pub enum LocalOrchestratorGate {
         /// Probe evidence.
         evidence: Vec<String>,
     },
-    /// The current VOWP home lacks Phase 2/3 capabilities.
-    WaitingForVowpPhase3 {
+    /// The current StackSpirit home lacks Phase 2/3 capabilities.
+    WaitingForStackspiritPhase3 {
         /// Exact missing capability/milestone labels.
         missing: Vec<String>,
-        /// Detected VOWP version, when known.
+        /// Detected StackSpirit version, when known.
         detected_version: Option<String>,
         /// Probe evidence.
         evidence: Vec<String>,
@@ -116,16 +116,16 @@ pub enum AsifGate {
         export: bool,
         /// Whether import is proven.
         import: bool,
-        /// Detected VOWP version.
+        /// Detected StackSpirit version.
         detected_version: Option<String>,
         /// Probe evidence.
         evidence: Vec<String>,
     },
-    /// The current VOWP lacks `v4-asif-*` capabilities.
-    WaitingForVowpAsif {
+    /// The current StackSpirit lacks `v4-asif-*` capabilities.
+    WaitingForStackspiritAsif {
         /// Exact missing milestone names.
         missing: Vec<String>,
-        /// Detected VOWP version.
+        /// Detected StackSpirit version.
         detected_version: Option<String>,
         /// Probe evidence.
         evidence: Vec<String>,
@@ -152,9 +152,9 @@ pub enum AsifGate {
 pub enum LocalAgentState {
     /// Not probed or unrecognised.
     Unknown,
-    /// No local `vowp` binary.
+    /// No local `stackspirit` binary.
     NotInstalled,
-    /// `vowp agent status` exited 3.
+    /// `stackspirit agent status` exited 3.
     NotEnrolled,
     /// Connecting.
     Connecting,
@@ -289,7 +289,7 @@ impl GateSnapshot {
 
     /// Enables the D6 feature switch only for `Ready` with a connected local agent.
     ///
-    /// This is the one place the flag is derived. A `WaitingForVowpPhase3`,
+    /// This is the one place the flag is derived. A `WaitingForStackspiritPhase3`,
     /// `Incompatible`, `Unreachable`, `Unknown` or `Probing` gate, or any local-agent
     /// state other than `connected`, keeps the actions disabled.
     pub fn enforce_local_orchestrator_flag(&mut self) {
@@ -438,7 +438,7 @@ fn base_argv(options: &GateProbeOptions, json: bool) -> Vec<String> {
 
 /// Returns the active project as a safe token, or `None` when no usable project is known.
 ///
-/// Node reads on a multi-project home need `--project`; a bare `vowp node ls` exits 2
+/// Node reads on a multi-project home need `--project`; a bare `stackspirit node ls` exits 2
 /// there. The token is never rewritten silently: an unsafe value is treated as unknown.
 fn project_token(options: &GateProbeOptions) -> Option<String> {
     let project = options
@@ -454,15 +454,10 @@ async fn run_remote(
     options: &GateProbeOptions,
     argv: &[String],
 ) -> Result<CommandOutput, SpiritError> {
-    use crate::ssh::command::{
-        ENGINE_BINARY, LEGACY_ENGINE_BINARY, engine_binary_for, set_engine_binary_for,
-    };
+    use crate::ssh::command::{ENGINE_BINARY, engine_binary_for};
     let destination = options.target.destination();
     let mut resolved = argv.to_vec();
-    let is_engine = matches!(
-        resolved.first().map(String::as_str),
-        Some(ENGINE_BINARY | LEGACY_ENGINE_BINARY)
-    );
+    let is_engine = matches!(resolved.first().map(String::as_str), Some(ENGINE_BINARY));
     if is_engine {
         resolved[0] = engine_binary_for(&destination).to_owned();
     }
@@ -472,24 +467,7 @@ async fn run_remote(
         &resolved,
         Duration::from_secs(20),
     )?;
-    let first = runner.run(&spec).await;
-    if is_engine && resolved[0] == ENGINE_BINARY && matches!(&first, Ok(o) if o.status == 127) {
-        let mut legacy = resolved;
-        legacy[0] = LEGACY_ENGINE_BINARY.to_owned();
-        let spec = ssh_command(
-            &options.target,
-            &options.ssh,
-            &legacy,
-            Duration::from_secs(20),
-        )?;
-        if let Ok(output) = runner.run(&spec).await {
-            if output.status != 127 {
-                set_engine_binary_for(&destination, LEGACY_ENGINE_BINARY);
-                return Ok(output);
-            }
-        }
-    }
-    first
+    runner.run(&spec).await
 }
 
 fn version_from_output(output: &CommandOutput) -> Option<String> {
@@ -510,7 +488,7 @@ fn safe_detail(error: &SpiritError) -> String {
 
 /// Redacts secrets and path-like tokens from a short display string.
 ///
-/// Evidence and `LocalAgentStatus.last_error` may quote VOWP text; no home path, state
+/// Evidence and `LocalAgentStatus.last_error` may quote StackSpirit text; no home path, state
 /// directory, key file, or token may survive this filter.
 fn safe_text(input: &str) -> String {
     let redacted = crate::error::redact(input);
@@ -613,19 +591,19 @@ async fn probe_local_agent_commands(
     let mut missing = Vec::new();
     let checks: [(&str, &[&str], &[&str], &str); 3] = [
         (
-            "vowp agent pair --help",
+            "stackspirit agent pair --help",
             &["agent", "pair", "--help"],
             &["--code-file", "--surface", "--session"],
             "local surface pairing",
         ),
         (
-            "vowp agent run --help",
+            "stackspirit agent run --help",
             &["agent", "run", "--help"],
             &["--foreground", "--role"],
             "local agent run",
         ),
         (
-            "vowp agent paths --help",
+            "stackspirit agent paths --help",
             &["agent", "paths", "--help"],
             &["add", "rm", "ls"],
             "local path map",
@@ -664,17 +642,17 @@ async fn probe_local_agent_commands(
     // fingerprint is verified out of band and confirmed by the owner, never automatically.
     let optional_checks: [(&str, &[&str], &[&str]); 3] = [
         (
-            "vowp agent service --help",
+            "stackspirit agent service --help",
             &["agent", "service", "--help"],
             &[],
         ),
         (
-            "vowp agent doctor --help",
+            "stackspirit agent doctor --help",
             &["agent", "doctor", "--help"],
             &[],
         ),
         (
-            "vowp agent trust --help",
+            "stackspirit agent trust --help",
             &["agent", "trust", "--help"],
             &[AGENT_TRUST_HELP_REQUIRED],
         ),
@@ -717,7 +695,7 @@ pub async fn probe_asif(runner: &dyn CommandRunner, options: &GateProbeOptions) 
             Some(version) => version,
             None => {
                 return AsifGate::Unreachable {
-                    detail: format!("vowp --version failed: {}", output.status),
+                    detail: format!("stackspirit --version failed: {}", output.status),
                 };
             }
         },
@@ -727,7 +705,7 @@ pub async fn probe_asif(runner: &dyn CommandRunner, options: &GateProbeOptions) 
             };
         }
     };
-    evidence.push(format!("vowp --version: {version}"));
+    evidence.push(format!("stackspirit --version: {version}"));
 
     let Some(project) = options
         .active_project
@@ -843,7 +821,7 @@ pub async fn probe_asif(runner: &dyn CommandRunner, options: &GateProbeOptions) 
             evidence,
         };
     }
-    AsifGate::WaitingForVowpAsif {
+    AsifGate::WaitingForStackspiritAsif {
         missing: vec!["v4-asif-core".to_owned(), "v4-asif-cli".to_owned()],
         detected_version: Some(version),
         evidence,
@@ -906,7 +884,7 @@ pub async fn probe_local_orchestrator(
             None => {
                 return (
                     LocalOrchestratorGate::Unreachable {
-                        detail: format!("vowp --version failed: {}", output.status),
+                        detail: format!("stackspirit --version failed: {}", output.status),
                     },
                     local_agent,
                 );
@@ -921,15 +899,16 @@ pub async fn probe_local_orchestrator(
             );
         }
     };
-    evidence.push(format!("vowp --version: {version}"));
+    evidence.push(format!("stackspirit --version: {version}"));
 
     let mut missing: Vec<String> = Vec::new();
     let Some(project) = project_token(options) else {
         evidence.push(
-            "vowp node ls --json: no usable active project; node reads not attempted".to_owned(),
+            "stackspirit node ls --json: no usable active project; node reads not attempted"
+                .to_owned(),
         );
         return (
-            LocalOrchestratorGate::WaitingForVowpPhase3 {
+            LocalOrchestratorGate::WaitingForStackspiritPhase3 {
                 missing: vec!["active project".to_owned()],
                 detected_version: Some(version),
                 evidence,
@@ -954,14 +933,15 @@ pub async fn probe_local_orchestrator(
         Ok(output) if output.success() => {
             match serde_json::from_slice::<Vec<NodeListRow>>(&output.stdout) {
                 Ok(rows) => {
-                    evidence.push("vowp node ls --json: exit 0".to_owned());
+                    evidence.push("stackspirit node ls --json: exit 0".to_owned());
                     rows.into_iter().map(|row| row.name).collect()
                 }
                 Err(_) => {
-                    evidence.push("vowp node ls --json: not a Node[] document".to_owned());
+                    evidence.push("stackspirit node ls --json: not a Node[] document".to_owned());
                     return (
                         LocalOrchestratorGate::Incompatible {
-                            detected: "vowp node ls --json is not the documented array".to_owned(),
+                            detected: "stackspirit node ls --json is not the documented array"
+                                .to_owned(),
                             required: "a JSON array of node rows".to_owned(),
                             evidence,
                         },
@@ -971,7 +951,7 @@ pub async fn probe_local_orchestrator(
             }
         }
         Ok(output) => {
-            evidence.push(evidence_exit("vowp node ls --json", &output));
+            evidence.push(evidence_exit("stackspirit node ls --json", &output));
             Vec::new()
         }
         Err(error) => {
@@ -986,7 +966,7 @@ pub async fn probe_local_orchestrator(
     if names.is_empty() {
         missing.push("node model".to_owned());
         return (
-            LocalOrchestratorGate::WaitingForVowpPhase3 {
+            LocalOrchestratorGate::WaitingForStackspiritPhase3 {
                 missing,
                 detected_version: Some(version),
                 evidence,
@@ -1022,11 +1002,11 @@ pub async fn probe_local_orchestrator(
             }
         };
         if !output.success() {
-            evidence.push(evidence_exit("vowp node show --json", &output));
+            evidence.push(evidence_exit("stackspirit node show --json", &output));
             continue;
         }
         let Ok(card) = serde_json::from_slice::<NodeCardProbe>(&output.stdout) else {
-            evidence.push("vowp node show --json: parse failed".to_owned());
+            evidence.push("stackspirit node show --json: parse failed".to_owned());
             malformed_card = true;
             continue;
         };
@@ -1060,7 +1040,7 @@ pub async fn probe_local_orchestrator(
             );
         }
         evidence.push(format!(
-            "vowp node show --json: kind={} status={} presence={}",
+            "stackspirit node show --json: kind={} status={} presence={}",
             safe_token(kind, 16),
             safe_token(status, 16),
             safe_token(presence, 16)
@@ -1068,7 +1048,7 @@ pub async fn probe_local_orchestrator(
         if kind == "agent" && status == "active" {
             if presence == "online" {
                 evidence.push(format!(
-                    "vowp node show {} --json: kind=agent status=active presence=online",
+                    "stackspirit node show {} --json: kind=agent status=active presence=online",
                     safe_token(name, 64)
                 ));
                 active_agent = Some(card);
@@ -1093,7 +1073,7 @@ pub async fn probe_local_orchestrator(
         }
         missing.push("no active local agent node".to_owned());
         return (
-            LocalOrchestratorGate::WaitingForVowpPhase3 {
+            LocalOrchestratorGate::WaitingForStackspiritPhase3 {
                 missing,
                 detected_version: Some(version),
                 evidence,
@@ -1118,12 +1098,12 @@ pub async fn probe_local_orchestrator(
     }
     let agent_protocol = agent_card.protocol.clone();
     match agent_protocol.as_deref() {
-        Some("vowp-agent/1") => {}
+        Some("stackspirit-agent/1") => {}
         Some(other) => {
             return (
                 LocalOrchestratorGate::Incompatible {
                     detected: safe_protocol(other),
-                    required: "vowp-agent/1".to_owned(),
+                    required: "stackspirit-agent/1".to_owned(),
                     evidence,
                 },
                 local_agent,
@@ -1149,14 +1129,15 @@ pub async fn probe_local_orchestrator(
                         .all(|key| doc.get(*key).is_some_and(serde_json::Value::is_array))
                 });
             if documented {
-                evidence.push("vowp offload status --json: exit 0".to_owned());
+                evidence.push("stackspirit offload status --json: exit 0".to_owned());
             } else {
-                evidence.push("vowp offload status --json: not the documented shape".to_owned());
+                evidence
+                    .push("stackspirit offload status --json: not the documented shape".to_owned());
                 missing.push("offload executor (Phase 2)".to_owned());
             }
         }
         Ok(output) => {
-            evidence.push(evidence_exit("vowp offload status --json", &output));
+            evidence.push(evidence_exit("stackspirit offload status --json", &output));
             missing.push("offload executor (Phase 2)".to_owned());
         }
         Err(error) => {
@@ -1175,7 +1156,7 @@ pub async fn probe_local_orchestrator(
     // design sketch, not a command in the shipped CLI, so it is not probed.
     let home_checks: [(&str, &[&str], &[&str], &str); 8] = [
         (
-            "vowp surface pair --help",
+            "stackspirit surface pair --help",
             &["surface", "pair", "--help"],
             &[
                 "--session",
@@ -1188,19 +1169,19 @@ pub async fn probe_local_orchestrator(
             "surface pairing",
         ),
         (
-            "vowp surface ls --help",
+            "stackspirit surface ls --help",
             &["surface", "ls", "--help"],
             &[],
             "surface read model",
         ),
         (
-            "vowp surface revoke --help",
+            "stackspirit surface revoke --help",
             &["surface", "revoke", "--help"],
             &["--yes"],
             "surface revocation",
         ),
         (
-            "vowp surface rotate --help",
+            "stackspirit surface rotate --help",
             &["surface", "rotate", "--help"],
             &[
                 "--wait",
@@ -1211,13 +1192,13 @@ pub async fn probe_local_orchestrator(
             "surface rotation",
         ),
         (
-            "vowp mcp --help",
+            "stackspirit mcp --help",
             &["mcp", "--help"],
             &["--agent-socket", "--surface"],
             "MCP proxy",
         ),
         (
-            "vowp orchestrator new --help",
+            "stackspirit orchestrator new --help",
             &["orchestrator", "new", "--help"],
             &[
                 "--app",
@@ -1228,13 +1209,13 @@ pub async fn probe_local_orchestrator(
             "orchestrator materialization",
         ),
         (
-            "vowp orchestrator stop --help",
+            "stackspirit orchestrator stop --help",
             &["orchestrator", "stop", "--help"],
             &[],
             "orchestrator lifecycle",
         ),
         (
-            "vowp orchestrator resume --help",
+            "stackspirit orchestrator resume --help",
             &["orchestrator", "resume", "--help"],
             &[],
             "orchestrator lifecycle",
@@ -1263,14 +1244,14 @@ pub async fn probe_local_orchestrator(
     match run_remote(runner, options, &orchestrator_ls_argv).await {
         Ok(output) if output.success() => {
             if serde_json::from_slice::<Vec<serde_json::Value>>(&output.stdout).is_ok() {
-                evidence.push("vowp orchestrator ls --json: exit 0".to_owned());
+                evidence.push("stackspirit orchestrator ls --json: exit 0".to_owned());
             } else {
-                evidence.push("vowp orchestrator ls --json: not an array".to_owned());
+                evidence.push("stackspirit orchestrator ls --json: not an array".to_owned());
                 missing.push("orchestrator read model".to_owned());
             }
         }
         Ok(output) => {
-            evidence.push(evidence_exit("vowp orchestrator ls --json", &output));
+            evidence.push(evidence_exit("stackspirit orchestrator ls --json", &output));
             missing.push("orchestrator read model".to_owned());
         }
         Err(error) => {
@@ -1293,19 +1274,19 @@ pub async fn probe_local_orchestrator(
     }
     if local_agent.state != LocalAgentState::Connected {
         evidence.push(format!(
-            "vowp agent status --json: {}",
+            "stackspirit agent status --json: {}",
             local_agent_state_label(local_agent.state)
         ));
         missing.push("local agent connection".to_owned());
-    } else if local_agent.protocol.as_deref() != Some("vowp-agent/1") {
-        evidence.push("vowp agent status --json: local protocol not reported".to_owned());
+    } else if local_agent.protocol.as_deref() != Some("stackspirit-agent/1") {
+        evidence.push("stackspirit agent status --json: local protocol not reported".to_owned());
         missing.push("local agent protocol".to_owned());
     }
     if local_runner.is_some() && local_agent.state != LocalAgentState::NotInstalled {
         if local_cache_reported {
-            evidence.push("vowp agent status --json: cache stats reported".to_owned());
+            evidence.push("stackspirit agent status --json: cache stats reported".to_owned());
         } else {
-            evidence.push("vowp agent status --json: cache stats not reported".to_owned());
+            evidence.push("stackspirit agent status --json: cache stats not reported".to_owned());
             missing.push("local cache".to_owned());
         }
     }
@@ -1314,7 +1295,7 @@ pub async fn probe_local_orchestrator(
     missing.dedup();
     if !missing.is_empty() {
         return (
-            LocalOrchestratorGate::WaitingForVowpPhase3 {
+            LocalOrchestratorGate::WaitingForStackspiritPhase3 {
                 missing,
                 detected_version: Some(version),
                 evidence,
@@ -1324,7 +1305,7 @@ pub async fn probe_local_orchestrator(
     }
     (
         LocalOrchestratorGate::Ready {
-            agent_protocol: "vowp-agent/1".to_owned(),
+            agent_protocol: "stackspirit-agent/1".to_owned(),
             node: agent_card.name.map(|name| safe_token(&name, 64)),
             capabilities: vec![
                 "node_card".to_owned(),
@@ -1355,7 +1336,7 @@ async fn probe_local_agent(local_runner: Option<&dyn CommandRunner>) -> (LocalAg
         return (
             LocalAgentStatus {
                 state: LocalAgentState::NotInstalled,
-                last_error: Some("local vowp is not available".to_owned()),
+                last_error: Some("local stackspirit is not available".to_owned()),
                 ..LocalAgentStatus::default()
             },
             false,
@@ -1376,7 +1357,7 @@ async fn probe_local_agent(local_runner: Option<&dyn CommandRunner>) -> (LocalAg
         Ok(output) if !output.success() => (
             LocalAgentStatus {
                 state: LocalAgentState::Unknown,
-                last_error: Some(format!("vowp agent status exited {}", output.status)),
+                last_error: Some(format!("stackspirit agent status exited {}", output.status)),
                 ..LocalAgentStatus::default()
             },
             false,
@@ -1395,7 +1376,7 @@ async fn probe_local_agent(local_runner: Option<&dyn CommandRunner>) -> (LocalAg
                 let incompatible = doc
                     .protocol
                     .as_deref()
-                    .is_some_and(|protocol| protocol != "vowp-agent/1");
+                    .is_some_and(|protocol| protocol != "stackspirit-agent/1");
                 let cache_reported = doc.cache_entries.is_some() && doc.cache_bytes.is_some();
                 (
                     LocalAgentStatus {
@@ -1415,7 +1396,9 @@ async fn probe_local_agent(local_runner: Option<&dyn CommandRunner>) -> (LocalAg
             Err(_) => (
                 LocalAgentStatus {
                     state: LocalAgentState::Unknown,
-                    last_error: Some("vowp agent status output is not valid JSON".to_owned()),
+                    last_error: Some(
+                        "stackspirit agent status output is not valid JSON".to_owned(),
+                    ),
                     ..LocalAgentStatus::default()
                 },
                 false,
@@ -1440,7 +1423,7 @@ mod tests {
         GateSnapshot {
             probed_at: Timestamp::epoch(),
             local_orchestrator: LocalOrchestratorGate::Ready {
-                agent_protocol: "vowp-agent/1".to_owned(),
+                agent_protocol: "stackspirit-agent/1".to_owned(),
                 node: Some("mac-studio".to_owned()),
                 capabilities: vec!["surface_pair".to_owned()],
                 evidence: vec!["test".to_owned()],
@@ -1454,7 +1437,7 @@ mod tests {
             local_agent: LocalAgentStatus {
                 state: LocalAgentState::Connected,
                 node: Some("mac-studio".to_owned()),
-                protocol: Some("vowp-agent/1".to_owned()),
+                protocol: Some("stackspirit-agent/1".to_owned()),
                 last_heartbeat: None,
                 last_error: None,
             },
@@ -1537,20 +1520,20 @@ mod tests {
     }
 
     #[test]
-    fn engine_gate_version_parsing_reads_vowp_0_4_0_lines() {
+    fn engine_gate_version_parsing_reads_stackspirit_0_4_0_lines() {
         let plain = CommandOutput {
             status: 0,
-            stdout: b"vowp 0.4.0\n".to_vec(),
+            stdout: b"stackspirit 0.4.0\n".to_vec(),
             stderr: Vec::new(),
             duration_ms: 1,
             stderr_truncated: false,
         };
         assert_eq!(version_from_output(&plain).as_deref(), Some("0.4.0"));
 
-        // `vowp version` appends the build and schema; the parser must still take the
+        // `stackspirit version` appends the build and schema; the parser must still take the
         // version token, not the hash or schema number.
         let verbose = CommandOutput {
-            stdout: b"vowp 0.4.0 (abc1234) schema 1\n".to_vec(),
+            stdout: b"stackspirit 0.4.0 (abc1234) schema 1\n".to_vec(),
             ..plain.clone()
         };
         assert_eq!(version_from_output(&verbose).as_deref(), Some("0.4.0"));

@@ -26,7 +26,7 @@ const FLEET_EXPECTATIONS: Partial<Record<(typeof PLAN_10_2_SCENARIOS)[number], R
   "multi-project": /northnoir/,
   "queue-cap": /showing the first 200 jobs/,
   "unknown-states": /Unknown/,
-  "no-advice": /VOWP has no advice yet/,
+  "no-advice": /StackSpirit has no advice yet/,
   "disk-disagreement": /source capacity report/,
 };
 
@@ -123,8 +123,8 @@ describe("PLAN §10.2 scenario suite", () => {
   it("gate_badge_shows_all_six_states", () => {
     expect(gateStateLabel("unknown")).toBe("Unknown");
     expect(gateStateLabel("probing")).toBe("Probing");
-    expect(gateStateLabel("waiting_for_vowp_phase3")).toBe("Waiting");
-    expect(gateStateLabel("waiting_for_vowp_asif")).toBe("Waiting");
+    expect(gateStateLabel("waiting_for_stackspirit_phase3")).toBe("Waiting");
+    expect(gateStateLabel("waiting_for_stackspirit_asif")).toBe("Waiting");
     expect(gateStateLabel("incompatible")).toBe("Incompatible");
     expect(gateStateLabel("unreachable")).toBe("Unreachable");
     expect(gateStateLabel("ready")).toBe("Ready");

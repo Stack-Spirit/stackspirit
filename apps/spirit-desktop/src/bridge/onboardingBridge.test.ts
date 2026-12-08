@@ -18,7 +18,7 @@ const DRAFT: HostDraft = {
   label: "onboarding-test",
   ssh: { user: "owner", host: "203.0.113.30", port: 22 },
   identity_file: null,
-  vowp_home: null,
+  stackspirit_home: null,
   default_project: null,
 };
 

@@ -33,7 +33,7 @@ function host(id: string, label: string, address: string): HostProfile {
     label,
     ssh: { user: "owner", host: address, port: 22 },
     identity_file: null,
-    vowp_home: null,
+    stackspirit_home: null,
     default_project: null,
     host_key: {
       algorithm: "ssh-ed25519",
@@ -213,7 +213,7 @@ async function fillRequiredForm(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByLabelText("Use worker-b as a worker"));
   await user.type(screen.getByLabelText("Project name on Home"), "stackspirit");
   await user.type(screen.getByLabelText("Project checkout on Home"), "/srv/code/stackspirit");
-  await user.type(screen.getByLabelText("Backup destination"), "backup-host:/srv/vowp-backups");
+  await user.type(screen.getByLabelText("Backup destination"), "backup-host:/srv/stackspirit-backups");
   await user.click(screen.getByLabelText("Confirm cluster changes"));
 }
 
@@ -337,7 +337,7 @@ describe("Form a cluster", () => {
     await user.type(screen.getByLabelText("Node name for worker-b"), "worker-b");
     await user.type(screen.getByLabelText("Project name on Home"), "stackspirit");
     await user.type(screen.getByLabelText("Project checkout on Home"), "/srv/code/stackspirit");
-    await user.type(screen.getByLabelText("Backup destination"), "backup-host:/srv/vowp-backups");
+    await user.type(screen.getByLabelText("Backup destination"), "backup-host:/srv/stackspirit-backups");
     expect(submit).toBeDisabled();
     await user.click(screen.getByLabelText("Confirm cluster changes"));
     expect(submit).toBeEnabled();
@@ -361,7 +361,7 @@ describe("Form a cluster", () => {
           allow: [],
         },
       ],
-      backup_target: "backup-host:/srv/vowp-backups",
+      backup_target: "backup-host:/srv/stackspirit-backups",
       confirmed: true,
     });
     expect(await screen.findByTestId("cluster-formed")).toHaveTextContent(
@@ -390,7 +390,7 @@ describe("Form a cluster", () => {
     expect(error).toHaveTextContent("SSH authentication failed");
     expect(screen.getByLabelText("Home server")).toHaveValue("host-home");
     expect(screen.getByLabelText("Backup destination")).toHaveValue(
-      "backup-host:/srv/vowp-backups",
+      "backup-host:/srv/stackspirit-backups",
     );
     expect(screen.getByRole("button", { name: "Form cluster" })).toBeEnabled();
   });
@@ -422,7 +422,7 @@ describe("Promote backup to Home", () => {
     const submit = screen.getByRole("button", { name: "Promote backup" });
     await user.type(
       screen.getByLabelText("Backup directory on the target"),
-      "/srv/vowp-backups/cluster-backup",
+      "/srv/stackspirit-backups/cluster-backup",
     );
     expect(submit).toBeDisabled();
 
@@ -440,7 +440,7 @@ describe("Promote backup to Home", () => {
     expect(screen.getByRole("button", { name: "Promoting…" })).toBeDisabled();
     expect(promote).toHaveBeenCalledWith({
       target: "host-worker-a",
-      backup_dir: "/srv/vowp-backups/cluster-backup",
+      backup_dir: "/srv/stackspirit-backups/cluster-backup",
       new_home: null,
       confirmation: "promote-backup-to-home",
     });
@@ -463,7 +463,7 @@ describe("Promote backup to Home", () => {
       throw {
         code: "refused",
         message: "backup is stale: it is 90000s old and the policy allows 86400s",
-        hint: "Run or copy a newer `vowp backup` before promoting it.",
+        hint: "Run or copy a newer `stackspirit backup` before promoting it.",
         retryable: false,
       };
     });
@@ -480,7 +480,7 @@ describe("Promote backup to Home", () => {
 
     await user.type(
       screen.getByLabelText("Backup directory on the target"),
-      "/srv/vowp-backups/cluster-backup",
+      "/srv/stackspirit-backups/cluster-backup",
     );
     await user.type(
       screen.getByLabelText(/Type promote-backup-to-home to confirm/),
@@ -493,7 +493,7 @@ describe("Promote backup to Home", () => {
     expect(error).toHaveTextContent("backup is stale");
     expect(error).toHaveTextContent("Run or copy a newer");
     expect(screen.getByLabelText("Backup directory on the target")).toHaveValue(
-      "/srv/vowp-backups/cluster-backup",
+      "/srv/stackspirit-backups/cluster-backup",
     );
     expect(screen.getByRole("button", { name: "Promote backup" })).toBeEnabled();
   });
@@ -516,7 +516,7 @@ describe("preview cluster honesty", () => {
         backup: { every_secs: 86_400, keep: 7 },
         home_project: { name: "stackspirit", root: "/srv/code/stackspirit" },
         worker_projects: [],
-        backup_target: "backup-host:/srv/vowp-backups",
+        backup_target: "backup-host:/srv/stackspirit-backups",
         confirmed: true,
       }),
     ).rejects.toMatchObject({ code: "preview_unavailable" });

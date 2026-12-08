@@ -95,7 +95,7 @@ Exported by `stackspirit schema NodeCard` and generated from the protocol types 
         },
         {
           "const": "agent",
-          "description": "An enrolled `vowp agent` node.",
+          "description": "An enrolled `stackspirit agent` node.",
           "type": "string"
         }
       ]
@@ -150,12 +150,12 @@ Exported by `stackspirit schema NodeCard` and generated from the protocol types 
       ]
     },
     "ProjectName": {
-      "description": "Project name slug, for example `vowp`.\n\n`_node` is the reserved project that owns project-less session runs.",
+      "description": "Project name slug, for example `stackspirit`.\n\n`_node` is the reserved project that owns project-less session runs.",
       "type": "string"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "Redacted node summary shown by `vowp node show` and never carrying a path or secret name.",
+  "description": "Redacted node summary shown by `stackspirit node show` and never carrying a path or secret name.",
   "properties": {
     "agent_version": {
       "description": "Agent binary version, when known.",

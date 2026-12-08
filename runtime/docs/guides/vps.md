@@ -1,8 +1,8 @@
 # Running a home on a VPS
 
-> **VOWP compatibility.** Commands are shown as `stackspirit`; `vowp` works identically. An existing `~/.vowp` home and `vowp.service` unit are kept and updated in place, never duplicated. See the [StackSpirit migration guide](stackspirit-migration.md) and the [deprecation policy](../deprecation-policy.md).
+> **StackSpirit compatibility.** Commands are shown as `stackspirit`; `stackspirit` works identically. An existing `~/.stackspirit` home and `stackspirit.service` unit are kept and updated in place, never duplicated. See the [StackSpirit migration guide](stackspirit-migration.md) and the [deprecation policy](../deprecation-policy.md).
 
-VOWP 0.3 is VPS-first: **the VPS is the framework's home.** One Linux server owns the global database,
+StackSpirit 0.3 is VPS-first: **the VPS is the framework's home.** One Linux server owns the global database,
 one database per project, every session log and the single supervisor. A laptop, desktop or phone
 is a **control machine**: it talks to the home, caches the last snapshot and opens tunnels, but holds
 no truth. This guide takes a fresh server to a supervised fleet and, where useful, points at the
@@ -16,7 +16,7 @@ The examples use placeholders:
 | Placeholder | Replace with |
 |---|---|
 | `<your-vps>` | The home's hostname or address. |
-| `<your-user>` | The Linux account that runs VOWP. The setup can create a dedicated `vowp` user. |
+| `<your-user>` | The Linux account that runs StackSpirit. The setup can create a dedicated `stackspirit` user. |
 | `<your-repo>` | The path of a git checkout on the home. |
 | `<your-project>` | The project name passed to `stackspirit init` or `project add`. |
 | `<your-harness>` | `opencode` or `claude-code`, installed and signed in on the home. |
@@ -43,7 +43,7 @@ stackspirit setup home --target <home-ssh-target> --apply --yes \
   --repository <your-repo> --harness <your-harness> --provider <your-provider>
 ```
 
-`setup home` creates the `vowp` user when sudo allows it, installs the binary, the home, the user
+`setup home` creates the `stackspirit` user when sudo allows it, installs the binary, the home, the user
 service and the vault, and stops at every human hand-off. It never asks for a secret value in chat.
 
 If you install by hand, the rest of this page is the same sequence: prepare the account, install the
@@ -51,7 +51,7 @@ binary and unit, initialise the first project, configure profiles, then start th
 
 ## Prepare the account and SSH
 
-Run VOWP as an account that owns only the projects, harness logins and home it needs. Do not run the
+Run StackSpirit as an account that owns only the projects, harness logins and home it needs. Do not run the
 supervisor as `root`.
 
 ```sh
@@ -75,15 +75,15 @@ From a checkout of this repository as `<your-user>`:
 
 ```sh
 cargo build --release --workspace
-./scripts/install.sh --bin target/release/vowp
+./scripts/install.sh --bin target/release/stackspirit
 stackspirit --version
 ```
 
-The script installs `~/.local/bin/vowp`, the user unit `vowp.service` and the five-minute watchdog.
+The script installs `~/.local/bin/stackspirit`, the user unit `stackspirit.service` and the five-minute watchdog.
 `--no-service` leaves the unit installed but does not enable or start it; `--no-watchdog` skips the
 watchdog script and its crontab entry (it implies `--no-cron`); `--no-cron` alone only leaves the
 crontab unchanged. Use `--linger` so the user manager stays available after logout. The unit runs
-`stackspirit up --foreground` with `VOWP_HOME=%h/.vowp`; there is one service for the whole home, not one
+`stackspirit up --foreground` with `STACKSPIRIT_HOME=%h/.stackspirit`; there is one service for the whole home, not one
 per project.
 
 Check the prerequisites as that user:
@@ -96,8 +96,8 @@ rustc --version
 ```
 
 Install and sign in to the harness with its own tooling. A harness that needs a provider key reads it
-from the environment exactly as it does outside VOWP; put the value in the environment, the
-harness's own store, or a VOWP secret named in `env_pass`, never in `vowp.toml`. VOWP stores the
+from the environment exactly as it does outside StackSpirit; put the value in the environment, the
+harness's own store, or a StackSpirit secret named in `env_pass`, never in `stackspirit.toml`. StackSpirit stores the
 values it manages in its secret store and can also forward a listed `env_pass` name from the process
 environment; see [Secrets](#secrets) and the [security model](../security.md#secrets).
 
@@ -112,17 +112,17 @@ git remote -v
 stackspirit init --name <your-project>
 ```
 
-`vowp init` writes `vowp.toml`, the framework files, `.vowp/jobs` and `.vowp/checkpoints`, creates
-`~/.vowp/vowp.db` and `~/.vowp/projects/<your-project>/project.db`, registers the local machine and the
+`stackspirit init` writes `stackspirit.toml`, the framework files, `.vowp/jobs` and `.stackspirit/checkpoints`, creates
+`~/.stackspirit/stackspirit.db` and `~/.stackspirit/projects/<your-project>/project.db`, registers the local machine and the
 project, and seeds the default loops. Commit the generated files before the first run:
 
 ```sh
-printf '.vowp/\n' >> .gitignore
+printf '.stackspirit/\n' >> .gitignore
 git add -A
-git commit -m "chore: initialise VOWP"
+git commit -m "chore: initialise StackSpirit"
 ```
 
-For every further repository that already has `vowp.toml`:
+For every further repository that already has `stackspirit.toml`:
 
 ```sh
 stackspirit project add <your-repo>
@@ -140,7 +140,7 @@ stackspirit project add --git <your-url> --init --orchestrator chat --json
 ```
 
 The clone lands in `<home-parent>/<name>` (or an explicit target path), the URL must carry no
-credentials, and `--init` leaves an existing `vowp.toml` byte-identical. The summary has exactly
+credentials, and `--init` leaves an existing `stackspirit.toml` byte-identical. The summary has exactly
 `project`, `path`, `initialized` and `orchestrator`. See
 [`design/v0.5/project-bootstrap.md`](../design/v0.5/project-bootstrap.md).
 
@@ -155,7 +155,7 @@ stackspirit project rm <your-project> --yes    # archive the database and remove
 ```
 
 `project rm` keeps production records and moves the project's directory under
-`~/.vowp/archive/projects/`. It is not a way to erase history.
+`~/.stackspirit/archive/projects/`. It is not a way to erase history.
 
 ## Configure profiles and harnesses
 
@@ -168,7 +168,7 @@ harness ":" model [ "@" effort ] [ "#" variant ]
 
 `@effort` is Claude Code only and `#variant` is opencode only. A built-in harness uses
 `<your-harness>:<your-model>`; a generic CLI uses `cli:<your-mapping>`, where the model part is the
-mapping name. Edit `[profiles.*]` and `[harnesses.*]` in `vowp.toml` to match what is installed on
+mapping name. Edit `[profiles.*]` and `[harnesses.*]` in `stackspirit.toml` to match what is installed on
 the home.
 
 For `claude-code` or `opencode`:
@@ -206,7 +206,7 @@ ladder:
 ladder = ["cli:<your-mapping>"]
 
 [harnesses.<your-mapping>]
-mapping = ".vowp/adapters/<your-mapping>.toml"
+mapping = ".stackspirit/adapters/<your-mapping>.toml"
 env_pass = ["<YOUR_PROVIDER_API_KEY>"]   # names only
 
 [providers.<your-mapping>]
@@ -216,19 +216,19 @@ max_concurrent = 2
 All four roles must have a profile. Points to check:
 
 - **Ladder order.** Rung 0 is preferred. Add only providers you are willing to pay or quota-limit;
-  VOWP never switches to a provider that is not in the ladder.
+  StackSpirit never switches to a provider that is not in the ladder.
 - **`on_quota`.** `next_then_probe_back` moves to the next rung and probes the limited one after its
   reset; `next` stays on the next rung; `park` asks a human.
 - **Built-in harnesses.** `claude-code` and `opencode` are built in; their table keys are those
   names. Generic CLI uses `cli:<mapping>` and `[harnesses.<mapping>]`; do not write `[harnesses.cli]`.
 - **Providers.** Use the provider key from the executor: `claude` for Claude Code, the text before the
   first `/` for opencode, the mapping name for a generic CLI.
-- **Secrets.** Put values in the secret store or the environment, not in `vowp.toml`. `env_pass` lists
-  the names to inject into the harness child process; VOWP takes the store value when set and
+- **Secrets.** Put values in the secret store or the environment, not in `stackspirit.toml`. `env_pass` lists
+  the names to inject into the harness child process; StackSpirit takes the store value when set and
   otherwise forwards the environment value.
 - **Costs.** If a harness reports usage without a cost, add
   `[providers.<your-provider>.prices."<your-model>"]` with current per-million-token prices.
-  Without it, VOWP reports the cost as `unknown` rather than guessing.
+  Without it, StackSpirit reports the cost as `unknown` rather than guessing.
 
 A session can move to another executor later with `stackspirit session switch` or `/switch` in
 `stackspirit chat`; see [Sessions and surfaces](sessions.md).
@@ -244,12 +244,12 @@ matter most on a home:
 
 | Check | If it reports a problem |
 |---|---|
-| `home` | Make `~/.vowp` writable by `<your-user>`, or pass the same `--home` consistently. |
-| `db` | The global database is `$VOWP_HOME/vowp.db` (default `~/.vowp/vowp.db`). Never delete it; restore a backup or run `stackspirit migrate --dry-run` for a v0.1 home. |
+| `home` | Make `~/.stackspirit` writable by `<your-user>`, or pass the same `--home` consistently. |
+| `db` | The global database is `$STACKSPIRIT_HOME/stackspirit.db` (default `~/.stackspirit/stackspirit.db`). Never delete it; restore a backup or run `stackspirit migrate --dry-run` for a v0.1 home. |
 | `projects` | A project database is missing or does not open. Run `stackspirit project ls`; a checkout may need `stackspirit project add`. |
 | `snapshot` | The supervisor has not written a parseable `snapshot.json` yet, or `tmp/` is not writable. Start the supervisor. |
 | `git` / `tmux` | Install the missing program or fix `PATH`. tmux is a warning, but jobs need windows. |
-| `config` | Fix the named key in `vowp.toml`; unknown keys are errors. |
+| `config` | Fix the named key in `stackspirit.toml`; unknown keys are errors. |
 | `harness:claude-code` / `harness:opencode` | Install the harness or set `[harnesses.<name>].binary` to its absolute path. |
 | `providers` | Set the named environment variable for the service. The value is never printed. |
 | `systemd` / `watchdog` | Install the unit and cron check with `./scripts/install.sh`, or accept the warning. |
@@ -268,8 +268,8 @@ stackspirit up --no-tmux                # skip windows; jobs still need tmux
 stackspirit up --once                   # exactly one home tick, then exit
 ```
 
-There is **one supervisor for every active project**. `up` creates a `vowp-home` tmux session with
-`board` and `capacity`, plus one `vowp-<project>` session for every non-archived project (including
+There is **one supervisor for every active project**. `up` creates a `stackspirit-home` tmux session with
+`board` and `capacity`, plus one `stackspirit-<project>` session for every non-archived project (including
 paused ones). `--once` is useful as a smoke test; it runs the machine steps, every project in
 round-robin order and the snapshot write. `up` exits 4 if a supervisor already holds the home lock;
 `stackspirit status` shows the pid.
@@ -295,7 +295,7 @@ the existing managed SSH forward is the only route, no public port is opened, an
 still allows only SSH. A missing daemon binary warns and prints no tunnel hint while the
 supervisor keeps running; `up --once` starts no daemon.
 
-Reads need no token. Set `VOWP_API_TOKEN` in the environment that runs `stackspirit up` (for example a
+Reads need no token. Set `STACKSPIRIT_API_TOKEN` in the environment that runs `stackspirit up` (for example a
 mode-0600 `EnvironmentFile=` on the user unit) and enter the value in the page's unlock panel to
 enable the inbox answer and session switch writes. The page keeps it in `sessionStorage`, never
 in the URL; `stackspirit up` never prints it. Rotating it means restarting the daemon with the new value
@@ -304,10 +304,10 @@ and unlocking again.
 Under systemd, do not also start a detached `stackspirit up`. The unit owns the process:
 
 ```sh
-systemctl --user status vowp
-journalctl --user -u vowp -f
-systemctl --user restart vowp
-systemctl --user stop vowp
+systemctl --user status stackspirit
+journalctl --user -u stackspirit -f
+systemctl --user restart stackspirit
+systemctl --user stop stackspirit
 ```
 
 If `systemctl --user` cannot reach the user manager over SSH, set
@@ -372,14 +372,14 @@ The full model is in [Operating a home](operating.md#capacity) and the
 
 ## tmux safety
 
-VOWP runs its own private tmux server, not the account's default server. The socket name is derived
+StackSpirit runs its own private tmux server, not the account's default server. The socket name is derived
 from the home, and every internal command runs with `-L <socket>` and
-`TMUX_TMPDIR=<home>/tmux`. At startup VOWP records the socket and server pid in
+`TMUX_TMPDIR=<home>/tmux`. At startup StackSpirit records the socket and server pid in
 `<home>/tmux-server`; `stackspirit down --kill-windows` refuses a server that does not match that record.
 
 - Use `stackspirit down --kill-windows` to close this home's windows. Do not run `tmux kill-server`.
-- Do not run `tmux -L default`; VOWP refuses the literal `default` socket.
-- Do not point `TMUX_TMPDIR` at a shared directory such as `/tmp` for VOWP. Let VOWP use its home.
+- Do not run `tmux -L default`; StackSpirit refuses the literal `default` socket.
+- Do not point `TMUX_TMPDIR` at a shared directory such as `/tmp` for StackSpirit. Let StackSpirit use its home.
 - If you write scripts or tests, use a unique `tmux -L <unique>` socket **and** a private
   `TMUX_TMPDIR` created before the first tmux command. See
   [Contributing](../../CONTRIBUTING.md#checks-before-a-pull-request).
@@ -392,9 +392,9 @@ Secrets are referred to by name. There are three modes:
 
 | Mode | When | Storage |
 |---|---|---|
-| **vault user** | The `vowp-vault` user and helper exist (sudo allows them). | `/home/vowp-vault/secrets/<NAME>`, mode 0600. |
-| **basic** | No sudo or no vault user. | `~/.vowp/secrets/<NAME>`, mode 0600, owned by the runtime user. |
-| **encrypted** | The owner runs `stackspirit secret upgrade --encrypted`. | `~/.vowp/secrets/encrypted/<NAME>`, age ciphertext, mode 0600; key in `~/.vowp/secrets/age.key`, mode 0600. |
+| **vault user** | The `stackspirit-vault` user and helper exist (sudo allows them). | `/home/stackspirit-vault/secrets/<NAME>`, mode 0600. |
+| **basic** | No sudo or no vault user. | `~/.stackspirit/secrets/<NAME>`, mode 0600, owned by the runtime user. |
+| **encrypted** | The owner runs `stackspirit secret upgrade --encrypted`. | `~/.stackspirit/secrets/encrypted/<NAME>`, age ciphertext, mode 0600; key in `~/.stackspirit/secrets/age.key`, mode 0600. |
 
 ```sh
 stackspirit secret set <NAME>          # hidden prompt; the value is never echoed or in argv
@@ -410,7 +410,7 @@ stackspirit secret upgrade --encrypted # encrypt basic-mode secrets with a local
 On a control machine, `secret set/ls/rm/upgrade` route to the home over SSH; the hidden-prompt `set`
 uses `ssh -t`, while `set --stdin` pipes the caller's stdin without a remote TTY. `secret request`
 opens a local tunnel so the browser sees a control-machine loopback URL. A harness receives only the
-names listed in `env_pass`; VOWP injects those names into that child's environment, from the secret
+names listed in `env_pass`; StackSpirit injects those names into that child's environment, from the secret
 store when set and otherwise from the process environment. `--stdin` strips exactly one trailing
 newline and refuses an empty value:
 
@@ -432,16 +432,16 @@ transformed or encoded copy is not caught. Treat the home and its databases as s
 commands that print secret values.
 
 The honest limit: any agent that can run arbitrary code in a process that holds a secret can print
-it. **Basic mode does not separate the value from the agent's user**: `~/.vowp/secrets/<NAME>` is mode
+it. **Basic mode does not separate the value from the agent's user**: `~/.stackspirit/secrets/<NAME>` is mode
 0600 but owned by the runtime user, and a harness spawned as that user can read it. **Vault mode
-keeps the files out of the runtime user's direct readable tree**: they live under `vowp-vault` at
+keeps the files out of the runtime user's direct readable tree**: they live under `stackspirit-vault` at
 mode 0600. It is not isolation from code that can invoke the helper: the sudoers rule lets the
-runtime user run the helper as `vowp-vault` with no argument restriction, and `__vault-exec` can
-read any stored name and run the caller's command as `vowp-vault`. Treat the helper as the trust
+runtime user run the helper as `stackspirit-vault` with no argument restriction, and `__vault-exec` can
+read any stored name and run the caller's command as `stackspirit-vault`. Treat the helper as the trust
 boundary; `env_pass` is not an allow-list for it. **Encrypted mode** protects an offline copy of the
 home without `age.key`, but the key is a mode-0600 file owned by the same runtime user, so code
 running as that user can decrypt every value; there is no key rotation or recovery path. Basic and
-vault-user mode do not encrypt the file at rest. VOWP keeps values out of configuration and git, and
+vault-user mode do not encrypt the file at rest. StackSpirit keeps values out of configuration and git, and
 redacts exact injected values on every path above, but it does not catch a transformed or encoded
 copy and cannot make a secret unreadable to code that is given it. Harness
 logins stay under the harness's own control. The full statement is in the
@@ -452,8 +452,8 @@ logins stay under the harness's own control. The full statement is in the
 ```sh
 stackspirit backup
 stackspirit backup --to /mnt/backup/
-stackspirit backup --to rsync://backup.example/vowp --encrypt age1...
-stackspirit backup --restore /mnt/backup/<timestamp> --to-home /srv/vowp-restored
+stackspirit backup --to rsync://backup.example/stackspirit --encrypt age1...
+stackspirit backup --restore /mnt/backup/<timestamp> --to-home /srv/stackspirit-restored
 stackspirit gc
 stackspirit gc --apply
 ```
@@ -469,7 +469,7 @@ secrets. The supervisor creates a nightly `gc-nightly` schedule in each project.
 
 ## Multiple projects and worker capacity
 
-v0.3 runs several projects in one home. There is no separate `VOWP_HOME` per project and no second
+v0.3 runs several projects in one home. There is no separate `STACKSPIRIT_HOME` per project and no second
 supervisor:
 
 ```sh
@@ -485,7 +485,7 @@ capacity admission and the project weight decide who runs next. A broken project
 opens an inbox notice without stopping the others. `stackspirit project pause` stops new dispatch while
 running work finishes.
 
-The old "one project per `VOWP_HOME`" workaround belongs to v0.1. Do not use it on a v0.3 home.
+The old "one project per `STACKSPIRIT_HOME`" workaround belongs to v0.1. Do not use it on a v0.3 home.
 
 ## Multiple machines and the control machine
 
@@ -505,13 +505,13 @@ including tunnels and executor machines, are in
 
 ## Upgrade and migration
 
-1. `stackspirit down` (or `systemctl --user stop vowp`).
+1. `stackspirit down` (or `systemctl --user stop stackspirit`).
 2. Install the new binary over the old one.
 3. `stackspirit doctor` to check the schema and the projects.
 4. `stackspirit up`.
 
 A v0.1 home migrates to the split global + per-project layout on the first `stackspirit up`, after a backup
-under `~/.vowp/backups/pre-0.2-<timestamp>.db`. To inspect first:
+under `~/.stackspirit/backups/pre-0.2-<timestamp>.db`. To inspect first:
 
 ```sh
 stackspirit migrate --dry-run
@@ -547,17 +547,17 @@ outbound access to the git remote and to the harness's provider.
 
 | Symptom | Check |
 |---|---|
-| `vowp: command not found` under systemd | `PATH` and `ExecStart` in the unit; install with the script so the path is `~/.local/bin/vowp`. |
+| `stackspirit: command not found` under systemd | `PATH` and `ExecStart` in the unit; install with the script so the path is `~/.local/bin/stackspirit`. |
 | `stackspirit setup home` exits 5 | Read the `handoff` object: sudo command, harness login, secret name or owner answer. Finish that, re-run the same command. |
 | `stackspirit up` exits 4 | A supervisor is already running. `stackspirit status` shows it; use the service instead of a second `up`. |
-| `stackspirit up` prints no `web window:` line | The daemon binary is missing or did not start; the warning names the reason. Install `vowp-daemon` beside `vowp` or set `VOWP_DAEMON_BIN`. |
+| `stackspirit up` prints no `web window:` line | The daemon binary is missing or did not start; the warning names the reason. Install `stackspirit-daemon` beside `stackspirit` or set `STACKSPIRIT_DAEMON_BIN`. |
 | The window URL does not open from the laptop | Open the tunnel's local loopback URL, not the home's `127.0.0.1` address; run `stackspirit tunnel ls` from the machine that opened it. |
 | `doctor` fails a harness | The harness is installed and signed in as `<your-user>`; check `[harnesses.<name>].binary`. |
-| `doctor` reports a provider `absent` | Set the variable in the service environment; VOWP only reports the name. |
-| No tmux session after `up` | Read `~/.vowp/logs/supervisor.log`; install tmux and check the private socket directory. |
+| `doctor` reports a provider `absent` | Set the variable in the service environment; StackSpirit only reports the name. |
+| No tmux session after `up` | Read `~/.stackspirit/logs/supervisor.log`; install tmux and check the private socket directory. |
 | A job is parked | Read `stackspirit inbox ls` and `stackspirit job show <id>`; a provider limit or a question is the usual cause. |
 | A project is paused `broken:` | Fix the reason in the inbox, then `stackspirit project resume <name>`. |
-| Permission denied on the home | Run every command as the runtime user; `~/.vowp` must be owned by that account. |
+| Permission denied on the home | Run every command as the runtime user; `~/.stackspirit` must be owned by that account. |
 | `MigrationRequired` | Stop the supervisor and run `stackspirit migrate --dry-run`, then `stackspirit migrate --yes`. |
 
 The [troubleshooting guide](../troubleshooting.md) covers exit codes, gates, capacity, sessions and

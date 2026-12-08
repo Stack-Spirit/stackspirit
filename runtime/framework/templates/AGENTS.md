@@ -1,6 +1,6 @@
-# AGENTS.md — rules for agents in a VOWP-managed repository
+# AGENTS.md — rules for agents in a StackSpirit-managed repository
 
-This repository is run by VOWP. A job is one unit of work with a brief, owned paths, gates and a report.
+This repository is run by StackSpirit. A job is one unit of work with a brief, owned paths, gates and a report.
 These rules apply to every agent and every harness. A job's brief can add rules; it never removes these.
 
 ## The job contract
@@ -11,6 +11,9 @@ These rules apply to every agent and every harness. A job's brief can add rules;
   only by the tool that owns it, never by hand.
 - Work autonomously until your report exists. Do not stop after announcing a next step, and do not wait in
   chat for permission that the brief already gives you.
+- Never poll with a busy-wait loop that `pgrep -f`s a pattern contained in the waiting command itself
+  (`while pgrep -f ...`, `until ! pgrep -f ...`): it matches itself and never ends, and it leaves a stray
+  process behind. Run the command in the foreground (for example `cargo test`) or use `wait`.
 - Verify against real artifacts, not claims: run the gates yourself, read the output, and put the exact
   commands and results in the report. "It should work" is not evidence.
 - A refused or risky action is staged, never worked around. Record what was refused, why, and what a human
@@ -21,7 +24,7 @@ These rules apply to every agent and every harness. A job's brief can add rules;
 - Commit in your own worktree on the job branch. Small, focused commits with a clear subject.
 - Never push. The supervisor's merge queue is the only writer of the main branch.
 - Never rewrite shared history, force-push, or delete a branch you do not own.
-- End every commit message with the trailer `AI-Assisted: <model> via VOWP`.
+- End every commit message with the trailer `AI-Assisted: <model> via StackSpirit`.
 
 ## Secrets
 
@@ -57,7 +60,7 @@ These rules apply to every agent and every harness. A job's brief can add rules;
 
 - A question for the owner goes in the report front-matter under `questions_for_owner`, with the job status
   set to `blocked`. Do not sit idle waiting for a chat reply.
-- Only the blocked job waits; keep unrelated work moving. The owner answers through the VOWP inbox.
+- Only the blocked job waits; keep unrelated work moving. The owner answers through the StackSpirit inbox.
 
 ## Reports
 

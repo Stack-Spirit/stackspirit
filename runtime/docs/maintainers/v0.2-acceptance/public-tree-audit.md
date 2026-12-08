@@ -11,8 +11,8 @@ questions_for_owner:
     owns: [docs/design/v0.2/README.md, docs/design/v0.2/home-and-surfaces.md, docs/concepts/capacity.md, docs/design/README.md, docs/design/sessions.md]
     why: "Replace the v2-* job ids in the examples, remove the delivery dependency graph and the 'merged 2026-11-10' spike notes, and rewrite the C0/C1/S1-S3/K3/T2/T3 build-phase wording in product terms, including the S2 measurement sentence in docs/design/sessions.md. Keep the behaviour, measurements and named tests; only the build-diary material changes."
   - id: f-public-tree-code-comments
-    owns: [crates/vowp-cli/src/**, crates/vowp-cli/tests/**, crates/vowp-core/src/**, crates/vowp-core/tests/**, crates/vowp-protocol/src/**, crates/vowp-protocol/tests/**, crates/vowp-store/src/**, crates/vowp-store/tests/**]
-    why: "Sweep the build-phase comments (C0/C1/D1/D2/E1/E2/F2/F5/G1 fills), the two docs/maintainers/v0.2-spikes references, the v2-g1-vault test id and the concrete ssh_target in crates/vowp-protocol/tests/domain.rs from shipping source and tests. The interfaces stay unchanged; this is a comment and fixture-value change."
+    owns: [crates/stackspirit-cli/src/**, crates/stackspirit-cli/tests/**, crates/stackspirit-core/src/**, crates/stackspirit-core/tests/**, crates/stackspirit-protocol/src/**, crates/stackspirit-protocol/tests/**, crates/stackspirit-store/src/**, crates/stackspirit-store/tests/**]
+    why: "Sweep the build-phase comments (C0/C1/D1/D2/E1/E2/F2/F5/G1 fills), the two docs/maintainers/v0.2-spikes references, the v2-g1-vault test id and the concrete ssh_target in crates/stackspirit-protocol/tests/domain.rs from shipping source and tests. The interfaces stay unchanged; this is a comment and fixture-value change."
   - id: f-public-tree-security-doc
     owns: [docs/security.md]
     why: "docs/security.md:173 points at scripts/audit/scan.sh, which is pruned from the public tree. Describe the secret scan without the private path."
@@ -60,14 +60,14 @@ check fails on 35 build-metadata findings plus one concrete SSH target in the pr
 | `bash docs/tests/run.sh` (private tree) | PASS: 537 links in 143 files, 26 headings; 768 references, 69 commands, 40 implemented, 0 planned |
 | `bash docs/tests/run.sh` (public tree archive) | PASS: 520 links in 129 files, 26 headings; same command set |
 | `python3 docs/reference/check-reference.py` | PASS: 39 top-level commands, 72 JSON Schema pages |
-| `python3 docs/reference/generate.py --check` (`VOWP_BIN=…/debug/vowp`) | PASS: 74 generated pages are current |
+| `python3 docs/reference/generate.py --check` (`STACKSPIRIT_BIN=…/debug/stackspirit`) | PASS: 74 generated pages are current |
 | `cargo fmt --all -- --check` | PASS |
 | `cargo clippy --workspace --all-targets -- -D warnings` | PASS |
 | `cargo test --workspace` | PASS: 0 failed, 2 ignored |
 | `bash scripts/audit/squash-for-public.sh --force` | Build, clippy, tests, prune, scrub and secret scan pass; **stops at the marker gate** and leaves `public-main` for inspection |
 
 The squash test stage hit load-sensitive `setup_verify` tests twice
-(`setup_verify_run_reports_every_check` at `crates/vowp-cli/tests/setup_verify.rs:441` and
+(`setup_verify_run_reports_every_check` at `crates/stackspirit-cli/tests/setup_verify.rs:441` and
 `setup_verify_fixture_job_merges` at `:245`). Both passed when rerun alone and the next full run
 passed the build and test stages. This is the known load-sensitive setup-verify group, not a
 public-tree finding.
@@ -75,7 +75,7 @@ public-tree finding.
 The supervisor's first gate run on this branch also hit a `loops_supervisor` failure under load
 (the gate output was truncated before the test name). The exact gate command,
 `cargo test --workspace`, passed on rerun on the same tree, and
-`cargo test -p vowp-core --test loops_supervisor` passed three more times. The timing-sensitive
+`cargo test -p stackspirit-core --test loops_supervisor` passed three more times. The timing-sensitive
 cases in that file use 1-second sleeps (`tick_does_not_block_on_slow_gate`,
 `tick_does_not_block_on_slow_merge`); this is a load-sensitive test flake, not a public-tree or
 product finding.
@@ -83,44 +83,44 @@ product finding.
 ### Check 1 — no private data: **FAIL**
 
 The secret scanner now covers eight content patterns. One private-tree finding is blocked:
-`crates/vowp-protocol/tests/domain.rs:215` contains `"ssh_target": "dev@vps"` — the build Unix
+`crates/stackspirit-protocol/tests/domain.rs:215` contains `"ssh_target": "dev@vps"` — the build Unix
 user and the home node name. The old scanner only matched a command-form `ssh user@host`, so this
 shipped unnoticed; the new `ssh_target` rule (JSON/TOML field plus value) catches it. The
-public-tree scrub rewrites the value to `"ssh_target": "vowp@example.invalid"` in the staged
+public-tree scrub rewrites the value to `"ssh_target": "stackspirit@example.invalid"` in the staged
 candidate, and that reserved placeholder is allowlisted, so `scan.sh --rev public-main` passes.
 The private fixture still needs the `f-public-tree-code-comments` job (it owns
-`crates/vowp-protocol/tests/**`). No other secret-shaped rule is blocked.
+`crates/stackspirit-protocol/tests/**`). No other secret-shaped rule is blocked.
 
 The build-metadata scan fails:
 
 ```text
 $ bash scripts/audit/public-tree-markers.sh --rev public-main
-job_id: crates/vowp-core/tests/vault.rs:480:                id: JobId::parse("v2-g1-vault").expect("job id"),
+job_id: crates/stackspirit-core/tests/vault.rs:480:                id: JobId::parse("v2-g1-vault").expect("job id"),
 job_id: docs/design/v0.2/home-and-surfaces.md:1728:     "running": [{"job": "v2-b1-spec", "kind": "docs", "role": "worker",
 job_id: docs/design/v0.2/home-and-surfaces.md:1731:     "blocked": [], "queue": [{"job": "v2-c0-skeleton", "title": "Freeze interfaces", "kind": "build",
 job_id: docs/design/v0.2/home-and-surfaces.md:1734:     "last_merge": {"job": "v2-a0-docs-truth", "at": "2026-11-10T12:00:00.000Z",
 job_id: docs/design/v0.2/home-and-surfaces.md:1735:                    "commit": "abc1234", "branch": "job/v2-a0-docs-truth"},
-job_id: docs/design/v0.2/home-and-surfaces.md:3313:{"project":"vowp","job":"v2-c0-skeleton","title":"Freeze interfaces","kind":"build","role":"worker","priority":99,"state":"ready","age_secs":60,"waiting_reason":"waiting: RAM 1.2 GB short"}
+job_id: docs/design/v0.2/home-and-surfaces.md:3313:{"project":"stackspirit","job":"v2-c0-skeleton","title":"Freeze interfaces","kind":"build","role":"worker","priority":99,"state":"ready","age_secs":60,"waiting_reason":"waiting: RAM 1.2 GB short"}
 job_id: docs/design/v0.2/home-and-surfaces.md:4127:follow-up spec amendment (`v2-b2-spec-amend`, which owns this file).
 job_id: docs/design/v0.2/home-and-surfaces.md:4243:The card `v2-b1-spec` is complete when this document contains, and a reviewer can point to:
-private_path: crates/vowp-core/src/capacity/scope.rs:4://! (`docs/maintainers/v0.2-spikes/capacity.md`). The cgroup path is preferred; the process
-private_path: crates/vowp-core/src/surface/opencode_host.rs:4://! (`docs/maintainers/v0.2-spikes/app-surfaces.md`). The host runs opencode v2 as a managed
+private_path: crates/stackspirit-core/src/capacity/scope.rs:4://! (`docs/maintainers/v0.2-spikes/capacity.md`). The cgroup path is preferred; the process
+private_path: crates/stackspirit-core/src/surface/opencode_host.rs:4://! (`docs/maintainers/v0.2-spikes/app-surfaces.md`). The host runs opencode v2 as a managed
 private_path: docs/security.md:173:scanner is `scripts/audit/scan.sh`.
-build_diary: crates/vowp-cli/src/cli.rs:4://! C0 freezes every v0.2 top-level command, subcommand and flag here; each command's
-build_diary: crates/vowp-protocol/src/capacity.rs:3://! Spec: `docs/design/v0.2/home-and-surfaces.md` §6.1–§6.5 and §13.1. C0 freezes the
-build_diary: crates/vowp-protocol/src/catalog.rs:3://! Spec: `docs/design/v0.2/home-and-surfaces.md` §10 and §13.1. C0 freezes the shapes;
-build_diary: crates/vowp-protocol/src/snapshot.rs:3://! Spec: `docs/design/v0.2/home-and-surfaces.md` §5 and §13.1. C0 freezes the shapes; D1
-build_diary: crates/vowp-protocol/src/surface.rs:3://! Spec: `docs/design/v0.2/home-and-surfaces.md` §7.2–§7.6 and §13.1. C0 freezes the
+build_diary: crates/stackspirit-cli/src/cli.rs:4://! C0 freezes every v0.2 top-level command, subcommand and flag here; each command's
+build_diary: crates/stackspirit-protocol/src/capacity.rs:3://! Spec: `docs/design/v0.2/home-and-surfaces.md` §6.1–§6.5 and §13.1. C0 freezes the
+build_diary: crates/stackspirit-protocol/src/catalog.rs:3://! Spec: `docs/design/v0.2/home-and-surfaces.md` §10 and §13.1. C0 freezes the shapes;
+build_diary: crates/stackspirit-protocol/src/snapshot.rs:3://! Spec: `docs/design/v0.2/home-and-surfaces.md` §5 and §13.1. C0 freezes the shapes; D1
+build_diary: crates/stackspirit-protocol/src/surface.rs:3://! Spec: `docs/design/v0.2/home-and-surfaces.md` §7.2–§7.6 and §13.1. C0 freezes the
 build_diary: docs/design/v0.2/README.md:56:B1 spec (this directory)
 build_diary: docs/design/v0.2/README.md:58:   ├─ C0 skeleton ──┬─ C2 node supervisor ── E2 admission ── E3 advisor
 build_diary: docs/design/v0.2/README.md:72:C0 freezes every interface; C1 can run in parallel because the store split is inside
-build_diary: docs/design/v0.2/README.md:74:`_node` literal in `vowp-protocol/src/ids.rs` (both C1-owned in the spec §14.1). The critical path
+build_diary: docs/design/v0.2/README.md:74:`_node` literal in `stackspirit-protocol/src/ids.rs` (both C1-owned in the spec §14.1). The critical path
 build_diary: docs/design/v0.2/README.md:75:is B1 → C0/C1 → F1 → F2 → F5/F6 → F4 → I1b → K1 → T1 → J1 → J2.
 build_diary: docs/design/v0.2/home-and-surfaces.md:3:Status: current for the commands shown; **normative for v0.2**. This is the specification the v0.2 jobs implement. It covers plan
 build_diary: docs/design/v0.2/home-and-surfaces.md:18:C0, C1 and the feature job ids in this document are the implementation-phase labels used by the
-build_diary: docs/design/v0.2/home-and-surfaces.md:188:builds and its tests still pass with only two C1-owned changes outside `vowp-store`: the
-build_diary: docs/design/v0.2/home-and-surfaces.md:1183:- `crates/vowp-core/src/deps.rs` is **C1-owned** for this body. The signature is unchanged, so C0
-build_diary: docs/design/v0.2/home-and-surfaces.md:1220:`vowp-protocol/src/ids.rs`, C1-owned in §14.1, because the store, migration and session service
+build_diary: docs/design/v0.2/home-and-surfaces.md:188:builds and its tests still pass with only two C1-owned changes outside `stackspirit-store`: the
+build_diary: docs/design/v0.2/home-and-surfaces.md:1183:- `crates/stackspirit-core/src/deps.rs` is **C1-owned** for this body. The signature is unchanged, so C0
+build_diary: docs/design/v0.2/home-and-surfaces.md:1220:`stackspirit-protocol/src/ids.rs`, C1-owned in §14.1, because the store, migration and session service
 build_diary: docs/design/v0.2/home-and-surfaces.md:2281:**Spool, ack window and replay (S2, merged 2026-11-10).** `__exec` keeps the adapter running and
 build_diary: docs/design/v0.2/home-and-surfaces.md:2925:install, no browser, no public port. The docs guide (`docs/guides/phone.md`) is K3's job; the spec
 build_diary: docs/design/v0.2/home-and-surfaces.md:4127:follow-up spec amendment (`v2-b2-spec-amend`, which owns this file).
@@ -128,7 +128,7 @@ build_diary: docs/design/v0.2/home-and-surfaces.md:4129:1. **S1 capacity spike (
 build_diary: docs/design/v0.2/home-and-surfaces.md:4141:2. **S2 remote-exec spike (merged 2026-11-10).** The transport is SSH with one `session ingest`
 build_diary: docs/design/v0.2/home-and-surfaces.md:4151:3. **S3 app-surface spike (merged 2026-11-10).** opencode v2.0.28 is the proven contract: HTTP API
 build_diary: docs/design/v0.2/home-and-surfaces.md:4165:   enum variant additively. T2 acceptance test 3 and any K4 wording must therefore look for a
-build_diary: docs/design/v0.2/home-and-surfaces.md:4192:    `home.example` and `vowp@home.example`. The J1 scrub still runs over it.
+build_diary: docs/design/v0.2/home-and-surfaces.md:4192:    `home.example` and `stackspirit@home.example`. The J1 scrub still runs over it.
 build_diary: docs/design/v0.2/home-and-surfaces.md:4195:    remain the complete v0.2 story. T3 reports this honestly rather than blocking the release.
 ```
 
@@ -154,15 +154,15 @@ delivery plan in places:
   `F5` 19, `F6` 14, `E1` 22, `S3` 17, `C1` 38 (line counts from
   `git grep -I -E '\bC0\b'` and the matching labels). The marker rule names the `C0 freezes` subset;
   the rest is the same cleanup.
-- The public tests also carry the labels: `crates/vowp-store/tests/schema_enums.rs:294,318` (C0),
-  `crates/vowp-store/tests/migration.rs:2`, `crates/vowp-store/tests/split.rs:2` and
-  `crates/vowp-store/tests/crash_split.rs:2` (C1), `crates/vowp-cli/tests/core.rs:330` (C0),
-  `crates/vowp-cli/tests/mcp.rs:6` (F6), `crates/vowp-cli/tests/up.rs:1572` (D1) and
-  `crates/vowp-protocol/tests/schema.rs:29` (C0). The code-comment job owns all three test trees.
+- The public tests also carry the labels: `crates/stackspirit-store/tests/schema_enums.rs:294,318` (C0),
+  `crates/stackspirit-store/tests/migration.rs:2`, `crates/stackspirit-store/tests/split.rs:2` and
+  `crates/stackspirit-store/tests/crash_split.rs:2` (C1), `crates/stackspirit-cli/tests/core.rs:330` (C0),
+  `crates/stackspirit-cli/tests/mcp.rs:6` (F6), `crates/stackspirit-cli/tests/up.rs:1572` (D1) and
+  `crates/stackspirit-protocol/tests/schema.rs:29` (C0). The code-comment job owns all three test trees.
 
-**Not findings:** `AI-Assisted: <model> via VOWP` is the documented product trailer
+**Not findings:** `AI-Assisted: <model> via StackSpirit` is the documented product trailer
 (`CONTRIBUTING.md`, the PR template and the framework templates) and is intentionally not matched;
-there is no private `AI-Assisted: … via vowp-night` line in the candidate. The public repository
+there is no private `AI-Assisted: … via stackspirit-night` line in the candidate. The public repository
 name and author identity are the owner's public project metadata, not private data.
 
 ### Check 2 — links and documented commands: **PASS**
@@ -179,9 +179,9 @@ marked *(planned)*. The earlier broken `cost-dashboard.md → http-api.md` link 
 `V0_2_COMMANDS` set, hidden interfaces included) and 72 parseable schema pages.
 `python3 docs/reference/generate.py --check` proves the committed pages are the exact current help
 tree and schema output: **74 generated pages are current**. A manual spot-check of
-`vowp --help`, `vowp setup --help`, `vowp project --help`, `vowp fleet --help` and
-`vowp capacity --help` shows the same command names and descriptions as `docs/reference/cli.md`.
-The binary still reports `vowp 0.1.0`; the version bump is J2's release action, not a reference
+`stackspirit --help`, `stackspirit setup --help`, `stackspirit project --help`, `stackspirit fleet --help` and
+`stackspirit capacity --help` shows the same command names and descriptions as `docs/reference/cli.md`.
+The binary still reports `stackspirit 0.1.0`; the version bump is J2's release action, not a reference
 drift.
 
 ### Check 4 — no private control-plane files in the public tree: **PASS**
@@ -211,15 +211,15 @@ public-tree: OK: 2ad3462ad283d87c82bbeef64c9c0c2a454adf0e has 636 file(s), no pr
   `args.local_port` / `self.local.path()` as hostnames, and adds the `ssh_target` rule for
   JSON/TOML user@host fields.
 - `scripts/audit/public-tree-scrub.py` rewrites the concrete `ssh_target` fixture in
-  `crates/vowp-protocol/tests/domain.rs` to the reserved `vowp@example.invalid` value in the staged
+  `crates/stackspirit-protocol/tests/domain.rs` to the reserved `stackspirit@example.invalid` value in the staged
   index only; the self-test covers the rewrite and the untouched private file.
 - `scripts/audit/public-tree-markers.sh` is new: it scans a worktree, index or revision for
-  `vowp-night`, private AI trailers, `v2-*` job ids, references to pruned private paths and
+  `stackspirit-night`, private AI trailers, `v2-*` job ids, references to pruned private paths and
   build-diary wording. `scripts/audit/self-test.sh` covers it and `squash-for-public.sh` runs it on
   the new branch before reporting success.
-- `scripts/audit/allowlist.txt` records the v0.2 product placeholders (`/home/vowp`,
-  `/home/vowp-vault`, `/home/fake`, `setup@example.invalid`, `vowp@home.example`,
-  `vowp@example.invalid`), the reserved `ssh_target` examples and `0.0.0.0` with reasons.
+- `scripts/audit/allowlist.txt` records the v0.2 product placeholders (`/home/stackspirit`,
+  `/home/stackspirit-vault`, `/home/fake`, `setup@example.invalid`, `stackspirit@home.example`,
+  `stackspirit@example.invalid`), the reserved `ssh_target` examples and `0.0.0.0` with reasons.
 - `scripts/audit/squash-for-public.sh` scans the scrubbed staged tree, not the unscrubbed working
   tree, and `scripts/audit/go-public.md` lists the new marker guard.
 
@@ -234,7 +234,7 @@ bash scripts/audit/scan.sh --public-tree
 bash scripts/audit/public-tree-markers.sh --worktree
 bash docs/tests/run.sh
 python3 docs/reference/check-reference.py
-VOWP_BIN="${CARGO_TARGET_DIR:-target}/debug/vowp" python3 docs/reference/generate.py --check
+STACKSPIRIT_BIN="${CARGO_TARGET_DIR:-target}/debug/stackspirit" python3 docs/reference/generate.py --check
 bash scripts/audit/squash-for-public.sh --force
 bash scripts/audit/scan.sh --rev public-main
 bash scripts/audit/public-tree-check.sh --rev public-main

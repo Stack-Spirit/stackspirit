@@ -19,7 +19,7 @@ function savedHost(): HostProfile {
     label: "staging-vps",
     ssh: { user: "owner", host: "203.0.113.10", port: 22 },
     identity_file: null,
-    vowp_home: null,
+    stackspirit_home: null,
     default_project: null,
     host_key: {
       algorithm: "ssh-ed25519",

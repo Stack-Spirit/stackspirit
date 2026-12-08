@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "stackspirit": {
+      "args": [
+        "mcp",
+        "--agent-socket",
+        "<AGENT_SOCKET>",
+        "--surface",
+        "<SURFACE_ID>"
+      ],
+      "command": "<STACKSPIRIT_BIN>"
+    }
+  }
+}

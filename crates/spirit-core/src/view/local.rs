@@ -313,7 +313,7 @@ pub struct LocalOrchestratorView {
     pub app: String,
     /// Orchestrator lifecycle state.
     pub state: String,
-    /// Node that runs the app, when VOWP reports one.
+    /// Node that runs the app, when StackSpirit reports one.
     pub node: Option<String>,
     /// Agent protocol, when known.
     pub protocol: Option<String>,
@@ -536,7 +536,7 @@ fn safe_text(input: &str) -> String {
             if word.contains("known_hosts")
                 || word.contains("id_rsa")
                 || word.contains("id_ed25519")
-                || word.contains(".vowp-agent")
+                || word.contains(".stackspirit-agent")
             {
                 "[path]"
             } else {

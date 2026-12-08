@@ -3,7 +3,6 @@ import type { ReactElement } from "react";
 import { describe, expect, it } from "vitest";
 
 import { GIB, scenario } from "./scenarios/fixtures";
-import { CpuPanel } from "../views/capacity/CpuPanel";
 import { DiskPanel } from "../views/capacity/DiskPanel";
 import { RamPanel } from "../views/capacity/RamPanel";
 import { WorkerSlotRing } from "../views/fleet/WorkerSlotRing";
@@ -115,37 +114,5 @@ describe("deterministic visual snapshots", () => {
     panelSnapshot(
       <RamPanel capacity={unknown.fleet.capacity} running={unknown.fleet.running} />,
     );
-  });
-
-  it("cpu panel at ok, warn, critical and unknown", () => {
-    panelSnapshot(<CpuPanel capacity={scenario("fresh-single").fleet.capacity} />);
-
-    const warn = scenario("fresh-single");
-    warn.fleet.capacity.cpu = {
-      ...warn.fleet.capacity.cpu,
-      load1: 6.4,
-      load_ratio: 0.8,
-      state: "warn",
-    };
-    panelSnapshot(<CpuPanel capacity={warn.fleet.capacity} />);
-
-    const critical = scenario("fresh-single");
-    critical.fleet.capacity.cpu = {
-      ...critical.fleet.capacity.cpu,
-      load1: 9,
-      load_ratio: 1.125,
-      state: "critical",
-    };
-    panelSnapshot(<CpuPanel capacity={critical.fleet.capacity} />);
-
-    const unknown = scenario("fresh-single");
-    unknown.fleet.capacity.host = null;
-    unknown.fleet.capacity.cpu = {
-      ...unknown.fleet.capacity.cpu,
-      load1: 0,
-      load_ratio: 0,
-      state: "unknown",
-    };
-    panelSnapshot(<CpuPanel capacity={unknown.fleet.capacity} />);
   });
 });

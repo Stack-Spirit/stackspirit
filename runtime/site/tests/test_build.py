@@ -167,7 +167,7 @@ class SiteBuildTest(unittest.TestCase):
         self.assertIn("VOWP", landing)
         self.assertIn("Virtual Open Work-to-Production", landing)
         self.assertIn("cargo build --workspace", landing)
-        self.assertIn("cargo run -p vowp-cli --bin vowp -- --version", landing)
+        self.assertIn("cargo run -p stackspirit-cli --bin vowp -- --version", landing)
         self.assertIn("<pre><code", landing)
         self.assertIn("guides/quickstart.html", landing)
         self.assertNotIn("<script", landing)

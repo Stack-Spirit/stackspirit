@@ -100,8 +100,8 @@ export function HostCard({
             </dd>
           </div>
           <div>
-            <dt>VOWP home</dt>
-            <dd className="mono">{host.vowp_home ?? "remote default"}</dd>
+            <dt>StackSpirit home</dt>
+            <dd className="mono">{host.stackspirit_home ?? "remote default"}</dd>
           </div>
         </dl>
       ) : null}

@@ -15,6 +15,10 @@ import { openInbox, projectSummaries, type ProjectSummary } from "./summary";
 
 export type { NextView } from "./shellUi";
 
+// Selection and hover per audit rows 1 and 19: hover is one background step, the selected
+// row is the selected fill plus a 2px accent marker with no weight change. 32px rows with the
+// 2px nav gap give the reference's 34px pitch. Tokens are the --ui-* roles, so both themes follow.
+
 export interface SidebarProps {
   view: NextView;
   onNavigate: (view: NextView) => void;
@@ -26,7 +30,7 @@ export interface SidebarProps {
   onOpenSettings: (section?: SettingsSectionId) => void;
   resizeHandle: HTMLAttributes<HTMLDivElement>;
   resizing: boolean;
-  /** Opens the raw VOWP document (diagnostics). */
+  /** Opens the raw StackSpirit document (diagnostics). */
   onOpenRaw: () => void;
 }
 

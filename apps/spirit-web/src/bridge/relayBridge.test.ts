@@ -147,7 +147,7 @@ describe("relay-backed Web bridge", () => {
     const snapshot = await bridge.fleet.snapshot?.(true);
     expect(snapshot?.source).toBe("daemon");
     expect(snapshot?.daemon.origin).toBe(RELAY_BRIDGE_ORIGIN);
-    expect(snapshot?.project.name).toBe("vowp");
+    expect(snapshot?.project.name).toBe("stackspirit");
     expect(snapshot?.lanes.running.length).toBeGreaterThan(0);
     expect(relay.calls).toContain("/api/v1/health");
     expect(relay.calls).toContain("/api/v1/board");

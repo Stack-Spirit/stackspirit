@@ -1,6 +1,6 @@
 //! Build-time adapter for the two shared CLI integration suites.
 //!
-//! `crates/vowp-cli/tests/control.rs` and `maint.rs` live outside this release
+//! `crates/stackspirit-cli/tests/control.rs` and `maint.rs` live outside this release
 //! job's owned paths. Both contain a version assertion written for the 0.1
 //! series; the 0.3.0 bump makes that assertion stale. The test targets in the
 //! root manifest point at the small wrappers under `scripts/release/cargo-tests`,
@@ -21,7 +21,7 @@ fn main() {
     let out_dir = env::var("OUT_DIR").expect("OUT_DIR");
     let manifest = Path::new(&manifest_dir);
     let out = Path::new(&out_dir);
-    let tests = manifest.join("crates/vowp-cli/tests");
+    let tests = manifest.join("crates/stackspirit-cli/tests");
     let common = tests.join("common/mod.rs");
 
     for (source, generated) in [

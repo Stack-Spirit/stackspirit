@@ -24,7 +24,7 @@ to change, and update the spec in the same change as the code. For anything v0.2
 v0.2 spec's section for that area before the v0.1 file; the v0.2 spec wins where they differ.
 
 1. `conventions.md` (Rust rules, dependency list, test rules).
-2. `types.md` for every type you touch — types are defined **once**, in `vowp-protocol`; never
+2. `types.md` for every type you touch — types are defined **once**, in `stackspirit-protocol`; never
    redefine them. v0.2 additions are in §16 of that file.
 3. Your crate's file in `crates/` — module layout, the complete public API with exact signatures,
    behaviour rules, and the **named tests** that prove it.
@@ -49,13 +49,13 @@ ambiguous or wrong, open an issue rather than inventing a different design.
 | `schema.sql` | The v0.1 single-DB schema, kept as the migration source description. |
 | `types.md` | Every v0.1 protocol type as Rust with serde attributes and JSON examples, plus the v0.2 capacity, surface/lease, snapshot, catalog and vault types in §16. |
 | `conventions.md` | Rust conventions, per-crate dependency list, test and fixture rules, naming. |
-| `crates/vowp-protocol.md` | Crate API beyond `types.md`: modules, helper traits (`Log`, `FakeClock`), tests. |
-| `crates/vowp-store.md` | SQLite access, the global/project split, migration, session logs, blobs, reindex, backup. |
-| `crates/vowp-graph.md` | DAG, state machine, ownership overlap, dispatch planning, rendering. |
-| `crates/vowp-tmux.md` | Safe tmux window manager and its in-memory fake. |
-| `crates/vowp-adapters.md` | Claude Code, opencode and generic cli adapters; classification; process helpers. |
-| `crates/vowp-core.md` | `session`, `loops`, `gates`, `ledger`, `schedules`, `promote`, `capacity`, `surface`, `fleet`, `lifecycle`, `vault` modules. |
-| `crates/vowp-cli.md` | The `vowp` binary: module layout, context and routing, output, exit codes, remote execution, MCP, setup. |
+| `crates/stackspirit-protocol.md` | Crate API beyond `types.md`: modules, helper traits (`Log`, `FakeClock`), tests. |
+| `crates/stackspirit-store.md` | SQLite access, the global/project split, migration, session logs, blobs, reindex, backup. |
+| `crates/stackspirit-graph.md` | DAG, state machine, ownership overlap, dispatch planning, rendering. |
+| `crates/stackspirit-tmux.md` | Safe tmux window manager and its in-memory fake. |
+| `crates/stackspirit-adapters.md` | Claude Code, opencode and generic cli adapters; classification; process helpers. |
+| `crates/stackspirit-core.md` | `session`, `loops`, `gates`, `ledger`, `schedules`, `promote`, `capacity`, `surface`, `fleet`, `lifecycle`, `vault` modules. |
+| `crates/stackspirit-cli.md` | The `vowp` binary: module layout, context and routing, output, exit codes, remote execution, MCP, setup. |
 | `adapters.md` | Adapter behaviour: claude-code and opencode mappings, cli mapping-file format, limit/credit/auth/context classification, cost receipts, fixtures. |
 | `loops.md` | L1–L9, the job state-machine transition table, gates, merge queue, failover, inbox, watchdog, schedules, drills. |
 | `sessions.md` | Canonical event log, reindex, capsule writer, switch protocol, v0.2 surfaces/leases/takeover, remote execution, app hosts, export/import bundle, v0.3 pulls and the v0.4 ASIF interchange. |

@@ -3,7 +3,7 @@
 #
 #   build-pypi-wheels.sh [--version X.Y.Z] [--target-dir DIR] [--out DIR]
 #
-# Binaries are read from DIR/<triple>/release/{stackspirit,vowp,stackspirit-daemon,vowp-daemon}.
+# Binaries are read from DIR/<triple>/release/{stackspirit,stackspirit-daemon}.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -40,7 +40,7 @@ targets=(
 # Check every input before building anything, so a failure leaves no partial set.
 for entry in "${targets[@]}"; do
   triple="${entry% *}"
-  for bin in stackspirit vowp stackspirit-daemon vowp-daemon; do
+  for bin in stackspirit stackspirit-daemon; do
     [ -f "$target_dir/$triple/release/$bin" ] || die "missing binary: $target_dir/$triple/release/$bin"
   done
 done

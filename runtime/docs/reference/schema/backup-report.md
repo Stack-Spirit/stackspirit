@@ -41,7 +41,7 @@ Exported by `stackspirit schema BackupReport` and generated from the protocol ty
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "Output of `vowp backup`.",
+  "description": "Output of `stackspirit backup`.",
   "properties": {
     "at": {
       "$ref": "#/$defs/Timestamp",

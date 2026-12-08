@@ -1,7 +1,7 @@
 # Using your phone
 
 The phone is a control surface, not a second home. It needs an SSH app and the owner's key; it does
-not need VOWP, a browser, a public port or a copy of the database. The session stays on the VPS home,
+not need StackSpirit, a browser, a public port or a copy of the database. The session stays on the VPS home,
 so losing the phone loses a window, not the conversation.
 
 > **Status: current.** `stackspirit chat`, the takeover and follow commands, and the orchestrator join
@@ -12,7 +12,7 @@ so losing the phone loses a window, not the conversation.
 - The home's SSH target: `<user>@<your-vps>` or an SSH config alias.
 - An SSH app that can hold a private key (Termius, Blink, Prompt and similar apps all work).
 - Key-only login to the home. Password login should already be disabled.
-- The `vowp` binary installed for the runtime user on the home (the setup does this).
+- The `stackspirit` binary installed for the runtime user on the home (the setup does this).
 - A session id: the name printed by `stackspirit orchestrator new`, or a row in
   `stackspirit session ls --project <project>` for a project-bound session.
 
@@ -105,7 +105,7 @@ The orchestrator's printed `phone` instruction is the exact command for the app 
 - **Claude:** open the Claude mobile app and choose the same Remote Control session; it runs on the
   home where the claude.ai login exists.
 
-Both are the same VOWP session, so moving between the app and `stackspirit chat` uses the lease and capsule
+Both are the same StackSpirit session, so moving between the app and `stackspirit chat` uses the lease and capsule
 rules in [Sessions and surfaces](sessions.md). The phone never needs a public port: the opencode host
 binds loopback on the home and the phone reaches it over SSH, while Claude Remote Control connects
 outbound to claude.ai from the home and opens no local port.
@@ -129,7 +129,7 @@ with a tunnel. Never paste a key into the chat, a report or an issue. The honest
 |---|---|
 | `Permission denied (publickey)` | The key is not in the runtime user's `authorized_keys`, or the app is using another key. Fix the key on the home; do not turn on password login. |
 | Host key prompt on every connect | Accept and save the host key in the app; keep the same host name or alias. |
-| `vowp: command not found` | Use the absolute path `~/.local/bin/vowp`, or add `~/.local/bin` to the login shell's `PATH`. |
+| `stackspirit: command not found` | Use the absolute path `~/.local/bin/stackspirit`, or add `~/.local/bin` to the login shell's `PATH`. |
 | "stackspirit home is not initialised" | You are not on the home account. Connect to the runtime user, or pass `--home <dir>` if the home is non-default. |
 | `no control configuration` | That is a control-machine command. The phone path runs `stackspirit chat` **on** the home, not `stackspirit control`. |
 | `session ... not found` | Use a longer unique prefix, or the full id from `stackspirit session ls` or `stackspirit orchestrator ls`. |

@@ -9,11 +9,11 @@
 //     environment with no provider or server credential.
 //   * --checklist prints owner-run steps and redacted evidence placeholders. It does
 //     not execute them.
-//   * the server half is printed as BLOCKED on VOWP 0.5 `vowp orchestrator endpoint`;
+//   * the server half is printed as BLOCKED on StackSpirit 0.5 `stackspirit orchestrator endpoint`;
 //     the app-owned SSH forward is not approved (decision A). It is never run by this
 //     script.
-//   * no `.env` file, provider key, token or keychain entry is read; no VOWP command is
-//     invoked; no VOWP session or surface is created.
+//   * no `.env` file, provider key, token or keychain entry is read; no StackSpirit command is
+//     invoked; no StackSpirit session or surface is created.
 //
 // The sidecar check fails closed: when the pinned binary is absent, --check exits 1 and
 // says exactly what the owner must fetch. The script itself never downloads it.
@@ -61,7 +61,7 @@ const HEALTH_PATH = "/global/health";
 // absence is a warning, never a claimed pass.
 const VIEW_REPORT_PATH = join(
   REPO_ROOT,
-  ".vowp",
+  ".stackspirit",
   "jobs",
   "ss-46-chat-view",
   "report.md",
@@ -80,12 +80,12 @@ usage:
   node scripts/verify-orchestrator-chat.mjs --checklist
       Print the owner-run §9.1 local setup steps, the §9.1b local global/project steps
       and the §9.2 server steps with exact commands and redacted evidence placeholders.
-      The server section is blocked on VOWP 0.5's "vowp orchestrator endpoint"; the
+      The server section is blocked on StackSpirit 0.5's "stackspirit orchestrator endpoint"; the
       app-owned SSH forward is not approved (decision A) and must not be run yet.
 
   node scripts/verify-orchestrator-chat.mjs --help
 
-No provider key, secret, VOWP command or model turn is used by either mode.`;
+No provider key, secret, StackSpirit command or model turn is used by either mode.`;
 
 // ---------------------------------------------------------------------------
 // Redaction
@@ -570,14 +570,14 @@ function checkEndpointResolver() {
         file: "crates/spirit-core/src/engine/chat/endpoint.rs",
         ignoreTests: true,
         required: [
-          "pub struct VowpEndpointResolver",
-          'Command::new("vowp")',
+          "pub struct StackspiritEndpointResolver",
+          'Command::new("stackspirit")',
           '.args(["agent", "orchestrator", "endpoint", name, "--json"])',
           "tokio::process::Command::env_clear(&mut command)",
           "tokio::time::timeout(ENDPOINT_TIMEOUT, child.wait_with_output())",
           "Some(2) => not_configured(",
           "no `agent orchestrator endpoint` command",
-          "has no loopback endpoint; start or resume it in VOWP",
+          "has no loopback endpoint; start or resume it in StackSpirit",
           "StackSpirit chat only speaks opencode",
           "reported a different home session than the attached log",
         ],
@@ -591,13 +591,13 @@ function checkEndpointResolver() {
           {
             name: "run",
             required: [
-              'Command::new("vowp")',
+              'Command::new("stackspirit")',
               '.args(["agent", "orchestrator", "endpoint", name, "--json"])',
               "env_clear(&mut command)",
               "tokio::time::timeout(ENDPOINT_TIMEOUT",
               "map_err(|_| not_configured(",
-              "the installed VOWP agent command failed",
-              "the installed VOWP agent command timed out",
+              "the installed StackSpirit agent command failed",
+              "the installed StackSpirit agent command timed out",
             ],
             forbidden: ['"sh"', '"/bin/sh"', '"bash"', '"-c"'],
           },
@@ -806,7 +806,7 @@ function checkLocalOrchestrator() {
         ],
       },
     ],
-    "Local global/project resolves the VOWP endpoint, continues the newest host session when no native id is reported, and never creates a native session or starts the bundled engine",
+    "Local global/project resolves the StackSpirit endpoint, continues the newest host session when no native id is reported, and never creates a native session or starts the bundled engine",
   );
 }
 
@@ -998,14 +998,14 @@ function checkViewTests() {
           "never renders a preview reply",
           "disables the composer while streaming",
           "Stop to bridge.chat",
-          "shows the exact VOWP gate",
+          "shows the exact StackSpirit gate",
         ],
       },
       {
         file: "apps/spirit-desktop/e2e/next-shell.spec.ts",
         required: [
           "setup assistant sends through chat",
-          "server chat shows the honest VOWP gate",
+          "server chat shows the honest StackSpirit gate",
         ],
       },
     ],
@@ -1077,8 +1077,8 @@ function checkContract() {
           "### 9.1 Local setup assistant",
           "### 9.2 Server chat",
           "### 9.4 Fail criteria",
-          "vowp orchestrator endpoint",
-          "vowp agent orchestrator endpoint",
+          "stackspirit orchestrator endpoint",
+          "stackspirit agent orchestrator endpoint",
           "not approved",
           "decision **A**",
         ],
@@ -1134,9 +1134,9 @@ function printSummary() {
   );
   console.log("");
   console.log(
-    "No model turn, network download, VOWP command, secret read or surface pairing was performed.",
+    "No model turn, network download, StackSpirit command, secret read or surface pairing was performed.",
   );
-  console.log("Server half: BLOCKED on VOWP 0.5 `vowp orchestrator endpoint`;");
+  console.log("Server half: BLOCKED on StackSpirit 0.5 `stackspirit orchestrator endpoint`;");
   console.log(
     "the app-owned SSH forward is not approved (decision A). This check did not run a server turn.",
   );
@@ -1179,14 +1179,14 @@ docs/ORCHESTRATOR-CHAT.md §8.7/§9
 
 This is an OWNER-RUN checklist. Nothing below was executed by this script; it only
 prints the steps and the evidence placeholders. The worker did not start a model,
-download a sidecar, read a secret, create a VOWP session or pair a surface.
+download a sidecar, read a secret, create a StackSpirit session or pair a surface.
 
 Before starting:
   * Use only free included models. A3 records the required one-turn check; A4 uses the
     same free model for the stop test. Do not run a paid model.
   * Never paste a provider key, token, .env value, host, path, port, session id or SSH
     identity into the report. Replace every value with an angle-bracket placeholder.
-  * Do not create a VOWP session or pair a surface unless the owner explicitly asks for
+  * Do not create a StackSpirit session or pair a surface unless the owner explicitly asks for
     that verification.
   * Run the static check first. It fails closed when the pinned sidecar is absent:
         node scripts/verify-orchestrator-chat.mjs --check
@@ -1321,14 +1321,14 @@ A8. Select an external harness in Settings and reopen setup chat.
 
 === A-Local. Local global/project (§9.1b) — OWNER-RUN ON A MAC ===
 
-Run this block only on the Mac that hosts the VOWP local agent, with VOWP's
-"vowp agent orchestrator endpoint <name> --json" command available. This is the live
-Local global/project flow added by ss-61/ss-62. It never creates a VOWP session, pairs a
+Run this block only on the Mac that hosts the StackSpirit local agent, with StackSpirit's
+"stackspirit agent orchestrator endpoint <name> --json" command available. This is the live
+Local global/project flow added by ss-61/ss-62. It never creates a StackSpirit session, pairs a
 surface or runs a paid model. Use one free included model turn.
 
-L1. Confirm VOWP can resolve the local orchestrator endpoint (command presence only):
-      vowp agent orchestrator endpoint <ORCHESTRATOR_NAME> --json
-    Expected: a JSON endpoint document. Do not paste its URL, port, auth, VOWP session id
+L1. Confirm StackSpirit can resolve the local orchestrator endpoint (command presence only):
+      stackspirit agent orchestrator endpoint <ORCHESTRATOR_NAME> --json
+    Expected: a JSON endpoint document. Do not paste its URL, port, auth, StackSpirit session id
     or native id. A missing subcommand or a command failure must show chat_not_configured
     in StackSpirit, not a local fallback.
 
@@ -1343,8 +1343,8 @@ L2. Open Local "global" in StackSpirit.
       messages shown: <N>
 
 L3. Capture the native session id before the turn from the same endpoint read:
-      vowp agent orchestrator endpoint global --json
-    Read only the native session id; never paste any other field. If VOWP reports no
+      stackspirit agent orchestrator endpoint global --json
+    Read only the native session id; never paste any other field. If StackSpirit reports no
     native id, the app continues the newest host session instead of creating one.
     Evidence:
       native id reported: <YES_NO>
@@ -1362,7 +1362,7 @@ L4. Send one short message with the free included model.
       progressive text: <YES_NO>
 
 L5. Read the same endpoint again after the turn and compare only the native id:
-      vowp agent orchestrator endpoint global --json
+      stackspirit agent orchestrator endpoint global --json
     Expected: the native id is byte-for-byte equal to L3. Open the host's session list in
     the orchestrator UI and confirm no new session appeared for this turn.
     Evidence:
@@ -1387,7 +1387,7 @@ L7. Scan the chat DOM, console, app logs and Tauri error text for these markers:
       Basic
       Bearer
       <NATIVE_SESSION_ID> (any native session id)
-      <VOWP_SESSION_ID> (any VOWP session id)
+      <STACKSPIRIT_SESSION_ID> (any StackSpirit session id)
       -----BEGIN
       AKIA
       sk-
@@ -1413,10 +1413,10 @@ L7. Scan the chat DOM, console, app logs and Tauri error text for these markers:
 === B. Server chat (§9.2) — BLOCKED, DO NOT RUN YET ===
 
 Blocker: decision A (2026-11-19, ss-51) did not approve the app-owned SSH forward in
-§3.3, and VOWP 0.5's server-side "vowp orchestrator endpoint" has not shipped. The
-contract records VOWP 0.4.0, whose endpoint surface is the local agent read used by
+§3.3, and StackSpirit 0.5's server-side "stackspirit orchestrator endpoint" has not shipped. The
+contract records StackSpirit 0.4.0, whose endpoint surface is the local agent read used by
 §9.1b. The server half therefore stays gated: the app must show the typed chat_gated
-error and must not run a server turn. Do not create a VOWP session or pair a surface for
+error and must not run a server turn. Do not create a StackSpirit session or pair a surface for
 this checklist. The server rows stay BLOCKED in the evidence table; they are not
 failures.
 
@@ -1426,23 +1426,23 @@ B1. Open the global orchestrator. Expected: chip Server · <HOST_LABEL>; the com
     enabled only after ready.
 
 B2. Send one short message. Then read the server log (redacted):
-      vowp --json session show <VOWP_SESSION_ID> --events 20
-    Confirm the same user and assistant turn is in the VOWP log. Never paste the session
+      stackspirit --json session show <STACKSPIRIT_SESSION_ID> --events 20
+    Confirm the same user and assistant turn is in the StackSpirit log. Never paste the session
     id or any path.
 
 B3. Disconnect the host. Expected: host_disconnected, composer disabled, and no local
     fallback or preview reply. Reconnect and confirm reattach/backfill without duplicates.
 
-B4. Confirm the VOWP endpoint/forward is absent from the DOM, console and Tauri errors;
+B4. Confirm the StackSpirit endpoint/forward is absent from the DOM, console and Tauri errors;
     confirm the remote port, key path and token are absent.
 
 B5. If the server runs a v2 OpenCode, expect protocol_unsupported and no partial chat.
 
 === C. Local global/project move (§9.3 step 4) — NOT RUN ===
 
-The live Local global/project flow is §9.1b above. The "vowp orchestrator move" step in
+The live Local global/project flow is §9.1b above. The "stackspirit orchestrator move" step in
 doc §9.3 step 4 is a separate switch test; this checklist does not run it and must not
-claim it verified. When the owner runs it, confirm the same VOWP session continues, the
+claim it verified. When the owner runs it, confirm the same StackSpirit session continues, the
 chip follows the actual new location, and no duplicate messages appear.
 
 === D. Fail criteria (§9.4) — any one is a FAIL ===
@@ -1453,7 +1453,7 @@ chip follows the actual new location, and no duplicate messages appear.
 - A second bundled opencode process starts for chat.
 - A local-only session is created under global or project.
 - A disconnect silently falls back to local.
-- A server turn is not visible in the VOWP log when the endpoint claims a mirrored
+- A server turn is not visible in the StackSpirit log when the endpoint claims a mirrored
   session.
 - The chip says Local when the transport is Server, or vice versa.
 
@@ -1479,7 +1479,7 @@ unverified. Do not turn a NOT RUN row into PASS from the source code or unit tes
 | L5 | NOT RUN | native id after <REDACTED_NATIVE_ID>; same as before; no new host session |
 | L6 | NOT RUN | project <...>; same native id before/after; no new host session |
 | L7 | NOT RUN | DOM/console/logs/network/error matches 0; advanced engine port+binary only |
-| B1 | BLOCKED | decision A; VOWP 0.5 endpoint required |
+| B1 | BLOCKED | decision A; StackSpirit 0.5 endpoint required |
 | B2 | BLOCKED | server log read not run |
 | B3 | BLOCKED | disconnect check not run |
 | B4 | BLOCKED | endpoint/forward leak scan not run |

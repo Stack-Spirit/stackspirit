@@ -5,8 +5,8 @@
 # must not be.
 #
 # The command surface is parsed from docs/design/cli.md (the written contract)
-# and cross-checked against V0_1_COMMANDS + V0_2_COMMANDS in
-# crates/vowp-cli/src/cli.rs. The implementation status comes from the CLI
+# and cross-checked against V0_1_COMMANDS + V0_2_COMMANDS + POST_V0_2_COMMANDS in
+# crates/stackspirit-cli/src/cli.rs. The implementation status comes from the CLI
 # dispatch table: a command is current when its handler module is real code,
 # not an explicit NotImplemented stub. A required-set assertion catches parser
 # drift.
@@ -43,17 +43,22 @@ families = {"job", "session", "inbox", "node", "schedule"}
 # --- Parse the command surface out of cli.md -------------------------------
 #
 # Commands appear in cli.md in three shapes:
-#   * a backticked invocation, e.g. `vowp init ...` or `vowp status --check`
+#   * a backticked invocation, e.g. `stackspirit init ...` or `stackspirit status --check`
 #   * a table row whose first cell is only the subcommand, e.g. `job add ...`
-#   * a heading with shorthands: `vowp inbox ls ... · show ... · ask ...`
+#   * a heading with shorthands: `stackspirit inbox ls ... · show ... · ask ...`
 # We derive the set; the documentation side is checked against it below.
 
 known = set()
 
+# `stackspirit` is the primary binary name; `vowp` is the historical
+# compatibility name, still used in docs/design/cli.md. Both name one command
+# tree, so either may start an invocation.
+BIN = r"(?:stackspirit|vowp)"
+
 
 def add_invocation(text):
     """Add the command path found at the start of a piece of text."""
-    match = re.match(r"\s*vowp\s+(--version|--help|[a-z_][a-z0-9_-]*)", text)
+    match = re.match(r"\s*" + BIN + r"\s+(--version|--help|[a-z_][a-z0-9_-]*)", text)
     if not match:
         return None
     command = match.group(1)
@@ -74,10 +79,10 @@ def add_invocation(text):
 # Backticked spans (headings, tables, prose).
 for span in re.findall(r"`([^`\n]+)`", cli):
     add_invocation(span)
-    if "·" in span and "vowp " in span:
+    if "·" in span and re.search(BIN + r"\s", span):
         parts = span.split("·")
         family = None
-        first = re.search(r"\bvowp\s+([a-z_][a-z0-9_-]*)", parts[0])
+        first = re.search(r"\b" + BIN + r"\s+([a-z_][a-z0-9_-]*)", parts[0])
         if first:
             family = first.group(1)
         if family in families:
@@ -115,24 +120,24 @@ if missing_in_cli:
     )
     sys.exit(1)
 
-# A family name alone ("vowp job") is a section title, not an invocable
+# A family name alone ("stackspirit job") is a section title, not an invocable
 # command. Keep only concrete two-word paths.
 for family in families:
     known.discard(family)
 
 # --- Parse the real CLI's top-level command list and dispatch --------------
 #
-# V0_1_COMMANDS and V0_2_COMMANDS are the clap surface: every command the
+# V0_1_COMMANDS, V0_2_COMMANDS and POST_V0_2_COMMANDS are the clap surface: every command the
 # binary parses, including the hidden implementation interfaces. The dispatch
 # table maps each Command variant to its handler module and function. A module
 # is a stub when it only returns CliError::NotImplemented. This check therefore
 # distinguishes a command that merely appears in --help from one that actually
 # runs.
 
-cli_rs_path = root / "crates" / "vowp-cli" / "src" / "cli.rs"
-dispatch_path = root / "crates" / "vowp-cli" / "src" / "cmd" / "mod.rs"
+cli_rs_path = root / "crates" / "stackspirit-cli" / "src" / "cli.rs"
+dispatch_path = root / "crates" / "stackspirit-cli" / "src" / "cmd" / "mod.rs"
 if not cli_rs_path.is_file() or not dispatch_path.is_file():
-    print("FAIL  cannot find the vowp-cli source to check implementation status", file=sys.stderr)
+    print("FAIL  cannot find the stackspirit-cli source to check implementation status", file=sys.stderr)
     sys.exit(1)
 
 cli_rs = cli_rs_path.read_text(encoding="utf-8")
@@ -148,7 +153,7 @@ def parse_command_const(name):
     return set(re.findall(r'"(__window|[a-z_][a-z0-9_-]*)"', match.group(1)))
 
 
-real_top = parse_command_const("V0_1_COMMANDS") | parse_command_const("V0_2_COMMANDS")
+real_top = parse_command_const("V0_1_COMMANDS") | parse_command_const("V0_2_COMMANDS") | parse_command_const("POST_V0_2_COMMANDS")
 real_top.add("--version")
 
 dispatch = dispatch_path.read_text(encoding="utf-8")
@@ -173,7 +178,7 @@ def variant_for(command):
 
 
 def module_is_stub(module):
-    path = root / "crates" / "vowp-cli" / "src" / "cmd" / f"{module}.rs"
+    path = root / "crates" / "stackspirit-cli" / "src" / "cmd" / f"{module}.rs"
     if not path.is_file():
         return True
     return "CliError::NotImplemented" in path.read_text(encoding="utf-8")
@@ -219,7 +224,7 @@ doc_files = [p for p in doc_files if p.is_file()]
 
 
 def parse_command(line):
-    """Return (path, original line) for a line that invokes vowp, else None."""
+    """Return (path, original line) for a line that invokes stackspirit, else None."""
     line = line.strip()
     if line.startswith("$ "):
         line = line[2:].strip()
@@ -227,16 +232,17 @@ def parse_command(line):
         return None
     # Accept the documented way to run the workspace binary.
     for prefix in (
-        "cargo run -p vowp-cli --bin vowp -- ",
-        "cargo run -p vowp-cli --bin stackspirit -- ",
+        "cargo run -p stackspirit-cli --bin stackspirit -- ",
+        "cargo run -p stackspirit-cli --bin stackspirit -- ",
     ):
         if line.startswith(prefix):
-            line = "vowp " + line[len(prefix):]
-    # `stackspirit` is the primary binary and `vowp` the compatibility alias; they share one
-    # command tree, so both spellings are checked against the same surface.
-    if re.match(r"^stackspirit(\s|$)", line):
-        line = "vowp" + line[len("stackspirit"):]
-    if not re.match(r"^vowp(\s|$)", line):
+            line = "stackspirit " + line[len(prefix):]
+    # `stackspirit` is the primary binary and `vowp` the compatibility alias;
+    # they share one command tree, so both spellings are checked against the
+    # same surface. Normalise the alias to the primary name.
+    if re.match(r"^vowp(\s|$)", line):
+        line = "stackspirit" + line[len("vowp"):]
+    if not re.match(r"^stackspirit(\s|$)", line):
         return None
     # Drop a trailing shell comment. Do not split on '#' without whitespace:
     # executor variants such as 'opencode:provider/model#max' use it.
@@ -245,7 +251,7 @@ def parse_command(line):
         tokens = shlex.split(line, comments=False, posix=True)
     except ValueError:
         tokens = line.split()
-    if not tokens or tokens[0] != "vowp":
+    if not tokens or tokens[0] != "stackspirit":
         return None
     i = 1
     if i < len(tokens) and tokens[i] in ("--version", "-V"):
@@ -264,7 +270,7 @@ def parse_command(line):
         return None
     path = command
     if command in families:
-        # A bare family name ("vowp job") is a section label, not an
+        # A bare family name ("stackspirit job") is a section label, not an
         # invocation; the CLI requires a subcommand.
         if i + 1 >= len(tokens):
             return None
@@ -351,7 +357,7 @@ def planned_near(path, number):
     leading or trailing `# (planned)` comment inside the same fenced block, or an
     explicit `**Planned section:**` / `<!-- planned-section -->` line in the
     section. The comment may be the whole line or trail a command on the same
-    line, e.g. `vowp up # (planned)`.
+    line, e.g. `stackspirit up # (planned)`.
     """
     lines = page_lines[path]
     index = number - 1
@@ -449,7 +455,7 @@ for path in sorted({path for path, _, _, _ in references}):
     if path not in page_status:
         rel = path.relative_to(root)
         failures.append(
-            f"{rel}: shows vowp commands but has no 'Status: current|planned|mixed'"
+            f"{rel}: shows stackspirit commands but has no 'Status: current|planned|mixed'"
         )
 
 if failures:

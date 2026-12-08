@@ -13,7 +13,7 @@ Exported by `stackspirit schema JoinInstructions` and generated from the protoco
   "description": "Join instructions for the three ways to reach an orchestrator.",
   "properties": {
     "chat": {
-      "description": "Command for `vowp chat`.",
+      "description": "Command for `stackspirit chat`.",
       "type": "string"
     },
     "desktop": {

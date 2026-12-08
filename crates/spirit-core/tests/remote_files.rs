@@ -7,11 +7,11 @@ use std::sync::Arc;
 use spirit_core::error::SpiritErrorCode;
 use spirit_core::ssh::command::CommandOutput;
 use spirit_core::ssh::{FakeCommandRunner, SshOptions, SshRemote, SshTarget};
-use spirit_core::vowp::files::{
+use spirit_core::stackspirit::files::{
     base64_encode, build_preview, is_protected_name, is_protected_path, is_secret_like,
     parse_listing, validate_entry_name, validate_remote_path,
 };
-use spirit_core::vowp::{RemoteEntryKind, RemoteFiles, RemotePreviewKind};
+use spirit_core::stackspirit::{RemoteEntryKind, RemoteFiles, RemotePreviewKind};
 
 fn files(responses: Vec<CommandOutput>) -> (Arc<FakeCommandRunner>, RemoteFiles) {
     let runner = Arc::new(FakeCommandRunner::new(responses));
@@ -23,10 +23,10 @@ fn files(responses: Vec<CommandOutput>) -> (Arc<FakeCommandRunner>, RemoteFiles)
 
 fn listing_bytes() -> Vec<u8> {
     let mut out = Vec::new();
-    out.extend_from_slice(b"/home/owner\0/home/owner/.vowp\0");
+    out.extend_from_slice(b"/home/owner\0/home/owner/.stackspirit\0");
     for record in [
-        "f\t4096\t600\t1763000000.5\tvowp.db",
-        "f\t120\t644\t1763000100.0\tvowp.toml",
+        "f\t4096\t600\t1763000000.5\tstackspirit.db",
+        "f\t120\t644\t1763000100.0\tstackspirit.toml",
         "d\t4096\t755\t1763000200.0\tlogs",
         "d\t4096\t755\t1763000300.0\tworktrees",
         "l\t11\t777\t1763000400.0\tcurrent",
@@ -43,7 +43,7 @@ fn listing_bytes() -> Vec<u8> {
 fn validates_remote_paths() {
     assert!(validate_remote_path("p", "/").is_ok());
     assert!(validate_remote_path("p", "~").is_ok());
-    assert!(validate_remote_path("p", "~/.vowp/logs").is_ok());
+    assert!(validate_remote_path("p", "~/.stackspirit/logs").is_ok());
     assert!(validate_remote_path("p", "").is_err());
     assert!(validate_remote_path("p", "relative/path").is_err());
     assert!(validate_remote_path("p", "/a\0b").is_err());
@@ -76,7 +76,7 @@ fn classifies_secret_like_names() {
         "id_ed25519.pub",
         "environment.md",
         "keyboard.txt",
-        "vowp.toml",
+        "stackspirit.toml",
     ] {
         assert!(!is_secret_like(name), "{name}");
     }
@@ -85,26 +85,28 @@ fn classifies_secret_like_names() {
 #[test]
 fn classifies_protected_live_paths() {
     for name in [
-        "vowp.db",
-        "vowp.db-wal",
-        "vowp.db-shm",
-        "vowp.toml",
+        "stackspirit.db",
+        "stackspirit.db-wal",
+        "stackspirit.db-shm",
+        "stackspirit.toml",
         "stackspirit.toml",
         ".ssh",
     ] {
         assert!(is_protected_name(name), "{name}");
     }
-    assert!(!is_protected_name("vowp.toml.bak"));
     assert!(!is_protected_name("stackspirit.toml.bak"));
-    assert!(is_protected_path("~/.vowp/stackspirit.toml"));
+    assert!(!is_protected_name("stackspirit.toml.bak"));
+    assert!(is_protected_path("~/.stackspirit/stackspirit.toml"));
     assert!(is_protected_path("~/.ssh"));
     assert!(is_protected_path("/home/o/.ssh/authorized_keys"));
-    assert!(is_protected_path("~/.vowp/vowp.db"));
-    assert!(is_protected_path("/home/o/.vowp/worktrees/job-1"));
-    assert!(is_protected_path("~/.vowp/worktrees/job-1/src/main.rs"));
+    assert!(is_protected_path("~/.stackspirit/stackspirit.db"));
+    assert!(is_protected_path("/home/o/.stackspirit/worktrees/job-1"));
+    assert!(is_protected_path(
+        "~/.stackspirit/worktrees/job-1/src/main.rs"
+    ));
     // The worktrees folder itself and ordinary paths are not protected.
-    assert!(!is_protected_path("~/.vowp/worktrees"));
-    assert!(!is_protected_path("~/.vowp/logs"));
+    assert!(!is_protected_path("~/.stackspirit/worktrees"));
+    assert!(!is_protected_path("~/.stackspirit/logs"));
     assert!(!is_protected_path("/home/o/stackspirit"));
 }
 
@@ -112,7 +114,7 @@ fn classifies_protected_live_paths() {
 fn parses_a_listing_with_hints_and_awkward_names() {
     let listing = parse_listing(&listing_bytes()).expect("parse");
     assert_eq!(listing.home, "/home/owner");
-    assert_eq!(listing.path, "/home/owner/.vowp");
+    assert_eq!(listing.path, "/home/owner/.stackspirit");
     assert_eq!(listing.parent.as_deref(), Some("/home/owner"));
     assert!(!listing.truncated);
     // Directories first, then files by name.
@@ -122,12 +124,12 @@ fn parses_a_listing_with_hints_and_awkward_names() {
     let db = listing
         .entries
         .iter()
-        .find(|e| e.name == "vowp.db")
+        .find(|e| e.name == "stackspirit.db")
         .unwrap();
     assert_eq!(db.kind, RemoteEntryKind::File);
     assert_eq!(db.size_bytes, 4096);
     assert_eq!(db.mode, "0600");
-    assert_eq!(db.path, "/home/owner/.vowp/vowp.db");
+    assert_eq!(db.path, "/home/owner/.stackspirit/stackspirit.db");
     assert!(db.is_protected_hint && !db.is_secret_like);
     assert!(db.modified_at.is_some());
     let env = listing.entries.iter().find(|e| e.name == ".env").unwrap();
@@ -154,7 +156,7 @@ fn parses_a_listing_with_hints_and_awkward_names() {
 
 #[test]
 fn worktree_children_are_protected_hints() {
-    let mut bytes = b"/home/o\0/home/o/.vowp/worktrees\0".to_vec();
+    let mut bytes = b"/home/o\0/home/o/.stackspirit/worktrees\0".to_vec();
     bytes.extend_from_slice(b"d\t4096\t755\t1763000000.0\tjob-1\0");
     let listing = parse_listing(&bytes).expect("parse");
     assert!(listing.entries[0].is_protected_hint);
@@ -263,19 +265,23 @@ async fn protected_paths_need_confirmation_before_any_ssh_call() {
         CommandOutput::ok(Vec::new()),
     ]);
     let err = files
-        .delete("~/.vowp/vowp.db", false, false)
+        .delete("~/.stackspirit/stackspirit.db", false, false)
         .await
         .expect_err("seatbelt");
     assert_eq!(err.code, SpiritErrorCode::Conflict);
     assert!(err.message.starts_with("protected_path"));
     let err = files
-        .rename_or_move("~/.vowp/vowp.toml", "~/.vowp/old.toml", false)
+        .rename_or_move(
+            "~/.stackspirit/stackspirit.toml",
+            "~/.stackspirit/old.toml",
+            false,
+        )
         .await
         .expect_err("seatbelt");
     assert_eq!(err.code, SpiritErrorCode::Conflict);
     assert_eq!(runner.call_count(), 0);
     files
-        .delete("~/.vowp/vowp.db", false, true)
+        .delete("~/.stackspirit/stackspirit.db", false, true)
         .await
         .expect("confirmed");
     assert_eq!(runner.call_count(), 1);

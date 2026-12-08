@@ -12,8 +12,8 @@ use tokio::sync::broadcast;
 
 use crate::engine::chat::model::{
     ChatEvent, ChatMessage, ChatMessageOrigin, ChatPermissionPrompt, ChatRetryAction,
-    ChatRetryStatus, ChatRole, ChatSessionId, ChatSessionView, MAX_ACTIVITY_ITEMS,
-    MAX_MESSAGE_CHARS, cap_text, display_snippet, normalize_text,
+    ChatRetryStatus, ChatRole, ChatSessionId, ChatSessionView, ChatTurnError, ChatTurnModel,
+    MAX_ACTIVITY_ITEMS, MAX_MESSAGE_CHARS, cap_text, display_snippet, normalize_text,
 };
 use crate::engine::chat::sse::{EngineEvent, EnginePartUpdate, EngineSessionStatus};
 use crate::time::Timestamp;
@@ -313,6 +313,9 @@ impl ChatEventApplier {
             if message.tools.is_none() {
                 message.tools = existing.tools.take();
             }
+            if message.error.is_none() {
+                message.error = existing.error.take();
+            }
             *existing = message;
         } else {
             self.messages.push(message);
@@ -342,6 +345,8 @@ impl ChatEventApplier {
             origin: ChatMessageOrigin::Model,
             streaming: true,
             tools: None,
+            error: None,
+            model_switch: None,
         };
         if message.append_delta(text) {
             self.truncated.insert(message_id.to_owned());
@@ -393,6 +398,20 @@ pub enum Mapped {
     Retry(ChatRetryStatus),
     /// OpenCode became idle or busy, so any previous retry is over.
     RetryCleared,
+    /// A turn started (possibly in another client), so the session is busy.
+    Busy,
+    /// A typed turn failure. The card is the message's `error`; the turn is not a
+    /// session failure, so the owner can keep chatting.
+    TurnFailed {
+        /// The assistant message carrying the typed error, when one is known.
+        message: Option<ChatMessage>,
+        /// The provider status code, when present.
+        status: Option<u16>,
+        /// True when the event ends the turn without a following idle.
+        ends_turn: bool,
+    },
+    /// The seat's model changed.
+    ModelSelected(ChatTurnModel),
 }
 
 /// Derives deltas from cumulative text part updates.
@@ -404,6 +423,9 @@ pub struct SseEventMapper {
     /// Native ids of user messages. OpenCode echoes their parts, and those must never
     /// be mapped to assistant (left-aligned) messages.
     user_messages: BTreeSet<String>,
+    /// True after an idle/execution end until new turn activity arrives, so the 2.x
+    /// `session.idle` + `session.execution.succeeded` pair ends the turn once.
+    settled: bool,
 }
 
 impl SseEventMapper {
@@ -442,6 +464,22 @@ impl SseEventMapper {
     /// Maps one parsed engine event.
     #[must_use]
     pub fn map(&mut self, event: &EngineEvent, now: Timestamp) -> Mapped {
+        if !matches!(
+            event,
+            EngineEvent::SessionIdle { .. }
+                | EngineEvent::ExecutionEnded { .. }
+                | EngineEvent::ServerConnected
+                | EngineEvent::ServerHeartbeat
+                | EngineEvent::SessionUpdated { .. }
+                | EngineEvent::ModelSelected { .. }
+                | EngineEvent::Unknown
+                | EngineEvent::SessionStatus {
+                    status: Some(EngineSessionStatus::Idle) | None,
+                    ..
+                }
+        ) {
+            self.settled = false;
+        }
         match event {
             EngineEvent::MessageUpdated { message } => {
                 if message.has_error {
@@ -471,6 +509,8 @@ impl SseEventMapper {
                     origin: ChatMessageOrigin::Model,
                     streaming: true,
                     tools: None,
+                    error: None,
+                    model_switch: None,
                 })
             }
             EngineEvent::MessagePartUpdated { part } => self.map_part(part, now),
@@ -495,7 +535,9 @@ impl SseEventMapper {
                 }
                 Mapped::None
             }
-            EngineEvent::SessionIdle { session_id: _ } => {
+            EngineEvent::ExecutionEnded { .. } if self.settled => Mapped::None,
+            EngineEvent::SessionIdle { session_id: _ } | EngineEvent::ExecutionEnded { .. } => {
+                self.settled = true;
                 let message_id = self.active_assistant.take().unwrap_or_default();
                 let truncated = self.truncated.remove(&message_id);
                 Mapped::Done {
@@ -503,6 +545,44 @@ impl SseEventMapper {
                     truncated,
                 }
             }
+            EngineEvent::TurnFailed {
+                message_id,
+                kind,
+                status,
+                ends_turn,
+                ..
+            } => {
+                let id = message_id.clone().or_else(|| self.active_assistant.clone());
+                let message = id.map(|id| {
+                    let text = self
+                        .last_text
+                        .get(&(id.clone(), None))
+                        .cloned()
+                        .unwrap_or_default();
+                    let mut message = ChatMessage::model(id, &text, now);
+                    message.streaming = false;
+                    message.error = Some(ChatTurnError {
+                        kind: kind.clone().unwrap_or_else(|| "unknown".to_owned()),
+                        model: None,
+                    });
+                    message
+                });
+                if *ends_turn {
+                    self.active_assistant = None;
+                    self.settled = true;
+                }
+                Mapped::TurnFailed {
+                    message,
+                    status: *status,
+                    ends_turn: *ends_turn,
+                }
+            }
+            EngineEvent::ModelSelected {
+                provider, model, ..
+            } => Mapped::ModelSelected(ChatTurnModel {
+                provider: provider.clone(),
+                id: model.clone(),
+            }),
             EngineEvent::SessionError { error_status, .. } => Mapped::Error {
                 status: *error_status,
             },
@@ -541,7 +621,8 @@ impl SseEventMapper {
                 Some(status @ EngineSessionStatus::Retry { .. }) => {
                     retry_status(status).map_or(Mapped::None, Mapped::Retry)
                 }
-                Some(EngineSessionStatus::Idle | EngineSessionStatus::Busy) => Mapped::RetryCleared,
+                Some(EngineSessionStatus::Busy) => Mapped::Busy,
+                Some(EngineSessionStatus::Idle) => Mapped::RetryCleared,
                 None => Mapped::None,
             },
             EngineEvent::ServerConnected
@@ -641,6 +722,7 @@ mod tests {
             ownership: None,
             access: crate::engine::chat::model::ChatAccess::Owner,
             writer: None,
+            harness: None,
         }
     }
 
@@ -853,7 +935,7 @@ mod tests {
                 },
                 Timestamp::epoch()
             ),
-            Mapped::RetryCleared
+            Mapped::Busy
         );
     }
 

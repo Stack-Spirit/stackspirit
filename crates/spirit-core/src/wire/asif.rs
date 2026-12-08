@@ -1,6 +1,6 @@
 //! ASIF 0.4 export summaries and import responses.
 //!
-//! The types mirror the adapter-free subset in `vowp_protocol::asif`, plus the CLI-local
+//! The types mirror the adapter-free subset in `stackspirit_protocol::asif`, plus the CLI-local
 //! export summary. The remote output path and staging path are deliberately **not**
 //! represented: `path` and `report_path` are ignored by serde, so they can never reach a
 //! view or a renderer. The import session reference likewise omits `cwd`, which is a
@@ -8,7 +8,7 @@
 //!
 //! ASIF is a review draft. Nothing here claims conformance, lossless translation or a
 //! portable continuation; every report carries its declared losses and the unsupported
-//! operation list that VOWP reported.
+//! operation list that StackSpirit reported.
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -25,7 +25,7 @@ use crate::wire::{
 /// The only ASIF wire format value this build accepts.
 pub const ASIF_FORMAT: &str = "asif";
 
-/// The adapter's hard archive cap: 272 MiB (`VOWP-CONTRACT.md` §11.2.3).
+/// The adapter's hard archive cap: 272 MiB (`STACKSPIRIT-CONTRACT.md` §11.2.3).
 pub const ASIF_ARCHIVE_CAP_BYTES: u64 = 272 * 1024 * 1024;
 
 /// The JSON document cap for one ASIF summary or import response (16 MiB).
@@ -47,7 +47,7 @@ pub struct AsifCounts {
 /// One declared ASIF information change or omission.
 ///
 /// The adapter's ordering class (`Blocking`, `Integrity`, `Normalization`, `Omission`)
-/// is not on the wire; VOWP applies the strict filter before it prints this summary.
+/// is not on the wire; StackSpirit applies the strict filter before it prints this summary.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AsifLoss {
     /// Machine-readable loss kind, for example `cwd-omitted`.
@@ -93,7 +93,7 @@ pub struct AsifReport {
     pub loss_count: u64,
     /// Declared losses in stable order.
     pub losses: Vec<AsifLoss>,
-    /// VOWP operations not captured by the ASIF document.
+    /// StackSpirit operations not captured by the ASIF document.
     pub unsupported: Vec<String>,
 }
 
@@ -105,7 +105,7 @@ impl AsifReport {
     }
 }
 
-/// The CLI-local `vowp session export --format asif --json` summary.
+/// The CLI-local `stackspirit session export --format asif --json` summary.
 ///
 /// `path` and `report_path` from the CLI document are intentionally discarded by serde.
 /// A caller must never render or log a remote path.
@@ -115,7 +115,7 @@ pub struct AsifExportSummary {
     pub format: String,
     /// Exported source session.
     pub session: SessionId,
-    /// Package size in bytes, as VOWP reported it.
+    /// Package size in bytes, as StackSpirit reported it.
     pub bytes: u64,
     /// Declared report summary.
     pub report: AsifReport,
@@ -168,7 +168,7 @@ pub struct AsifSessionRef {
     pub updated_at: Timestamp,
 }
 
-/// The shared body of `vowp session import --format asif --json`.
+/// The shared body of `stackspirit session import --format asif --json`.
 ///
 /// `warnings` are reindex warnings (for example `project ... left null`), not losses.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -193,7 +193,7 @@ impl AsifImportResponse {
         if self.is_idle() {
             Ok(())
         } else {
-            Err(SpiritError::vowp_incompatible(
+            Err(SpiritError::stackspirit_incompatible(
                 "asif import response",
                 format!(
                     "imported session must be idle, got {:?}",
@@ -219,7 +219,7 @@ pub fn parse_asif_export_summary(bytes: &[u8]) -> Result<Parsed<AsifExportSummar
     collect_report_warnings(&summary.report, &mut warnings);
     if let Some(source) = &summary.report.source_session {
         if source != summary.session.as_str() {
-            return Err(SpiritError::vowp_incompatible(
+            return Err(SpiritError::stackspirit_incompatible(
                 "asif export summary",
                 "report.source_session does not match the exported session",
             ));
@@ -255,7 +255,7 @@ pub fn parse_asif_import_response(bytes: &[u8]) -> Result<Parsed<AsifImportRespo
     collect_report_warnings(&response.report, &mut warnings);
     if let Some(target) = &response.report.target_session {
         if target != response.session.id.as_str() {
-            return Err(SpiritError::vowp_incompatible(
+            return Err(SpiritError::stackspirit_incompatible(
                 "asif import response",
                 "report.target_session does not match the new session",
             ));
@@ -274,7 +274,7 @@ fn ensure_export_format(raw: &Value) -> Result<(), SpiritError> {
     if format == ASIF_FORMAT {
         Ok(())
     } else {
-        Err(SpiritError::vowp_incompatible(
+        Err(SpiritError::stackspirit_incompatible(
             "asif export summary.format",
             format!("expected {ASIF_FORMAT:?}, got {format:?}"),
         ))

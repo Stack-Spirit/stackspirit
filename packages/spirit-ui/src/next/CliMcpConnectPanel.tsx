@@ -20,7 +20,12 @@ export type ToolTargetChoice = "both" | "local" | "home";
 export type ToolSideState =
   "not_connected" | "connecting" | "connected" | "needs_attention";
 export type McpClientId =
-  "claude-desktop" | "claude-code" | "antigravity" | "cursor" | "opencode";
+  | "claude-desktop"
+  | "claude-code"
+  | "antigravity"
+  | "codex"
+  | "cursor"
+  | "opencode";
 export type McpMode = "local" | "remote";
 
 export interface ToolCatalogEntry {
@@ -207,6 +212,7 @@ export const MCP_CLIENTS: ReadonlyArray<{ id: McpClientId; label: string }> = [
   { id: "claude-desktop", label: "Claude Desktop" },
   { id: "claude-code", label: "Claude Code" },
   { id: "antigravity", label: "Antigravity Desktop" },
+  { id: "codex", label: "Codex" },
   { id: "cursor", label: "Cursor" },
   { id: "opencode", label: "OpenCode" },
 ];
@@ -219,6 +225,10 @@ export const MCP_CLIENTS: ReadonlyArray<{ id: McpClientId; label: string }> = [
 export function clientConfig(client: McpClientId, mode: McpMode): string {
   const local = mode === "local";
   switch (client) {
+    case "codex":
+      return local
+        ? "codex mcp add stackspirit -- stackspirit mcp"
+        : `codex mcp add stackspirit --url ${REMOTE_MCP_URL}`;
     case "claude-code":
       return local
         ? "claude mcp add stackspirit -- stackspirit mcp"
@@ -318,7 +328,8 @@ export interface CliMcpConnectPanelProps {
   tools?: ToolsSurface;
 }
 
-const CLIENT_WIRE: Record<McpClientId, StackspiritMcpClient> = {
+/** Codex has no one-click installer on the wire yet, so it is copy-only. */
+export const CLIENT_WIRE: Partial<Record<McpClientId, StackspiritMcpClient>> = {
   "claude-desktop": "claude_desktop",
   "claude-code": "claude_code",
   antigravity: "antigravity",
@@ -448,10 +459,11 @@ export function CliMcpConnectPanel({
   }
 
   async function install(client: McpClientId, label: string) {
-    if (!tools) return;
+    const wire = CLIENT_WIRE[client];
+    if (!tools || !wire) return;
     try {
       const result = await tools.installStackspiritMcp({
-        client: CLIENT_WIRE[client],
+        client: wire,
         mode: mcpMode,
       });
       setMessage(result.message || `Checked StackSpirit MCP for ${label}.`);
@@ -601,9 +613,9 @@ export function CliMcpConnectPanel({
                 <button
                   type="button"
                   className="nx-btn nx-btn--sm"
-                  disabled={!tools}
+                  disabled={!tools || !CLIENT_WIRE[client.id]}
                   title={
-                    tools
+                    tools && CLIENT_WIRE[client.id]
                       ? undefined
                       : "One-click install needs the desktop app. Copy the config instead."
                   }

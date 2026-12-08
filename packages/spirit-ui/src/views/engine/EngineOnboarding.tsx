@@ -365,7 +365,7 @@ export function EngineOnboarding({
             </p>
             <p className="muted small">
               The selection is saved locally. It does not change the VPS; provider and model
-              names only cross the SSH boundary later, when a VOWP profile or local
+              names only cross the SSH boundary later, when a StackSpirit profile or local
               orchestrator is configured.
             </p>
             <div className="engine-actions">

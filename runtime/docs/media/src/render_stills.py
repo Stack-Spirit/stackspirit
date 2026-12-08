@@ -11,6 +11,6 @@ for i, (key, title, dur, fn, still_t) in enumerate(SCENES):
     if key in ("title", "outro"):
         continue
     cv = draw_scene(i, still_t, still=True)
-    path = os.path.join(OUT, f"vowp-{key}.png")
+    path = os.path.join(OUT, f"stackspirit-{key}.png")
     cv.save(path, scale=2)
     print(path)

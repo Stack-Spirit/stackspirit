@@ -12,12 +12,13 @@ use spirit_core::wire::{
     CapacityReportDoc, FleetStatus, parse_capacity_report, parse_fleet_queue, parse_fleet_status,
 };
 
-const FRESH: &str = include_str!("../fixtures/vowp/fleet-status-fresh.json");
-const CAPACITY: &str = include_str!("../fixtures/vowp/capacity-report-full.json");
-const DISK_DISAGREEMENT: &str = include_str!("../fixtures/vowp/disk-disagreement.json");
-const DISK_REPORT: &str = include_str!("../fixtures/vowp/capacity-report-disk-disagreement.json");
-const QUEUE_CAP: &str = include_str!("../fixtures/vowp/fleet-queue-cap.json");
-const UNKNOWN: &str = include_str!("../fixtures/vowp/snapshot-unknown-enums.json");
+const FRESH: &str = include_str!("../fixtures/stackspirit/fleet-status-fresh.json");
+const CAPACITY: &str = include_str!("../fixtures/stackspirit/capacity-report-full.json");
+const DISK_DISAGREEMENT: &str = include_str!("../fixtures/stackspirit/disk-disagreement.json");
+const DISK_REPORT: &str =
+    include_str!("../fixtures/stackspirit/capacity-report-disk-disagreement.json");
+const QUEUE_CAP: &str = include_str!("../fixtures/stackspirit/fleet-queue-cap.json");
+const UNKNOWN: &str = include_str!("../fixtures/stackspirit/snapshot-unknown-enums.json");
 
 fn fresh() -> FleetStatus {
     parse_fleet_status(FRESH.as_bytes()).unwrap().value
@@ -179,7 +180,7 @@ fn ram_estimate_prefers_exact_then_pooled_then_largest() {
     );
     assert!(capacity.report_loaded);
     let exact = EstimateQuery {
-        project: Some("vowp"),
+        project: Some("stackspirit"),
         job_kind: Some("build"),
         harness: Some("opencode"),
         model: Some("deepseek/deepseek-flash"),

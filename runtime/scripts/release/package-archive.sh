@@ -1,26 +1,19 @@
 #!/usr/bin/env bash
-# Build one release archive and its per-archive checksum.
+# Build the StackSpirit release archive and its per-archive checksum.
 #
 # Usage:
 #   scripts/release/package-archive.sh \
 #     --version 0.5.1-dev \
 #     --target x86_64-unknown-linux-gnu \
-#     --binary target/x86_64-unknown-linux-gnu/release/vowp \
+#     --stackspirit target/<t>/release/stackspirit \
+#     --stackspirit-daemon target/<t>/release/stackspirit-daemon \
 #     --dist dist
 #
-# The archive is dist/vowp-<version>-<target>.tar.gz and contains a top-level
-# directory of the same name with vowp, LICENSE, README.md and
-# THIRD-PARTY-LICENSES.md. The script refuses a missing or empty input and
-# prints the sorted tar listing.
-#
-# Private StackSpirit archive (never the public release):
-#   scripts/release/package-archive.sh --product stackspirit \
-#     --version 0.5.1-dev --target x86_64-unknown-linux-gnu \
-#     --stackspirit target/<t>/release/stackspirit --vowp target/<t>/release/vowp \
-#     --stackspirit-daemon target/<t>/release/stackspirit-daemon \
-#     --vowp-daemon target/<t>/release/vowp-daemon --dist dist
-# builds dist/stackspirit-<version>-<target>.tar.gz with all four binaries and
-# refuses to build it when any CLI or daemon binary is missing or empty.
+# The archive is dist/stackspirit-<version>-<target>.tar.gz and contains a
+# top-level directory of the same name with stackspirit, stackspirit-daemon,
+# LICENSE, README.md and THIRD-PARTY-LICENSES.md. The script refuses a missing
+# or empty input and prints the sorted tar listing. `--product stackspirit` is
+# accepted for clarity; it is the only product.
 #
 # Exit status: 0 on success, 2 on a usage error, 1 on a packaging failure.
 
@@ -29,7 +22,7 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 
 usage() {
-  sed -n '2,27p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '2,18p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 fail() {
@@ -39,13 +32,10 @@ fail() {
 
 version=
 target=
-binary=
 dist=dist
-product=vowp
+product=stackspirit
 stackspirit_bin=
-vowp_bin=
 stackspirit_daemon_bin=
-vowp_daemon_bin=
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -57,11 +47,6 @@ while [ "$#" -gt 0 ]; do
     --target)
       [ "$#" -ge 2 ] || { usage >&2; exit 2; }
       target=$2
-      shift 2
-      ;;
-    --binary)
-      [ "$#" -ge 2 ] || { usage >&2; exit 2; }
-      binary=$2
       shift 2
       ;;
     --dist)
@@ -79,19 +64,9 @@ while [ "$#" -gt 0 ]; do
       stackspirit_bin=$2
       shift 2
       ;;
-    --vowp)
-      [ "$#" -ge 2 ] || { usage >&2; exit 2; }
-      vowp_bin=$2
-      shift 2
-      ;;
     --stackspirit-daemon)
       [ "$#" -ge 2 ] || { usage >&2; exit 2; }
       stackspirit_daemon_bin=$2
-      shift 2
-      ;;
-    --vowp-daemon)
-      [ "$#" -ge 2 ] || { usage >&2; exit 2; }
-      vowp_daemon_bin=$2
       shift 2
       ;;
     -h|--help)
@@ -108,13 +83,7 @@ done
 
 [ -n "$version" ] || { usage >&2; exit 2; }
 [ -n "$target" ] || { usage >&2; exit 2; }
-case "$product" in
-  vowp) [ -n "$binary" ] || { usage >&2; exit 2; } ;;
-  stackspirit)
-    [ -z "$binary" ] || fail "--binary is the public VOWP input; use --stackspirit, --vowp, --stackspirit-daemon and --vowp-daemon"
-    ;;
-  *) fail "unknown product: $product (use vowp or stackspirit)" ;;
-esac
+[ "$product" = stackspirit ] || fail "unknown product: $product (use stackspirit)"
 case "$version" in
   *[!0-9A-Za-z.+-]*) fail "invalid version: $version" ;;
 esac
@@ -122,17 +91,11 @@ case "$target" in
   *[!0-9A-Za-z_.-]*) fail "invalid target: $target" ;;
 esac
 
-# The binaries this product must carry: "<archive member>=<input path>".
-if [ "$product" = stackspirit ]; then
-  members=(
-    "stackspirit=$stackspirit_bin"
-    "vowp=$vowp_bin"
-    "stackspirit-daemon=$stackspirit_daemon_bin"
-    "vowp-daemon=$vowp_daemon_bin"
-  )
-else
-  members=("vowp=$binary")
-fi
+# The binaries the archive must carry: "<archive member>=<input path>".
+members=(
+  "stackspirit=$stackspirit_bin"
+  "stackspirit-daemon=$stackspirit_daemon_bin"
+)
 for entry in "${members[@]}"; do
   member=${entry%%=*}
   path=${entry#*=}

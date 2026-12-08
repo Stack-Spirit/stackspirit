@@ -49,16 +49,16 @@ export function GateDrawer({ kind, gates, open, onClose }: GateDrawerProps) {
       <div className="engine-section" data-testid="gate-drawer">
         <div className="engine-actions">
           <Badge tone={badge.tone}>{badge.label}</Badge>
-          {detected ? <span className="muted small">VOWP {detected}</span> : null}
+          {detected ? <span className="muted small">StackSpirit {detected}</span> : null}
           {gates ? (
             <span className="muted small">probed {formatDateTime(gates.probed_at)}</span>
           ) : null}
         </div>
 
         <div>
-          <h3 className="panel__title">Missing VOWP milestones</h3>
+          <h3 className="panel__title">Missing StackSpirit milestones</h3>
           {missing.length > 0 ? (
-            <ul className="gate-required" aria-label="Missing VOWP milestones">
+            <ul className="gate-required" aria-label="Missing StackSpirit milestones">
               {missing.map((item) => (
                 <li key={item}>{item}</li>
               ))}
@@ -85,7 +85,7 @@ export function GateDrawer({ kind, gates, open, onClose }: GateDrawerProps) {
 
         {kind === "local" && gates ? (
           <div>
-            <h3 className="panel__title">Local VOWP agent</h3>
+            <h3 className="panel__title">Local StackSpirit agent</h3>
             <p className="muted small">
               {localAgentLabel(gates.local_agent)}
               {gates.local_agent.protocol ? ` · ${gates.local_agent.protocol}` : ""}
@@ -113,7 +113,7 @@ export function GateDrawer({ kind, gates, open, onClose }: GateDrawerProps) {
                         ? "The probe proves this direction and the D5 build flag is on."
                         : gates
                           ? gateActionReason(gates, action)
-                          : "Probe the VOWP home to check this capability."}
+                          : "Probe the StackSpirit home to check this capability."}
                     </span>
                   </li>
                 );
@@ -134,11 +134,11 @@ export function GateDrawer({ kind, gates, open, onClose }: GateDrawerProps) {
                 ? "Enabled in this build."
                 : gates?.local_orchestrator.state === "ready" &&
                     gates.local_agent.state === "connected"
-                  ? "Not implemented in this build. The action stays disabled even when VOWP is ready."
-                  : "Disabled until the local-orchestrator gate is Ready and the local VOWP agent is connected."
+                  ? "Not implemented in this build. The action stays disabled even when StackSpirit is ready."
+                  : "Disabled until the local-orchestrator gate is Ready and the local StackSpirit agent is connected."
               : gates?.features.asif_actions
                 ? "Enabled in this build."
-                : "Not implemented in this build. Export and import stay disabled even when VOWP is ready."}
+                : "Not implemented in this build. Export and import stay disabled even when StackSpirit is ready."}
           </p>
           <p className="muted small">
             Evidence contains command names, exit codes and versions only. It never

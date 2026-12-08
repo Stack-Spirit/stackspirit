@@ -10,11 +10,12 @@
   "scripts": {
     "dev": "npm run dev -w @stackspirit/desktop",
     "dev:web": "npm run dev -w @stackspirit/web",
-    "build": "npm run build -w @stackspirit/ui && npm run build -w @stackspirit/desktop && npm run build -w @stackspirit/web",
-    "typecheck": "npm run typecheck -w @stackspirit/ui && npm run typecheck -w @stackspirit/desktop && npm run typecheck -w @stackspirit/web",
-    "lint": "npm run lint -w @stackspirit/ui && npm run lint -w @stackspirit/desktop && npm run lint -w @stackspirit/web",
-    "test": "npm run test -w @stackspirit/ui && npm run test -w @stackspirit/desktop && npm run test -w @stackspirit/web",
+    "build": "npm run build -w @stackspirit/ui && npm run build -w @stackspirit/desktop && npm run build -w @stackspirit/web && npm run build:mcp-app",
+    "typecheck": "npm run typecheck -w @stackspirit/ui && npm run typecheck -w @stackspirit/desktop && npm run typecheck -w @stackspirit/web && npm run typecheck -w @stackspirit/mcp-app",
+    "lint": "npm run lint -w @stackspirit/ui && npm run lint -w @stackspirit/desktop && npm run lint -w @stackspirit/web && npm run lint -w @stackspirit/mcp-app",
+    "test": "npm run test -w @stackspirit/ui && npm run test -w @stackspirit/desktop && npm run test -w @stackspirit/web && npm run test -w @stackspirit/mcp-app",
     "test:e2e": "npm run test:e2e -w @stackspirit/desktop -- --timeout=90000 && npm run test:e2e -w @stackspirit/web",
-    "tauri": "npm run tauri -w @stackspirit/desktop"
+    "tauri": "npm run tauri -w @stackspirit/desktop",
+    "build:mcp-app": "node scripts/build-mcp-app.mjs"
   }
 }

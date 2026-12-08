@@ -1,6 +1,6 @@
 """Minimal PEP 517 backend that packs prebuilt binaries into a platform wheel.
 
-Config settings: ``bin-dir`` (directory holding the four binaries), ``platform-tag``,
+Config settings: ``bin-dir`` (directory holding the two binaries), ``platform-tag``,
 optional ``target`` (Rust triple, checked against the tag) and optional ``version`` (semver,
 default: ``pyproject.toml``). Without ``bin-dir`` a binary-less smoke wheel with the local
 version ``+nobinaries`` is built; PyPI refuses local versions, so it can never be published.
@@ -17,7 +17,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 NAME = "stackspirit"
-BINARIES = ("stackspirit", "vowp", "stackspirit-daemon", "vowp-daemon")
+BINARIES = ("stackspirit", "stackspirit-daemon")
 TARGET_TAGS = {
     "x86_64-unknown-linux-gnu": "manylinux_2_35_x86_64",
     "aarch64-unknown-linux-gnu": "manylinux_2_35_aarch64",
@@ -35,9 +35,7 @@ URLS = {
 ENTRY_POINTS = (
     "[console_scripts]\n"
     "stackspirit = stackspirit.launcher:main_stackspirit\n"
-    "vowp = stackspirit.launcher:main_vowp\n"
     "stackspirit-daemon = stackspirit.launcher:main_stackspirit_daemon\n"
-    "vowp-daemon = stackspirit.launcher:main_vowp_daemon\n"
 )
 _SEMVER = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta|rc)\.(\d+)|-(dev))?$")
 

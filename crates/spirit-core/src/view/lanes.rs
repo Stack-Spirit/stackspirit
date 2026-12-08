@@ -1,6 +1,6 @@
 //! Deterministic job-lane mapping from snapshot cards and `jobs_by_state`.
 //!
-//! Counts always come from `jobs_by_state`; card lists are only what VOWP included.
+//! Counts always come from `jobs_by_state`; card lists are only what StackSpirit included.
 //! Cards are de-duplicated by `(project, job id)` with running > blocked > queue.
 
 use std::collections::{BTreeMap, HashSet};
@@ -11,10 +11,10 @@ use crate::time::Timestamp;
 use crate::view::executor::ExecutorView;
 use crate::wire::{
     BlockedJobCard, GateFailureCard, JobState, ProjectSnapshot, QueueJobCard, RunningJobCard,
-    Snapshot,
+    Snapshot, WaitReasonView,
 };
 
-/// VOWP caps `queue` at 200 rows.
+/// StackSpirit caps `queue` at 200 rows.
 pub const QUEUE_CAP: usize = 200;
 
 /// One job card in a lane.
@@ -54,9 +54,12 @@ pub struct JobCardView {
     /// `-verify-N` / `-fix-N` child jobs). Empty when unknown.
     #[serde(default)]
     pub needs: Vec<String>,
-    /// Executor a queued job is planned to run on. `None` for older VOWP snapshots.
+    /// Executor a queued job is planned to run on. `None` for older StackSpirit snapshots.
     #[serde(default)]
     pub planned_executor: Option<ExecutorView>,
+    /// Why a queued job is held. `None` for older StackSpirit snapshots.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wait_reason: Option<WaitReasonView>,
     /// Input tokens spent, when a running card reports them.
     #[serde(default)]
     pub tokens_input: Option<u64>,
@@ -78,7 +81,7 @@ pub struct JobCardView {
 }
 
 impl JobCardView {
-    /// Returns true when the card's state is not a known VOWP state.
+    /// Returns true when the card's state is not a known StackSpirit state.
     #[must_use]
     pub fn is_unknown_state(&self) -> bool {
         !JobState::parse(&self.state).is_known()
@@ -107,7 +110,7 @@ pub struct JobLanes {
     pub counts: BTreeMap<String, u32>,
     /// True when any project's queue reached the 200-row cap.
     pub queue_truncated: bool,
-    /// Number of queue rows included by VOWP across projects.
+    /// Number of queue rows included by StackSpirit across projects.
     pub queue_shown: u32,
     /// The documented queue cap.
     pub queue_cap: u32,
@@ -246,7 +249,7 @@ fn build_project_cards(project: &ProjectSnapshot, lanes: &mut JobLanes) {
         let stalled = queue_by_job
             .get(card.job.as_str())
             .is_some_and(|row| row.state == JobState::Stalled);
-        // VOWP lists gating/reviewing/fixing jobs in `running` (they hold the lock), not in
+        // StackSpirit lists gating/reviewing/fixing jobs in `running` (they hold the lock), not in
         // `queue`. A gate failure on a running job is live review work: the job goes to
         // `review_fix` only (never both lanes), enriched from its card with the newest failure.
         if let Some(failure) = newest_failure(project, &card.job) {
@@ -306,7 +309,7 @@ fn build_project_cards(project: &ProjectSnapshot, lanes: &mut JobLanes) {
                 lanes.parked_blocked.push(queue_card(&project_name, row));
             }
             JobState::Running | JobState::Stalled | JobState::Merging => {
-                // Already represented by the running card list, if VOWP included one.
+                // Already represented by the running card list, if StackSpirit included one.
             }
         }
     }
@@ -377,6 +380,7 @@ fn running_card(project: &str, card: &RunningJobCard, stalled: bool) -> JobCardV
         session_id: card.session_id.as_ref().map(ToString::to_string),
         needs: Vec::new(),
         planned_executor: None,
+        wait_reason: None,
         tokens_input: card.tokens_input,
         tokens_output: card.tokens_output,
         tokens_cache_read: card.tokens_cache_read,
@@ -405,6 +409,7 @@ fn blocked_card(project: &str, card: &BlockedJobCard) -> JobCardView {
         session_id: None,
         needs: Vec::new(),
         planned_executor: None,
+        wait_reason: None,
         tokens_input: None,
         tokens_output: None,
         tokens_cache_read: None,
@@ -433,6 +438,7 @@ fn queue_card(project: &str, row: &QueueJobCard) -> JobCardView {
         session_id: None,
         needs: row.needs.iter().map(|id| id.as_str().to_owned()).collect(),
         planned_executor: row.planned_executor.as_deref().map(ExecutorView::parse),
+        wait_reason: row.wait_reason.clone(),
         tokens_input: None,
         tokens_output: None,
         tokens_cache_read: None,
@@ -469,6 +475,7 @@ fn gate_card(
         planned_executor: queue_row
             .and_then(|row| row.planned_executor.as_deref())
             .map(ExecutorView::parse),
+        wait_reason: queue_row.and_then(|row| row.wait_reason.clone()),
         tokens_input: None,
         tokens_output: None,
         tokens_cache_read: None,

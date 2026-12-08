@@ -2,7 +2,7 @@
 
 These guides take one VPS **home** and the machines that talk to it from installation to a running
 fleet. They describe the behaviour on `main`: every command shown is implemented and every path
-is the one the binary uses. VOWP is a VPS framework for AI agents to work on projects; the home is
+is the one the binary uses. StackSpirit is a VPS framework for AI agents to work on projects; the home is
 the always-on VPS, and the control machine is only a surface. The v0.4 agent node adds a Mac or
 Linux peer that dials the home, runs a local surface or an offloaded job, and returns the result.
 

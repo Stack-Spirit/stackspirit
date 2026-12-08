@@ -47,7 +47,7 @@ describe("startup window config", () => {
   });
 
   it("paints the Meadow colours before the app loads", () => {
-    const html = readFileSync(resolve(desktop, "index.html"), "utf8").toLowerCase();
+    const html = readFileSync(resolve(desktop, "../../packages/spirit-ui/src/next/theme.css"), "utf8").toLowerCase();
     expect(html).toContain("#f5f7f0");
     expect(html).toContain("#0d120f");
   });

@@ -61,6 +61,20 @@ describe("chat messages", () => {
     await user.click(screen.getByRole("button", { name: /Set up with AI/ }));
     await user.type(await screen.findByRole("textbox", { name: "Message" }), "go{Enter}");
 
+    const bubble = await screen.findByTestId("user-message");
+    expect(bubble).toHaveClass("nx-msg--bubble");
+    expect(bubble.style.justifySelf).toBe("end");
+    expect(bubble.style.maxWidth).toBe("min(calc(var(--nx-chat-content-width, 748px) * 0.702), 82%)");
+    expect(bubble.style.borderRadius).toBe("20px");
+    expect(bubble.style.padding).toBe("10px 16px");
+    expect(bubble.parentElement).toHaveClass("nx-user");
+    // Meta sits under the bubble inside the right-aligned wrapper.
+    expect(bubble.nextElementSibling).toBe(screen.getByTestId("user-meta"));
+    // Assistant stays unboxed on the left.
+    const assistant = await screen.findByTestId("assistant-message");
+    expect(assistant).not.toHaveClass("nx-msg--bubble");
+    expect(assistant.style.justifySelf).toBe("");
+    expect(assistant.style.borderRadius).toBe("");
     const meta = await screen.findByTestId("user-meta");
     expect(within(meta).getByTestId("user-time").textContent).toMatch(
       /^\d{2}\/\d{2} \d{2}:\d{2}$/,

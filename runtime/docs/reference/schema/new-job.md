@@ -385,7 +385,7 @@ Exported by `stackspirit schema NewJob` and generated from the protocol types in
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "Input for `vowp job add` and `Store::insert_job`.\n\nEverything except `id`, `title`, `kind` and `role` has a default; the caller fills the\nprofile from the role, the brief/report paths from the id and the gates from the kind.",
+  "description": "Input for `stackspirit job add` and `Store::insert_job`.\n\nEverything except `id`, `title`, `kind` and `role` has a default; the caller fills the\nprofile from the role, the brief/report paths from the id and the gates from the kind.",
   "properties": {
     "brief_text": {
       "default": null,

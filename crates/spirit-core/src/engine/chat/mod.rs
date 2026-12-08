@@ -7,14 +7,17 @@
 
 pub mod acp_adapter;
 pub mod adapter;
+pub mod diag;
 pub mod endpoint;
 pub mod harness;
+pub mod home;
 pub mod local;
 pub mod model;
 pub mod pump;
 pub mod router;
 pub mod selection;
 pub mod sse;
+pub mod surface;
 pub mod writer;
 
 pub use acp_adapter::AcpChatAdapter;
@@ -23,22 +26,30 @@ pub use adapter::{
     HarnessNativeId, HarnessPermissionBroker, HarnessPermissionDecision, HarnessPermissionGate,
     HarnessPermissionPolicy, HarnessPermissionRequest, HarnessSession, HarnessStart, HarnessTurn,
 };
-pub use endpoint::{ChatEndpointResolver, ResolvedEndpoint, VowpEndpointResolver};
+pub use endpoint::{
+    ChatEndpointResolver, ConnectedAgentCell, ConnectedAgentNode, MirroredMessage, NodeLocality,
+    ResolvedEndpoint, StackspiritEndpointResolver, classify_node_locality,
+};
 pub use harness::{HarnessChatGate, dry_run, gate_for_manifest, preflight, preflight_with};
+pub use home::{
+    HOME_BRIDGE_TOKEN_HEADER, HomeBridgeAttach, HomeBridgeEndpoint, HomeBridgeError,
+    SharedHomeBridge,
+};
 pub use local::{
     ChatEngine, ChatOrchestratorProvisioner, ChatTransport, KnownOrchestratorSession,
     LocalChatProvider, NativeSession, map_http_status, map_provider_error,
 };
 pub use model::{
-    ChatAccess, ChatAttachment, ChatCloseReason, ChatEvent, ChatLogPage, ChatLogQuery, ChatMessage,
-    ChatMessageOrigin, ChatModelTier, ChatModelView, ChatOwnershipView, ChatPermissionDecision,
-    ChatPermissionPrompt, ChatRetryAction, ChatRetryStatus, ChatRole, ChatSendInput,
-    ChatSendReceipt, ChatSessionId, ChatSessionLocation, ChatSessionState, ChatSessionView,
-    ChatStartInput, ChatToolActivity, ChatToolStatus, ChatUsageView, ChatWriterReason,
-    ChatWriterState, ChatWriterView, DEFAULT_LOG_LIMIT, MAX_ACTIVITY_CHARS, MAX_ACTIVITY_ITEMS,
-    MAX_ATTACHMENT_URL_BYTES, MAX_ATTACHMENTS, MAX_LOG_LIMIT, MAX_MESSAGE_CHARS,
-    MAX_USER_MESSAGE_CHARS, cap_text, display_snippet, normalize_text, paragraphs,
-    validate_attachments, validate_project_name, validate_user_text, validate_variant,
+    ChatAccess, ChatActivity, ChatAttachment, ChatCloseReason, ChatEvent, ChatLogPage,
+    ChatLogQuery, ChatMessage, ChatMessageOrigin, ChatModelTier, ChatModelView, ChatOwnershipView,
+    ChatPermissionDecision, ChatPermissionPrompt, ChatRetryAction, ChatRetryStatus, ChatRole,
+    ChatSendInput, ChatSendReceipt, ChatSessionId, ChatSessionLocation, ChatSessionState,
+    ChatSessionView, ChatStartInput, ChatToolActivity, ChatToolStatus, ChatTurnError,
+    ChatTurnModel, ChatUsageView, ChatWriterReason, ChatWriterState, ChatWriterView,
+    DEFAULT_LOG_LIMIT, MAX_ACTIVITY_CHARS, MAX_ACTIVITY_ITEMS, MAX_ATTACHMENT_URL_BYTES,
+    MAX_ATTACHMENTS, MAX_LOG_LIMIT, MAX_MESSAGE_CHARS, MAX_USER_MESSAGE_CHARS, cap_text,
+    display_snippet, normalize_text, paragraphs, validate_attachments, validate_project_name,
+    validate_user_text, validate_variant,
 };
 pub use pump::{
     ApplyOutcome, ChatEventApplier, ChatEventBus, Mapped, SseEventMapper, retry_status,
@@ -53,4 +64,5 @@ pub use sse::{
     STREAM_UNPROVEN_REASON, SseFrame, SseParser, StreamSupport, parse_engine_event,
     parse_session_status,
 };
+pub use surface::SurfaceIdentity;
 pub use writer::{ChatWriter, ChatWriterConfig, ChatWriterError, WriterTarget};

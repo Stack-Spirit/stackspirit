@@ -276,7 +276,7 @@ export class WebMockBridge implements SpiritBridge {
 
   private mapFleet(fleet: FleetView): WebFleetView {
     const project = fleet.projects[0] ?? {
-      name: "vowp",
+      name: "stackspirit",
       state: "unknown",
       paused_reason: "",
       jobs_by_state: {},

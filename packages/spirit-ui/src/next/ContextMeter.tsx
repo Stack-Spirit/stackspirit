@@ -188,6 +188,8 @@ export function ContextMeter({ usage }: { usage?: ChatUsageView | null }) {
 export type TelemetryUsage = ChatUsageView & {
   steps?: number | null;
   tokens_per_second?: number | null;
+  reasoning_tokens?: number | null;
+  cache_write_tokens?: number | null;
 };
 
 /** `cache_read / (input + cache_read)` as a rounded percentage, or null when unknowable. */

@@ -266,7 +266,8 @@ CREATE TRIGGER node_ledger_no_delete BEFORE DELETE ON node_ledger
 CREATE TABLE surfaces (
   id            TEXT PRIMARY KEY,        -- ULID
   kind          TEXT NOT NULL CHECK (kind IN
-                  ('chat','opencode','claude-code','mcp','mirror','api','agent','desktop-ui')),
+                  ('chat','opencode','claude-code','mcp','mirror','api','agent','desktop-ui',
+                   'desktop','opencode-desktop','opencode-cli','opencode-web')),
   node          TEXT NOT NULL,
   holder        TEXT NOT NULL,           -- human-visible: 'laptop', 'phone', 'mac opencode'
   app           TEXT,                    -- 'opencode-desktop', 'claude-code', ...
@@ -284,7 +285,8 @@ CREATE TABLE leases (
   session_id   TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
   surface_id   TEXT REFERENCES surfaces(id) ON DELETE SET NULL,
   surface_kind TEXT NOT NULL CHECK (surface_kind IN
-                 ('chat','opencode','claude-code','mcp','mirror','api','agent','desktop-ui')),
+                 ('chat','opencode','claude-code','mcp','mirror','api','agent','desktop-ui',
+                   'desktop','opencode-desktop','opencode-cli','opencode-web')),
   node         TEXT NOT NULL,
   holder       TEXT NOT NULL,
   token_hash   TEXT NOT NULL
@@ -296,6 +298,9 @@ CREATE TABLE leases (
   expires_at   TEXT,                   -- required for job mode; interactive uses heartbeat_at
   acquired_at  TEXT NOT NULL,
   heartbeat_at TEXT NOT NULL,
+  activity     TEXT NOT NULL DEFAULT 'idle' CHECK (activity IN ('idle','working','waiting')),
+                 -- what the owner is doing; independent of ownership and of heartbeat age (ss-272)
+  activity_at  TEXT,                   -- when `activity` last changed
   CHECK (owner_mode <> 'job' OR expires_at IS NOT NULL)
 ) STRICT;
 CREATE INDEX leases_heartbeat ON leases(heartbeat_at);
@@ -454,6 +459,25 @@ CREATE TABLE secret_index (
   last4      TEXT NOT NULL,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
+) STRICT;
+
+-- ---------------------------------------------------------------- managed terminal targets (ss-228)
+-- One row per session that has a managed tmux window on the private StackSpirit tmux server.
+-- Additive (no schema version bump): stackspirit-store creates it with IF NOT EXISTS on every writable open
+-- (see ensure_additive_tables in crates/stackspirit-store/src/db.rs), so it is not part of the embedded
+-- schema/global.sql that the v2..v7 -> v8 migrations treat as the exact v8 table set.
+CREATE TABLE IF NOT EXISTS session_terminals (
+  session_id     TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+  run_id         TEXT,
+  node           TEXT NOT NULL,
+  slot_index     INTEGER,
+  tmux_socket    TEXT NOT NULL,
+  tmux_tmpdir    TEXT NOT NULL,
+  tmux_session   TEXT NOT NULL,
+  tmux_window_id TEXT NOT NULL,
+  window_index   INTEGER NOT NULL,
+  mode           TEXT NOT NULL CHECK (mode IN ('watch', 'interactive')),
+  updated_at     TEXT NOT NULL
 ) STRICT;
 
 PRAGMA user_version = 8;

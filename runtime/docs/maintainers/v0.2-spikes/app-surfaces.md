@@ -2,7 +2,7 @@
 
 Status: **done**, with two small owner checks (the Mac desktop app click-through and a
 Claude Remote Control join from a real claude.ai login). Card:
-`VOWP-V2-PLAN.md` §13.3 `v2-s3-app-surface-spike`; design: §7.4.
+`StackSpirit-V2-PLAN.md` §13.3 `v2-s3-app-surface-spike`; design: §7.4.
 Date: 2026-11-10. Reproduce with `scripts/spikes/apps/run.sh`.
 
 ## 1. What was tested, and against what
@@ -10,7 +10,7 @@ Date: 2026-11-10. Reproduce with `scripts/spikes/apps/run.sh`.
 All checks ran on the Linux build host against **localhost only**: a throwaway
 `XDG_*` tree, a throwaway `HOME` for Claude Code, a private `sshd` on
 `127.0.0.1`, a private `TMUX_TMPDIR`, a fake OpenAI-compatible model, and a
-dummy stdio MCP server. No real `~/.vowp`, no real `~/.claude`, no default tmux
+dummy stdio MCP server. No real `~/.stackspirit`, no real `~/.claude`, no default tmux
 server, no provider key, and no network request.
 
 | Component | Version |
@@ -88,7 +88,7 @@ opencode pair                         # one-time link, 5 minutes
   To connect from other devices, run `opencode service set hostname 0.0.0.0`.
 ```
 
-The last line is opencode's opt-in public bind; VOWP must not run it. The
+The last line is opencode's opt-in public bind; StackSpirit must not run it. The
 spike kept the bind on `127.0.0.1`.
 
 **Secret handling in the reproduction.** The script captures the raw pair output
@@ -136,11 +136,11 @@ message; it must appear in the throwaway session and in the live event stream.
 - **The managed service's default location is `$HOME`, not its start
   directory.** `opencode service start` run inside `<project>` still created
   sessions in the caller's home when the request had no `location`. Always pass
-  `location.directory` (or make the app open the project) for a VOWP
+  `location.directory` (or make the app open the project) for a StackSpirit
   orchestrator. A **foreground** `opencode serve` *does* default to its start
   directory, but `opencode pair` only discovers `$XDG_STATE_HOME/opencode/service.json`;
-  a foreground server under systemd needs VOWP to write a matching `service.json`
-  (tested) or VOWP must manage the pair link itself.
+  a foreground server under systemd needs StackSpirit to write a matching `service.json`
+  (tested) or StackSpirit must manage the pair link itself.
 - **The pair link is single-use and expires in 5 minutes.** Reusing it returned
   HTTP 401 with `Pairing link expired or already used`. Never log the code or
   token; treat both as secrets. The reproduction keeps the raw pair output
@@ -161,7 +161,7 @@ message; it must appear in the throwaway session and in the live event stream.
   `/api/session/<id>/message`, `/api/session/<id>/prompt`, `/api/event` and
   `/api/mcp`.
 
-## 3. (b) Live messages, `session export`, and the VOWP event mapping
+## 3. (b) Live messages, `session export`, and the StackSpirit event mapping
 
 ### 3.1 Reading the conversation
 
@@ -196,14 +196,14 @@ message; it must appear in the throwaway session and in the live event stream.
   session it had 7 entries: 2 user, 2 assistant text, 2 idle and 1
   `model-switched`; the final assistant text matched the live message list.
 
-### 3.2 Mapping to VOWP events
+### 3.2 Mapping to StackSpirit events
 
 `scripts/spikes/apps/map_events.py` is the executable version of this table.
-It writes one VOWP-shaped envelope per durable event, with
+It writes one StackSpirit-shaped envelope per durable event, with
 `source.harness = "opencode"`, `source.native_session_id = <session-id>`, a
 monotonic `seq`, an RFC3339-millisecond timestamp, and `replayable = true`.
 
-| opencode event | VOWP event | Rule |
+| opencode event | StackSpirit event | Rule |
 |---|---|---|
 | `session.created` | `session.created` | session title |
 | `session.inbox.enqueued` (`item.type = user`) | `user.message` | `item.payload.text` |
@@ -222,7 +222,7 @@ monotonic `seq`, an RFC3339-millisecond timestamp, and `replayable = true`.
 | `session.text.started` / `.delta` | — | ephemeral UI streaming |
 | `session.instructions.updated` | — (or `note`) | context/instructions changed |
 | `session.inbox.delivered` | — | delivery ack |
-| `session.model.selected` | `switch` or `note` | only treat as a VOWP switch when the executor/model changes; the spike used one model |
+| `session.model.selected` | `switch` or `note` | only treat as a StackSpirit switch when the executor/model changes; the spike used one model |
 | `session.compaction.*` | `note`/`capsule` per F5 policy | not observed |
 | `server.connected`, `project.updated`, `mcp.*` | — | not session content |
 
@@ -234,7 +234,7 @@ were skipped.
 Notes for the production mirror:
 
 - Coalesce multiple `session.text.ended` parts by `assistantMessageID` if the
-  assistant emits text around tool calls; VOWP `assistant.message` is the
+  assistant emits text around tool calls; StackSpirit `assistant.message` is the
   durable full message.
 - Keep `session.tool.input.ended` only as raw display data; do not log it as a
   second `tool.call`.
@@ -246,7 +246,7 @@ Notes for the production mirror:
 ## 4. (c) Project-local MCP server in opencode and Claude Code
 
 The dummy server (`scripts/spikes/apps/mcp_dummy.py`) is stdio, has one tool
-(`vowp_spike_echo`), and appends method names to `MCP_DUMMY_LOG`.
+(`stackspirit_spike_echo`), and appends method names to `MCP_DUMMY_LOG`.
 
 ### 4.1 opencode
 
@@ -283,18 +283,18 @@ start pid=...
 request initialize
 notification notifications/initialized
 request tools/list
-tools_list vowp_spike_echo
+tools_list stackspirit_spike_echo
 ```
 
 **Finding for F5/F6:** opencode v2.0.28 connected the MCP server and fetched
 its tool list, but the model request's `tools` array contained only the
 built-ins (`edit`, `glob`, `grep`, `question`, `read`, `shell`, `skill`,
 `subagent`, `webfetch`, `websearch`, `write`, `execute`) — not
-`vowp_spike_echo`, even after the MCP status was `connected` before the first
+`stackspirit_spike_echo`, even after the MCP status was `connected` before the first
 prompt. The fake model never called the MCP tool. Treat "MCP server connected"
 as proof of configuration, **not** as proof that the model can call the tool
 in this build. F5/F6 should re-test with a real provider and check for a
-tool-permission/config flag or an upstream fix before promising VOWP tools to
+tool-permission/config flag or an upstream fix before promising StackSpirit tools to
 the orchestrator.
 
 ### 4.2 Claude Code
@@ -304,7 +304,7 @@ Project-local `.mcp.json`:
 ```json
 {
   "mcpServers": {
-    "vowp-spike": {
+    "stackspirit-spike": {
       "type": "stdio",
       "command": "python3",
       "args": ["<repo>/scripts/spikes/apps/mcp_dummy.py"],
@@ -318,9 +318,9 @@ Results:
 
 ```text
 $ claude mcp list          # first run, before approval
-vowp-spike: python3 ... - ⏸ Pending approval (run `claude` to approve)
+stackspirit-spike: python3 ... - ⏸ Pending approval (run `claude` to approve)
 
-$ claude mcp get vowp-spike
+$ claude mcp get stackspirit-spike
 Scope: Project config (shared via .mcp.json)
 Status: ✔ Connected
 Type: stdio
@@ -328,7 +328,7 @@ Type: stdio
 
 Claude Code sends an MCP `server/discover` request before `initialize` in this
 version. The minimal dummy server returns `method not found` for it and Claude
-continues to `initialize`/`tools/list`; a production VOWP MCP server should
+continues to `initialize`/`tools/list`; a production StackSpirit MCP server should
 implement discovery or tolerate the error.
 
 The one-time approval is a security gate. The spike pre-approved the server in
@@ -339,7 +339,7 @@ its **private** `CLAUDE_CONFIG_DIR/.claude.json` only to let a non-interactive
 {
   "projects": {
     "<project>": {
-      "enabledMcpjsonServers": ["vowp-spike"],
+      "enabledMcpjsonServers": ["stackspirit-spike"],
       "disabledMcpjsonServers": [],
       "hasTrustDialogAccepted": true
     }
@@ -347,8 +347,8 @@ its **private** `CLAUDE_CONFIG_DIR/.claude.json` only to let a non-interactive
 }
 ```
 
-The real VOWP setup must show the owner the project config and let them approve
-it, or write only VOWP's own project-local config and never the user's global
+The real StackSpirit setup must show the owner the project config and let them approve
+it, or write only StackSpirit's own project-local config and never the user's global
 Claude config.
 
 ## 5. (d) Claude Code Remote Control
@@ -374,10 +374,10 @@ login. This is the 5-minute owner test (also written to evidence as
 `remote-control-owner-test.md`):
 
 ```sh
-cd ~/.vowp/orchestrators/<name>       # or any scratch directory
-claude remote-control --name "VOWP S3 spike"
+cd ~/.stackspirit/orchestrators/<name>       # or any scratch directory
+claude remote-control --name "StackSpirit S3 spike"
 # open https://claude.ai/code or the Claude mobile app,
-# find "VOWP S3 spike", send one short message,
+# find "StackSpirit S3 spike", send one short message,
 # confirm both directions, then Ctrl-C in the terminal.
 ```
 
@@ -414,7 +414,7 @@ setup agent.
 - Re-test on the target opencode version; v2.0.28's API and service layout are
   what this spike proves.
 
-### F6 (`vowp mcp`)
+### F6 (`stackspirit mcp`)
 
 - A stdio server with plain threads matches both clients. Test against opencode
   and Claude Code, not just a scripted client.
@@ -425,7 +425,7 @@ setup agent.
 - In Claude Code, `.mcp.json` is project-scoped and needs one-time approval;
   expect `Pending approval` in non-interactive health checks. Support
   `server/discover` or return a valid error.
-- Do not write the owner's global app config; write only VOWP's project-local
+- Do not write the owner's global app config; write only StackSpirit's project-local
   config under the orchestrator directory.
 
 ### T3 (real-app acceptance)
@@ -443,8 +443,8 @@ KEEP=1 scripts/spikes/apps/run.sh
 ```
 
 The script uses only localhost and temporary state. `KEEP=1` keeps the redacted
-evidence under `/tmp/vowp-s3-apps.*/evidence/` (versions, the redacted pair
-transcript, MCP logs, messages, export, SSE capture and the VOWP mapping) plus
+evidence under `/tmp/stackspirit-s3-apps.*/evidence/` (versions, the redacted pair
+transcript, MCP logs, messages, export, SSE capture and the StackSpirit mapping) plus
 non-secret scratch. In cleanup, even with `KEEP=1`, it removes the raw one-time
 pair output, the redeemed token (never written to a file), the private service
 state (which contains the server password), the SSH keys and the temporary

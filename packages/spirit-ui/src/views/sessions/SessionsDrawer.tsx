@@ -85,8 +85,8 @@ export function SessionsDrawer({ open, onClose }: SessionsDrawerProps) {
   const probeReason = liveConnection
     ? null
     : connection.state === "stale"
-      ? "The VOWP connection is stale. Reconnect before probing capability gates."
-      : "Connect to a VOWP home before probing capability gates.";
+      ? "The StackSpirit connection is stale. Reconnect before probing capability gates."
+      : "Connect to a StackSpirit home before probing capability gates.";
   return (
     <Drawer open={open} title={flowTitle(flow)} onClose={onClose}>
       <div className="sessions-drawer" data-testid="sessions-drawer">
@@ -119,13 +119,13 @@ export function SessionsDrawer({ open, onClose }: SessionsDrawerProps) {
 
             {connection.state === "disconnected" ? (
               <p className="notice notice--warn" role="status" data-testid="sessions-disconnected">
-                Not connected to a VOWP home. The last snapshot is shown read-only and
+                Not connected to a StackSpirit home. The last snapshot is shown read-only and
                 ASIF actions are disabled until you connect.
               </p>
             ) : null}
             {connection.state === "stale" ? (
               <p className="notice notice--warn" role="status" data-testid="sessions-stale">
-                The VOWP connection is stale. ASIF actions are disabled until a fresh
+                The StackSpirit connection is stale. ASIF actions are disabled until a fresh
                 poll, reconnect, or refresh succeeds.
               </p>
             ) : null}
@@ -174,7 +174,7 @@ export function SessionsDrawer({ open, onClose }: SessionsDrawerProps) {
                     ? "No session snapshot"
                     : "No sessions in the last snapshot"
                 }
-                body="VOWP returns the sessions it owns. StackSpirit never creates or starts a session from this drawer."
+                body="StackSpirit returns the sessions it owns. StackSpirit never creates or starts a session from this drawer."
               />
             ) : (
               <ul className="session-list" aria-label="Sessions">

@@ -69,7 +69,7 @@ describe("gate state lifecycle", () => {
     expect(probeGates).toBeDisabled();
     expect(
       screen.getByText(
-        "The VOWP connection is stale. Reconnect before probing capability gates.",
+        "The StackSpirit connection is stale. Reconnect before probing capability gates.",
       ),
     ).toBeInTheDocument();
     await user.click(reprobe);
@@ -155,7 +155,7 @@ describe("gate state lifecycle", () => {
     expect(reprobe).toBeDisabled();
     expect(probeGates).toBeDisabled();
     expect(
-      screen.getByText("Connect to a VOWP home before probing capability gates."),
+      screen.getByText("Connect to a StackSpirit home before probing capability gates."),
     ).toBeInTheDocument();
     await user.click(reprobe);
     expect(probe).not.toHaveBeenCalled();

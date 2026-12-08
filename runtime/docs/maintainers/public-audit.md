@@ -5,7 +5,7 @@
 - **Audited commit:** `d5f357d` on `job/p01-public-audit` (based on `origin/main`)
 - **Scope:** tracked files in the working tree; every commit reachable from `git rev-list --all`;
   dependency licences; the `LICENSE` year/owner line; `SECURITY.md`; `.gitignore`.
-- **Owner decision:** VOWP goes public as a clean repository **without the old history**. The private
+- **Owner decision:** StackSpirit goes public as a clean repository **without the old history**. The private
   repository and its history stay private. `scripts/audit/squash-for-public.sh` creates the public
   branch; nothing is pushed or published by this job.
 
@@ -23,7 +23,7 @@
 
 `scripts/audit/scan.sh --public-tree` exits 0 on the current branch: 475 findings, 475 allowlisted,
 0 not allowlisted. The public tree contains exactly one large blob above 1 MiB, the intentional
-checked-in explainer video `docs/media/vowp-explainer.mp4` at 12,790,922 bytes. It is allowlisted by
+checked-in explainer video `docs/media/stackspirit-explainer.mp4` at 12,790,922 bytes. It is allowlisted by
 its exact path in `scripts/audit/allowlist.txt`; no other large blob exists. An intentional large
 media file that belongs to the public documentation may be allowlisted this way, by exact path,
 without changing the scanner's 1 MiB default threshold.
@@ -72,17 +72,17 @@ for the current scanner totals.
 | Private hostnames | 0 real; 12 false positives | 12 allowlisted | Rust/filename identifiers ending in `.local`, plus allowlist text. |
 | SSH-key paths | 0 | 0 | No tracked key files. |
 | `.env` paths | 0 | 0 | `.env` and `.env.*` are ignored; no tracked file. |
-| Large blobs (>1 MiB) | 0 | 1 allowlisted | Current tree: one large blob, the intentional explainer video `docs/media/vowp-explainer.mp4`, 12,790,922 bytes, allowlisted by its exact path; no other large blob. The p01 audit found none, when the largest tracked blob was about 100 KB. |
+| Large blobs (>1 MiB) | 0 | 1 allowlisted | Current tree: one large blob, the intentional explainer video `docs/media/stackspirit-explainer.mp4`, 12,790,922 bytes, allowlisted by its exact path; no other large blob. The p01 audit found none, when the largest tracked blob was about 100 KB. |
 | **Total** | **150 findings, 136 allowlisted, 14 blocked** | **150 allowlisted, 0 blocked** | The 14 are the six unowned files below. |
 
 The six files that needed the owner's edit (fixed after this audit; no private value is repeated here):
 
 | File | Lines | Fix |
 |---|---:|---|
-| `crates/vowp-protocol/tests/domain.rs` | 3 | Replace the real home prefix with `/home/user`. |
-| `crates/vowp-protocol/tests/fixtures/event_log_lines.jsonl` | 1 | Same. |
-| `crates/vowp-protocol/tests/fixtures/job_n04_graph.json` | 1 | Same. |
-| `crates/vowp-protocol/tests/report.rs` | 1 | Same. |
+| `crates/stackspirit-protocol/tests/domain.rs` | 3 | Replace the real home prefix with `/home/user`. |
+| `crates/stackspirit-protocol/tests/fixtures/event_log_lines.jsonl` | 1 | Same. |
+| `crates/stackspirit-protocol/tests/fixtures/job_n04_graph.json` | 1 | Same. |
+| `crates/stackspirit-protocol/tests/report.rs` | 1 | Same. |
 | `docs/design/adapters.md` | 3 | Same. |
 | `docs/design/types.md` | 4 lines (5 occurrences) | Same. |
 
@@ -120,11 +120,11 @@ fatal scan:
 - The build-history pages that described internal operations (`docs/design/plan.md` section 16, "The
   overnight build", and `docs/dogfood/RESULTS.md`) have been removed. The current design docs describe
   the product, not the private build environment.
-- `AGENTS.md` uses `vowp-night` in the `AI-Assisted:` commit trailer; `CONTRIBUTING.md`, `framework/`
-  and the merge queue use `VOWP`. That is a product/workflow name, not a hostname or credential. The
+- `AGENTS.md` uses `stackspirit-night` in the `AI-Assisted:` commit trailer; `CONTRIBUTING.md`, `framework/`
+  and the merge queue use `StackSpirit`. That is a product/workflow name, not a hostname or credential. The
   owner should decide whether the public project keeps the name; if not, code, tests and docs must
   change together.
-- `git grep -nI 'vowp-night' -- .` lists that name reference and the audit text that searches for it.
+- `git grep -nI 'stackspirit-night' -- .` lists that name reference and the audit text that searches for it.
 
 ## Commands to repeat
 
@@ -175,13 +175,13 @@ The owner chose the clean-history option on 2026-11-09.
 
 | Option | Effect | Trade-off |
 |---|---|---|
-| **Clean orphan (chosen)** | `public-main` has one commit of the current tree, author `Syver-August <92798051+syver777@users.noreply.github.com>`, message `VOWP 0.1.0`. | History, blame and old commit links are lost in the public repo. The private repository keeps them. No private path is published. |
+| **Clean orphan (chosen)** | `public-main` has one commit of the current tree, author `Syver-August <92798051+syver777@users.noreply.github.com>`, message `StackSpirit 0.1.0`. | History, blame and old commit links are lost in the public repo. The private repository keeps them. No private path is published. |
 | Keep the old history | Push the existing commits to the new public repository. | Every old commit would publish the real home paths and internal worktree names. It would require rewriting every commit (a history rewrite and a force-push) and is not the chosen path. Rewriting `main` is forbidden by the repository rules. |
 
 `scripts/audit/squash-for-public.sh` is therefore the publication path, not an option. It refuses to
 continue if the working tree scan, the build, the top-level path allow-list or the scan of the new
 `public-main` fails. It prints the push commands but never runs them. The old private repository is
-renamed to `vowp-private`; its history is not lost, only not public.
+renamed to `stackspirit-private`; its history is not lost, only not public.
 
 ## Licence summary
 
@@ -205,7 +205,7 @@ renamed to `vowp-private`; its history is not lost, only not public.
 | `Apache-2.0 OR BSL-1.0` | 1 |
 | `Zlib` | 1 |
 
-The two `LGPL-2.1-or-later` rows are `r-efi`, which is also offered under MIT or Apache-2.0; VOWP uses
+The two `LGPL-2.1-or-later` rows are `r-efi`, which is also offered under MIT or Apache-2.0; StackSpirit uses
 the MIT/Apache option. `ryu` is Apache-2.0 OR BSL-1.0 and is used under Apache-2.0. `unicode-ident` is
 MIT/Apache-2.0 plus Unicode-3.0. No copyleft-only, unknown or missing licence was found.
 `scripts/audit/licenses.sh` exits 0 and `scripts/audit/THIRD-PARTY-LICENSES.md` is the generated table.
@@ -216,12 +216,12 @@ repository itself, where each Cargo package carries its own licence file. The au
 `scripts/audit/THIRD-PARTY-LICENSES.md`; the reviewed bundle that ships in every archive is the root
 `THIRD-PARTY-LICENSES.md`, generated from the same locked metadata by
 `scripts/release/generate-third-party-licenses.py`. `scripts/release/package-archive.sh` refuses to
-package an archive when the bundle, `LICENSE`, `README.md` or the `vowp` binary is missing or empty.
+package an archive when the bundle, `LICENSE`, `README.md` or the `stackspirit` binary is missing or empty.
 
 ## Checklist: before you click "Make public"
 
 - [ ] `scripts/audit/scan.sh --public-tree` exits 0.
-- [ ] The manual review above is resolved: the owner accepts or renames the remaining `vowp-night`
+- [ ] The manual review above is resolved: the owner accepts or renames the remaining `stackspirit-night`
       reference.
 - [ ] `scripts/audit/scan.sh --rev public-main` exits 0 after `squash-for-public.sh`.
 - [ ] `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings` and
@@ -234,7 +234,7 @@ package an archive when the bundle, `LICENSE`, `README.md` or the `vowp` binary 
 - [ ] No `.env`, private key, token or private hostname is in the public tree; every large blob is
       allowlisted by its exact path.
 - [ ] The old private repository is renamed (or backed up) before the new public repository is created.
-- [ ] The release workflow's draft release is checked (assets, checksums, `vowp --version`) before it is
+- [ ] The release workflow's draft release is checked (assets, checksums, `stackspirit --version`) before it is
       published.
 - [ ] The orchestrator follows the runbook in `scripts/audit/go-public.md`; p01 has not pushed, tagged
       or published anything. (The runbook lives under `scripts/audit/` because p01's owned paths do not

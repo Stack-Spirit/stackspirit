@@ -72,7 +72,7 @@ The v0.2 vocabulary is binding in code, CLI help and docs:
 3. **One active surface per session.** A lease row exists at most once per session. A surface
    without the current token can read (follow mode) and cannot write.
 4. **No cross-database foreign keys.** SQLite cannot enforce them across attached files; every id
-   that names a row in the other database is plain `TEXT` and is validated by `vowp-store` and by
+   that names a row in the other database is plain `TEXT` and is validated by `stackspirit-store` and by
    the reconcile pass. §3.6 lists every such id.
 5. **No cross-file transaction is assumed.** Writes are ordered (global first, then project), are
    idempotent by id, and a startup reconcile repairs a half-done pair.
@@ -145,7 +145,7 @@ control machine                         home (the authority)
 
 ### 2.3 Threading and I/O
 
-- `vowp-store`, `vowp-core` and every command stay blocking; plain threads and `std::sync::mpsc`.
+- `stackspirit-store`, `stackspirit-core` and every command stay blocking; plain threads and `std::sync::mpsc`.
 - No new async runtime. `vowp mcp`, the secret paste page and the tunnel supervisor use
   `std::net::TcpListener` and `std::process`.
 - One `Store` is `Send` but not `Sync`; each thread opens its own. The node supervisor opens a
@@ -179,11 +179,11 @@ project have an `inbox` and a `ledger`. In v0.2:
 **Chosen fix:** rename the node-level tables to **`node_inbox`**
 and **`node_ledger`**. The project tables keep the names `inbox` and `ledger`. There is therefore
 no table-name collision at all. This spec does **not** claim that v0.1 queries work unchanged:
-every SQL statement in `vowp-store` is assigned to exactly one database. The **public `Store` API
+every SQL statement in `stackspirit-store` is assigned to exactly one database. The **public `Store` API
 stays source-compatible**, so the rest of the workspace still builds and its tests still pass with
-only two changes outside `vowp-store`: the `Deps::open_store` body in
-`crates/vowp-core/src/deps.rs` and the reserved `_node` literal in
-`crates/vowp-protocol/src/ids.rs` (both in §14.1). No other crate changes.
+only two changes outside `stackspirit-store`: the `Deps::open_store` body in
+`crates/stackspirit-core/src/deps.rs` and the reserved `_node` literal in
+`crates/stackspirit-protocol/src/ids.rs` (both in §14.1). No other crate changes.
 
 The complete rule set that replaces the draft's §3 rules 1–3:
 
@@ -205,7 +205,7 @@ The complete rule set that replaces the draft's §3 rules 1–3:
 
 ### 3.2 Global schema (`docs/design/schema/global.sql`, `PRAGMA user_version = 2`)
 
-`docs/design/schema.sql` stays in the tree as the frozen v0.1 schema; `crates/vowp-protocol/tests/`
+`docs/design/schema.sql` stays in the tree as the frozen v0.1 schema; `crates/stackspirit-protocol/tests/`
 includes it and leaves that test unchanged. The v0.2 schema adds `schema/global.sql` and
 `schema/project.sql` next to it and leaves the old file byte-identical. The store's
 `schema_matches_enums` test moves to the new files.
@@ -823,14 +823,14 @@ PRAGMA user_version = 1;
 **Resolved-name rule.** A statement that names a table must name exactly one of these. The store
 never writes an unqualified `inbox`, `ledger`, `jobs`, `runs` or `sessions` where a reader could
 misread which file is meant; it writes `main.`/`project.` prefixes at every cross-file site, and a
-review checklist test (`every_sql_statement_names_its_database`) greps the `vowp-store` sources for
+review checklist test (`every_sql_statement_names_its_database`) greps the `stackspirit-store` sources for
 the old unqualified names.
 
 ### 3.5 Types that do not change
 
 `Project` and `Node` stay exactly as in v0.1. The registry state and weight need a new view without
 breaking the many struct literals in tests, so the new protocol types live in
-`vowp-protocol/src/snapshot.rs`:
+`stackspirit-protocol/src/snapshot.rs`:
 
 ```rust
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -857,7 +857,7 @@ insert; on update it preserves `state`, `weight`, `paused_reason` and `archived_
 `project` commands use the new `ProjectEntry` methods.
 
 `SessionRole` gains one additive variant, `Orchestrator` (wire name `orchestrator`). `InboxKind`
-does **not** gain a `capacity` variant: adding it would force edits in `vowp-core`'s report renderer
+does **not** gain a `capacity` variant: adding it would force edits in `stackspirit-core`'s report renderer
 outside the capacity modules. A capacity advice row is a normal `decision` inbox item (title
 `Capacity: …`, options `["apply","keep"]`) linked by `capacity_advice.inbox_id`; the category is in
 `capacity_advice`, not in the inbox enum. This is a deliberate deviation from the plan's wording
@@ -965,7 +965,7 @@ impl Store {
     pub fn project(&self) -> Option<&ProjectName>;
     /// Compatibility accessor: always 1 (`PROJECT_SCHEMA_VERSION`) for a bound handle and for an
     /// unbound global handle, matching v0.1's "schema 1". The v0.1 tests
-    /// (`vowp-core/tests/deps.rs`, `vowp-cli/tests/maint.rs`) assert 1 and stay untouched.
+    /// (`stackspirit-core/tests/deps.rs`, `stackspirit-cli/tests/maint.rs`) assert 1 and stay untouched.
     pub fn schema_version(&self) -> Result<i64, StoreError>;
     /// The global file's real `PRAGMA user_version` (2). `vowp doctor` and `vowp migrate` use this.
     pub fn global_schema_version(&self) -> Result<i64, StoreError>;
@@ -978,8 +978,8 @@ impl Store {
 
 `schema_version()` is the compatibility shim: it reports **1** for both a bound project and an
 unbound global handle. It is deliberately not the global file's value; new code that means the
-global file calls `global_schema_version()` (2). This keeps `vowp-core/tests/deps.rs` and
-`vowp-cli/tests/maint.rs` valid; `vowp doctor` prints both
+global file calls `global_schema_version()` (2). This keeps `stackspirit-core/tests/deps.rs` and
+`stackspirit-cli/tests/maint.rs` valid; `vowp doctor` prints both
 (`global 2, project 1`).
 
 ```rust
@@ -998,8 +998,8 @@ pub struct CrossDbReconcile {
 writer that also guarantees the project DB exists: for a file-backed store it calls
 `create_project_db` (idempotent) for a newly inserted row, and for `open_memory` it attaches a lazy
 in-memory project DB. This is what keeps the v0.1 fixtures working: they do `Store::open` +
-`upsert_project` and immediately insert jobs (`vowp-store/tests/{jobs,runs}`, `misc.rs` except its
-one multi-project FK test, `vowp-core/tests/gates_support.rs`, `vowp-cli/tests/common/mod.rs`).
+`upsert_project` and immediately insert jobs (`stackspirit-store/tests/{jobs,runs}`, `misc.rs` except its
+one multi-project FK test, `stackspirit-core/tests/gates_support.rs`, `stackspirit-cli/tests/common/mod.rs`).
 The registry row and its DB appear together; `vowp project add` does the same call and then opens
 the project.
 
@@ -1052,7 +1052,7 @@ Routing for the renamed tables (binding):
   always writes the node key; on an unbound handle every request writes the node key.
   `Store::take_requests` on a bound handle atomically drains that project's keys **and** the node
   keys; on an unbound handle it drains only node keys. The `kind`/`payload` wire form is unchanged,
-  so `vowp_core::requests` needs no change. A decoded project request for another project can never
+  so `stackspirit_core::requests` needs no change. A decoded project request for another project can never
   reach this handle; a test proves it.
 
 Write order and idempotency:
@@ -1176,9 +1176,9 @@ Consequences (binding):
   handle bound to project A never writes project B.
 - A project-less orchestrator session uses `_node` for its run rows (below); its session, capsule
   and surface rows are global, so no project card is involved.
-- `crates/vowp-core/src/deps.rs` holds this body. The signature is unchanged; the implementation
+- `crates/stackspirit-core/src/deps.rs` holds this body. The signature is unchanged; the implementation
   replaces the v0.1 `Store::open` call with the resolution above (the ~35-line body, not a one-line
-  call) together with the new `Store` constructors. This is the only `vowp-core` file the store
+  call) together with the new `Store` constructors. This is the only `stackspirit-core` file the store
   split changes, and it is recorded in §14.1.
 
 The v0.1 core tests below call project-scoped methods on a fresh temporary home and are the
@@ -1186,14 +1186,14 @@ compatibility gate for this binding. None of them is edited; the store split run
 
 | Test | What it does | Why it passes |
 |---|---|---|
-| `vowp-core/tests/deps.rs::deps_open_store_creates_the_node_database` | opens a `Deps` over an empty home | fallback 3 creates `_node`; `vowp.db` exists and `schema_version()` is 1 |
-| `vowp-core/tests/deps.rs::deps_open_store_uses_injected_clock` | `push_request("wake")` after `open_store` | both `open_global` and `open_with_project` get `.with_clock(self.clock.clone())`; the wake row is a node key |
-| `vowp-core/tests/session_run.rs` | project-less sessions, `run_turn` -> `insert_run` | fallback 3 binds `_node`; the run row is written there |
-| `vowp-core/tests/capsule.rs` | project-less capsule sessions | fallback 3 binds `_node`; the project `ledger` rows are written there, while `capsules` stays global |
-| `vowp-core/tests/switch_drain.rs` | `deps.open_store()` -> `insert_run` | fallback 3 binds `_node` |
-| `vowp-core/tests/bundle.rs` | fresh home, `upsert_project(probe-project)`, `insert_job` | `open_store` binds `_node`; `upsert_project` creates `probe-project`'s DB and re-binds the `_node` handle; the later `open_store` calls see exactly one non-reserved project and bind `probe-project` |
+| `stackspirit-core/tests/deps.rs::deps_open_store_creates_the_node_database` | opens a `Deps` over an empty home | fallback 3 creates `_node`; `vowp.db` exists and `schema_version()` is 1 |
+| `stackspirit-core/tests/deps.rs::deps_open_store_uses_injected_clock` | `push_request("wake")` after `open_store` | both `open_global` and `open_with_project` get `.with_clock(self.clock.clone())`; the wake row is a node key |
+| `stackspirit-core/tests/session_run.rs` | project-less sessions, `run_turn` -> `insert_run` | fallback 3 binds `_node`; the run row is written there |
+| `stackspirit-core/tests/capsule.rs` | project-less capsule sessions | fallback 3 binds `_node`; the project `ledger` rows are written there, while `capsules` stays global |
+| `stackspirit-core/tests/switch_drain.rs` | `deps.open_store()` -> `insert_run` | fallback 3 binds `_node` |
+| `stackspirit-core/tests/bundle.rs` | fresh home, `upsert_project(probe-project)`, `insert_job` | `open_store` binds `_node`; `upsert_project` creates `probe-project`'s DB and re-binds the `_node` handle; the later `open_store` calls see exactly one non-reserved project and bind `probe-project` |
 
-This is the fix for the one place where the plan's "the split stays inside `vowp-store`" claim does
+This is the fix for the one place where the plan's "the split stays inside `stackspirit-store`" claim does
 not survive the multi-project correction: the store can only attach one project, so the **caller**
 must say which one, and `config.project.name` is the project the caller already resolved. The
 caller body lives in `Deps`; no other module touches the store binding.
@@ -1212,7 +1212,7 @@ orchestrator/session cards.
 
 `ProjectName::parse` accepts exactly the reserved literal `_node`; every other name still follows
 the slug rule (lowercase letters, digits and inner `-`). This is a one-line exception in
-`vowp-protocol/src/ids.rs`, recorded in §14.1, because the store, migration and session service
+`stackspirit-protocol/src/ids.rs`, recorded in §14.1, because the store, migration and session service
 must parse the reserved name; `project add`/`init` still reject `_node` as a user project.
 
 One explicit exception to `deps.open_store()`: `SessionService::run_turn` and `write_capsule` read
@@ -1475,7 +1475,7 @@ pub struct ProjectSupervisor {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct NodeReconcileReport {
     pub projects: u32,
-    pub cross_db: vowp_store::CrossDbReconcile,
+    pub cross_db: stackspirit_store::CrossDbReconcile,
     pub migration: Option<MigrationReport>,
     pub per_project: BTreeMap<ProjectName, ReconcileReport>,
 }
@@ -1512,7 +1512,7 @@ public command `vowp up` uses `NodeSupervisor`; unit tests of one project keep u
   TTY. The file otherwise accepts only board/supervisor/planner/keeper/inbox/job.
 - `vowp-<project>` session per active project, windows `board supervisor planner keeper inbox`
   exactly as v0.1. Job windows remain `job-<id>`.
-- All tmux calls use the private server/socket rules of `vowp-tmux`; tests use `FakeWindows` or a
+- All tmux calls use the private server/socket rules of `stackspirit-tmux`; tests use `FakeWindows` or a
   private `TMUX_TMPDIR` + `-L`.
 
 ### 4.5 `vowp up` / `down` / `status` / `board`
@@ -1558,7 +1558,7 @@ checkout is the same registry write plus framework files.
   registered checkout path and stays in the home/control cache; the public examples use `/srv/vowp`.
 - `vowp schema snapshot` prints the JSON Schema of `Snapshot` (plus `schema`/`version`).
 
-### 5.2 Types (`vowp-protocol/src/snapshot.rs`)
+### 5.2 Types (`stackspirit-protocol/src/snapshot.rs`)
 
 ```rust
 pub const SNAPSHOT_FORMAT: &str = "vowp-snapshot/1";
@@ -2287,7 +2287,7 @@ master falls back to a cold connection and the turn continues. The test kills th
 mid-stream (including an ack lost after append and a cut mid-line) and asserts no gap and no
 duplicate.
 
-**Wire types** (`vowp-protocol/src/surface.rs`):
+**Wire types** (`stackspirit-protocol/src/surface.rs`):
 
 ```rust
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -2353,7 +2353,7 @@ pub struct TurnGrant {
 value; `env_names` is names only. `lease_token` is in the grant file (0600), not in argv (argv is
 visible in `ps`); the CLI accepts `--grant <file>` and reads it with mode 0600.
 
-**Core API** (`vowp-core/src/session/remote.rs`):
+**Core API** (`stackspirit-core/src/session/remote.rs`):
 
 ```rust
 pub struct RemoteTurn { pub grant: TurnGrant, pub spool_dir: PathBuf }
@@ -2486,7 +2486,7 @@ Rules:
    and the token is missing or wrong → `CoreError::Refused`. It is called before every write tool and
    before every interactive turn.
 
-**Core API** (`vowp-core/src/surface/{lease,takeover,follow}.rs`):
+**Core API** (`stackspirit-core/src/surface/{lease,takeover,follow}.rs`):
 
 ```rust
 pub struct LeaseGuard { deps: Deps, session: SessionId, token: String, thread: Option<JoinHandle<()>> }
@@ -2496,8 +2496,8 @@ impl LeaseGuard {
     pub fn release(self) -> Result<(), CoreError>;
 }
 pub struct AcquireLease { pub session: SessionId, pub surface: Surface, pub takeover: bool }
-// Defined in `vowp-protocol/src/surface.rs`; core re-exports it, never redefines it.
-pub use vowp_protocol::TakeoverReport;
+// Defined in `stackspirit-protocol/src/surface.rs`; core re-exports it, never redefines it.
+pub use stackspirit_protocol::TakeoverReport;
 pub fn takeover(deps: &Deps, store: &Store, session: &SessionId, target: &Surface,
                 now: Timestamp) -> Result<TakeoverReport, CoreError>;
 pub fn sweep_leases(deps: &Deps, store: &Store, now: Timestamp) -> Result<u32, CoreError>;
@@ -3138,7 +3138,7 @@ vowp backup --restore <dir> --to-home <dir> [--force]
   `projects`. Opening it with `Store::open_path` gives an unbound global handle;
   `Store::schema_version()` reports the compatibility 1 while `global_schema_version()` reports 2,
   and `list_projects()` returns the registered projects. This is what keeps
-  `crates/vowp-cli/tests/maint.rs::backup_creates_openable_db` proves this.
+  `crates/stackspirit-cli/tests/maint.rs::backup_creates_openable_db` proves this.
 - `secrets/` is never backed up in plain text; the manifest says it was skipped, and `--encrypt`
   does not change that rule (a secret is restored by `vowp secret set`, not from a backup).
 - Restore writes a fresh home, runs `integrity_check` and the migration row-count checks, and
@@ -3252,8 +3252,8 @@ follow the same rules: `--json` prints one document (lists print arrays), errors
 `{"error":{"kind","message","hint?}}` and exit codes are the v0.1 table. A command that cannot run
 exits **1** with `not implemented in this build`; no release ships a stub, and the
 `no_command_returns_not_implemented` test covers it. `CliError::NotImplemented` is already mapped
-to `ErrorKind::Internal`/exit 1 by `crates/vowp-cli/src/errors.rs`, and
-`crates/vowp-cli/tests/core.rs` asserts that; this spec follows the code and does not change the
+to `ErrorKind::Internal`/exit 1 by `crates/stackspirit-cli/src/errors.rs`, and
+`crates/stackspirit-cli/tests/core.rs` asserts that; this spec follows the code and does not change the
 exit-mapping assertion. `V0_2_COMMANDS` in §13.5 is the command list, and `tests/core.rs` asserts
 it.
 
@@ -3403,33 +3403,33 @@ binding; an implementation may not rename them. A command that is not implemente
 
 ### 13.1 Protocol modules
 
-- `vowp-protocol/src/capacity.rs` — all types in §6.1–§6.5 (`HostSample`, `SampleSource`,
+- `stackspirit-protocol/src/capacity.rs` — all types in §6.1–§6.5 (`HostSample`, `SampleSource`,
   `RunUsage`, `UsageSource`, `UsageEstimate`, `EstimateSource`, `AdmitRequest`, `AdmitDecision`,
   `WaitReason`, `WaitCode`, `BrakeState`, `BrakeReason`, `BrakeCode`, `TargetMode`,
   `CapacityTarget`, `CapacityAdvice`, `AdviceState`, `CapacityReport`, `RunningCapacity`,
   `WaitingJob`, `RemoteUsage`).
-- `vowp-protocol/src/surface.rs` — `SurfaceId`, `SurfaceKind`, `Surface`, `Lease`, `SurfaceRef`,
+- `stackspirit-protocol/src/surface.rs` — `SurfaceId`, `SurfaceKind`, `Surface`, `Lease`, `SurfaceRef`,
   `LeaseStatus`, `TakeoverReport`, `RemoteEvent`, `RemoteLine`, `IngestAck`, `TurnGrant`,
   `OrchestratorApp`, `OrchestratorCard`, `JoinInstructions`.
-- `vowp-protocol/src/snapshot.rs` — `SNAPSHOT_FORMAT`, `SNAPSHOT_VERSION`, `ProjectState`,
+- `stackspirit-protocol/src/snapshot.rs` — `SNAPSHOT_FORMAT`, `SNAPSHOT_VERSION`, `ProjectState`,
   `ProjectEntry`, `Snapshot`, `SupervisorSnapshot`, `ProjectSnapshot`, `RunningJobCard`,
   `BlockedJobCard`, `QueueJobCard`, `MergeCard`, `GateFailureCard`, `InboxSummary`,
   `SessionSurfaceCard`, `CapacitySnapshot`.
-- `vowp-protocol/src/catalog.rs` — `CatalogClass`, `CatalogEntry`, `GcReport`, `GcClassReport`,
+- `stackspirit-protocol/src/catalog.rs` — `CatalogClass`, `CatalogEntry`, `GcReport`, `GcClassReport`,
   `BackupReport`, `BackupFile`, `CatalogFilter`.
-- `vowp-protocol/src/vault.rs` — `SecretName`, `SecretInfo`, `VaultMode`, `SecretRequest`.
-- `vowp-protocol/src/ops.rs` — control-plane DTOs shared by CLI, MCP and core: `FleetStatus`,
+- `stackspirit-protocol/src/vault.rs` — `SecretName`, `SecretInfo`, `VaultMode`, `SecretRequest`.
+- `stackspirit-protocol/src/ops.rs` — control-plane DTOs shared by CLI, MCP and core: `FleetStatus`,
   `FleetQueueRow`, `Tunnel`, `MigrationReport`, `MigrationCount`.
-- `vowp-protocol/src/lib.rs` — `pub mod` lines and re-exports.
-- `vowp-protocol/src/event.rs` — `SessionRole::Orchestrator` and `SwitchReason::Takeover`
+- `stackspirit-protocol/src/lib.rs` — `pub mod` lines and re-exports.
+- `stackspirit-protocol/src/event.rs` — `SessionRole::Orchestrator` and `SwitchReason::Takeover`
   (additive; update the wire-name tests). Both enums are defined in `event.rs` (lines around 40
   and 714); `session.rs` only re-exports `SessionRole` and imports `SwitchReason`, so do **not**
   edit `session.rs` for these variants.
-- `vowp-protocol/src/schema.rs` — add the new types to `all_schemas()`; add `snapshot`.
+- `stackspirit-protocol/src/schema.rs` — add the new types to `all_schemas()`; add `snapshot`.
 
 Core-only helper types have explicit homes: `SamplerHandle` in `capacity/sampler.rs`,
 `ScopeSample`/`ProcFs` in `capacity/scope.rs`, `AdviceTrigger` in `capacity/advisor.rs`;
-`UsageQuery`/`EstimateKey` are store types in `vowp-store/src/repo_capacity.rs`.
+`UsageQuery`/`EstimateKey` are store types in `stackspirit-store/src/repo_capacity.rs`.
 
 All new **wire** types derive `Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema`; enums
 use `#[serde(rename_all = "snake_case")]`; timestamps are `Timestamp`. Internal decision/context
@@ -3441,17 +3441,17 @@ This includes every `--json` payload named in §12: `FleetStatus`, `FleetQueueRo
 `SecretInfo`, `SecretRequest` and `TakeoverReport` (the last lives in `surface.rs`, not core, so it
 can derive the wire traits).
 
-`vowp-protocol/src/lib.rs` gains `pub mod capacity; pub mod catalog; pub mod ops; pub mod snapshot;
+`stackspirit-protocol/src/lib.rs` gains `pub mod capacity; pub mod catalog; pub mod ops; pub mod snapshot;
 pub mod surface; pub mod vault;` and re-exports the common types at the crate root (the CLI and core use
-`vowp_protocol::Snapshot` etc.). `vowp-core/src/lib.rs` gains `pub mod capacity; pub mod fleet; pub
-mod lifecycle; pub mod surface; pub mod vault;` plus re-exports; `vowp-core/src/session/mod.rs`
+`stackspirit_protocol::Snapshot` etc.). `stackspirit-core/src/lib.rs` gains `pub mod capacity; pub mod fleet; pub
+mod lifecycle; pub mod surface; pub mod vault;` plus re-exports; `stackspirit-core/src/session/mod.rs`
 gains `pub mod remote;`. These `lib.rs`/`mod.rs` lines are the single declaration point for the
 modules.
 
 ### 13.2 Core modules
 
 ```
-vowp-core/src/
+stackspirit-core/src/
   capacity/mod.rs            pub mod {sampler,usage,estimates,scope,admit,brakes,targets,fair,advisor};
                              pub use admit::{CapacityManager, admit}; pub use ...
     sampler.rs               pub fn sample(deps, store, now) -> Result<Option<HostSample>, CoreError>;
@@ -3472,7 +3472,7 @@ vowp-core/src/
                              pub use lease::{LeaseGuard, check_lease}; pub use takeover::takeover;
                              pub fn sweep_leases(deps, store, now) -> Result<u32, CoreError>;
     lease.rs                 LeaseGuard, AcquireLease, new_lease_token
-    takeover.rs              takeover; returns vowp_protocol::TakeoverReport (defined in surface.rs)
+    takeover.rs              takeover; returns stackspirit_protocol::TakeoverReport (defined in surface.rs)
     follow.rs                follow
     orchestrator.rs          Orchestrator, NewOrchestrator, OrchestratorInfo
     native.rs                AppHost, HostRequest, AppHandle, HostHealth, TranscriptBatch, TranscriptEntry
@@ -3628,7 +3628,7 @@ pub fn remove_secret_index(&self, name: &SecretName) -> Result<bool, StoreError>
 These are the only lines the v0.2 features add to files the v0.1 code already owns. Each hook is a
 no-op when its feature is disabled, so the v0.1 path behaves exactly as before.
 
-1. **`crates/vowp-core/src/loops/supervisor.rs`, `Supervisor::tick`** — immediately after
+1. **`crates/stackspirit-core/src/loops/supervisor.rs`, `Supervisor::tick`** — immediately after
    `let paused = self.store.kv_get("paused")?...;` and before `let mut steps = Vec::new();`:
 
    ```rust
@@ -3641,7 +3641,7 @@ no-op when its feature is disabled, so the v0.1 path behaves exactly as before.
    `sweep_leases` also signals the active ingest writer with `IngestAck::LeaseRevoked` when a
    takeover commits. The no-op leaves v0.1 unchanged until the push is enabled.
 
-2. **`crates/vowp-core/src/loops/supervisor.rs`, `Supervisor::step_dispatch`** — after
+2. **`crates/stackspirit-core/src/loops/supervisor.rs`, `Supervisor::step_dispatch`** — after
    `let job = self.store.require_job(&choice.job_id)?;` and before `apply_with(...)`:
 
    ```rust
@@ -3651,7 +3651,7 @@ no-op when its feature is disabled, so the v0.1 path behaves exactly as before.
    }
    ```
 
-   **`crates/vowp-core/src/loops/dispatch.rs`** gains the hook:
+   **`crates/stackspirit-core/src/loops/dispatch.rs`** gains the hook:
 
    ```rust
    /// Returns false when the job must wait; writes the waiting reason to jobs.note.
@@ -3659,8 +3659,8 @@ no-op when its feature is disabled, so the v0.1 path behaves exactly as before.
    pub(crate) fn admit(deps: &Deps, store: &Store, job: &Job) -> Result<bool, CoreError>;
    ```
 
-3. **`crates/vowp-core/src/session/service.rs`, `run_turn`** — immediately before
-   `let start_input = vowp_protocol::StartInput {`:
+3. **`crates/stackspirit-core/src/session/service.rs`, `run_turn`** — immediately before
+   `let start_input = stackspirit_protocol::StartInput {`:
 
    ```rust
    // Inject exactly the configured secret names.
@@ -3670,7 +3670,7 @@ no-op when its feature is disabled, so the v0.1 path behaves exactly as before.
 
    The `StartInput.env` field changes from `env: self.start_env(&executor)` to `env: start_env`.
 
-4. **`crates/vowp-core/src/session/service.rs`, `append_event`, `append_harness` and
+4. **`crates/stackspirit-core/src/session/service.rs`, `append_event`, `append_harness` and
    `append_capsule_event`** — immediately before `let appended = log.append(NewEvent {`:
 
    ```rust
@@ -3682,7 +3682,7 @@ no-op when its feature is disabled, so the v0.1 path behaves exactly as before.
    In the free function `append_capsule_event(deps, store, capsule)` the same line uses `deps` (no
    `self`), before its `log.append` call.
 
-5. **`crates/vowp-core/src/session/service.rs`, end of `run_turn`** — after the run row/ledger are
+5. **`crates/stackspirit-core/src/session/service.rs`, end of `run_turn`** — after the run row/ledger are
    finished and before `Ok(TurnResult { .. })`:
 
    ```rust
@@ -3694,7 +3694,7 @@ no-op when its feature is disabled, so the v0.1 path behaves exactly as before.
    remote harness may have written a report in the shared worktree on the executor node; the home
    redacts the copy it can see and the executor surface redacts its own before spooling.
 
-6. **`crates/vowp-core/src/session/service.rs`, `SessionService::write_capsule`** — after
+6. **`crates/stackspirit-core/src/session/service.rs`, `SessionService::write_capsule`** — after
    `CapsuleWriter::new(...).write(...)` returns:
 
    ```rust
@@ -3702,7 +3702,7 @@ no-op when its feature is disabled, so the v0.1 path behaves exactly as before.
    let capsule = crate::vault::redact_capsule(&self.deps, &self.store, &capsule)?;
    ```
 
-7. **`crates/vowp-core/src/session/service.rs`, `run_turn` start and `session/remote.rs`,
+7. **`crates/stackspirit-core/src/session/service.rs`, `run_turn` start and `session/remote.rs`,
    `ingest_lines`** — before any interactive input is accepted:
 
    ```rust
@@ -3714,7 +3714,7 @@ no-op when its feature is disabled, so the v0.1 path behaves exactly as before.
    `ingest_lines` uses `surface::check_lease_with(store, &grant.session, Some(&grant.lease))`
    instead, because its token comes from `RemoteLine::Hello`, not the environment.
 
-8. **`crates/vowp-core/src/loops/supervisor.rs`, `Supervisor::tick`** — the fourth node hook,
+8. **`crates/stackspirit-core/src/loops/supervisor.rs`, `Supervisor::tick`** — the fourth node hook,
    immediately before `steps.push(self.step("board", |this| this.step_board(now)));`:
 
    ```rust
@@ -3728,7 +3728,7 @@ no-op when its feature is disabled, so the v0.1 path behaves exactly as before.
 
 ### 13.5 CLI command surface and the `cli.rs` freeze
 
-`crates/vowp-cli/src/cli.rs` is the one place where every command variant and every flag is
+`crates/stackspirit-cli/src/cli.rs` is the one place where every command variant and every flag is
 declared. It adds:
 
 - the new top-level commands `project`, `fleet`, `capacity`, `secret`, `gc`, `tunnel`, `setup`,
@@ -3742,7 +3742,7 @@ declared. It adds:
   and `WindowArgs` (the `capacity` kind);
 - a new `cmd/schema.rs` and its dispatch, moving the `schema` command out of `cmd/maint.rs`, so
   `vowp schema snapshot` has its own file (`maint.rs` keeps `backup`/`reindex`);
-- `all_schemas()` in `vowp-protocol/src/schema.rs`.
+- `all_schemas()` in `stackspirit-protocol/src/schema.rs`.
 
 `V0_2_COMMANDS` is the exact list of new **top-level** clap names, hidden ones included because
 `Cli::command().get_subcommands()` enumerates hidden subcommands (the v0.1 `__window` already proves
@@ -3757,7 +3757,7 @@ pub const V0_2_COMMANDS: &[&str] = &[
 ];
 ```
 
-`crates/vowp-cli/tests/core.rs::help_lists_every_v0_1_command` asserts that the set of clap
+`crates/stackspirit-cli/tests/core.rs::help_lists_every_v0_1_command` asserts that the set of clap
 subcommands equals `V0_1_COMMANDS`. v0.2 extends the expectation to `V0_1_COMMANDS ∪
 V0_2_COMMANDS`; the help-text loop skips names starting with `__` (instead of only `__window`):
 
@@ -3779,7 +3779,7 @@ for command in V0_1_COMMANDS
 
 The test keeps its name `help_lists_every_v0_1_command` (renaming is optional); the cross-cutting
 `help_lists_every_command` in §15 is the same assertion over the full command set. No other test
-enumerates the whole command list: `vowp-cli/tests/maint.rs` iterates only the v0.1 dry-invocation
+enumerates the whole command list: `stackspirit-cli/tests/maint.rs` iterates only the v0.1 dry-invocation
 list and is unaffected.
 
 The command files:
@@ -3870,14 +3870,14 @@ helper.
 
 ### 13.7 `SessionRole`, `SwitchReason` and test literals
 
-The two additive enum variants are in `crates/vowp-protocol/src/event.rs`:
+The two additive enum variants are in `crates/stackspirit-protocol/src/event.rs`:
 `SessionRole::Orchestrator` and `SwitchReason::Takeover`. They require updating exhaustive matches
-in `vowp-core` and tests. The `event.rs` edit and
-`crates/vowp-core/src/session/switch.rs` (recorded in §14.1) update the match arms the compiler
+in `stackspirit-core` and tests. The `event.rs` edit and
+`crates/stackspirit-core/src/session/switch.rs` (recorded in §14.1) update the match arms the compiler
 points at. The new arms are behaviour-preserving (`Orchestrator` behaves like `User` for session
 selection; `Takeover` maps to the existing takeover switch path and is rejected by `session switch`
-unless the surface holds the lease). Known exhaustive sites: `crates/vowp-core/src/session/switch.rs::run_role`
-(add `Orchestrator` to the `Worker | User` arm) and `crates/vowp-cli/src/cmd/session.rs::reason_name`
+unless the surface holds the lease). Known exhaustive sites: `crates/stackspirit-core/src/session/switch.rs::run_role`
+(add `Orchestrator` to the `Worker | User` arm) and `crates/stackspirit-cli/src/cmd/session.rs::reason_name`
 (add `SwitchReason::Takeover => "takeover"`). Both files are in the §14.1 ownership map for exactly
 these arms.
 
@@ -3890,24 +3890,24 @@ for that area; a change to one of them changes the contract described in this do
 
 | Area | Files |
 |---|---|
-| Protocol types and CLI surface | `crates/vowp-protocol/src/{capacity,catalog,event,ops,schema,snapshot,surface,vault}.rs`; `crates/vowp-cli/src/cli.rs`, `cmd/mod.rs`, `cmd/schema.rs`, `cmd/session.rs` (dispatch/reason arms), `cmd/window.rs` (the `capacity` arm), `tests/core.rs` |
-| Node supervisor and project registry | `crates/vowp-core/src/loops/{supervisor,mod,reconcile}.rs`; `crates/vowp-cli/src/cmd/{up,project,migrate,init,loops,schedule}.rs`, `node_ctx.rs`; `scripts/vowp.service`, `framework/templates/scripts/vowp.service`; tests `loops_supervisor.rs`, `node_supervisor.rs`, `up.rs` |
-| Sessions and remote execution | `crates/vowp-core/src/session/{service,switch,remote}.rs`; `crates/vowp-cli/src/cmd/{exec,session}.rs`, `ssh_stream.rs`; tests `session_run.rs`, `switch.rs`, `remote_exec.rs`, `session.rs` |
-| Capacity measurement | `crates/vowp-core/src/capacity/{sampler,usage,estimates,scope}.rs`, `crates/vowp-store/src/repo_capacity.rs`, `crates/vowp-adapters/src/proc/mod.rs`, `crates/vowp-core/src/gates/cmd.rs`; tests `capacity_measure.rs` |
-| Snapshot and fleet | `crates/vowp-core/src/fleet/**`, `crates/vowp-core/src/ledger/board.rs`; `crates/vowp-cli/src/cmd/{fleet,status,board,doctor,schema}.rs`; tests `fleet_snapshot.rs`, `status.rs`, `board.rs` |
-| Control machine and tunnels | `crates/vowp-cli/src/{ctx,remote}.rs`, `cmd/{control,tunnel,node}.rs`; tests `remote.rs`, `control.rs` |
-| Secrets and vault | `crates/vowp-core/src/vault/**`; `crates/vowp-cli/src/cmd/secret.rs`; tests `vault.rs` |
-| Lifecycle and GC | `crates/vowp-core/src/lifecycle/{mod,classes,gc,compact}.rs`, `crates/vowp-store/src/repo_catalog.rs`; `crates/vowp-cli/src/cmd/gc.rs`; tests `lifecycle.rs` |
-| Backup and restore | `crates/vowp-core/src/lifecycle/backup.rs`; `crates/vowp-cli/src/cmd/maint.rs` (backup/reindex; `schema` lives in `cmd/schema.rs`); tests `maint.rs` |
-| Surfaces, leases and takeover | `crates/vowp-core/src/surface/{lease,takeover}.rs`, `crates/vowp-store/src/repo_surfaces.rs`; `crates/vowp-cli/src/cmd/lease.rs`; tests `surface_lease.rs` |
-| Capacity admission and brakes | `crates/vowp-core/src/capacity/{admit,brakes,targets,fair}.rs`, `crates/vowp-core/src/loops/dispatch.rs`; `crates/vowp-cli/src/cmd/capacity.rs`; tests `capacity_admit.rs` |
-| App hosts and mirror | `crates/vowp-core/src/surface/{native,opencode_host,claude_remote,mirror}.rs`, `crates/vowp-core/src/session/importer.rs`; tests `app_hosts.rs`, `mirror.rs` |
-| MCP server | `crates/vowp-cli/src/cmd/mcp.rs`, `crates/vowp-cli/src/mcp/**`; tests `mcp.rs` |
-| Chat fallback | `crates/vowp-cli/src/cmd/session.rs`, `crates/vowp-cli/src/chat/**`, `crates/vowp-core/src/surface/follow.rs`; tests `session.rs`, `chat.rs` |
-| Capacity advisor | `crates/vowp-core/src/capacity/advisor.rs`, `framework/skills/vowp-capacity-advisor/**`; tests `framework.rs`, `capacity_advisor.rs` |
-| Orchestrators | `crates/vowp-core/src/surface/orchestrator.rs`; `crates/vowp-cli/src/cmd/orchestrator.rs`, `framework/skills/vowp-orchestrator/**`, `framework/templates/ORCHESTRATOR.md`; tests `framework.rs`, `orchestrator.rs` |
-| Setup | `crates/vowp-cli/src/cmd/setup.rs`, `crates/vowp-cli/src/setup/**`, `scripts/install.sh`; tests `setup.rs` |
-| Setup verification | `crates/vowp-cli/src/setup/verify.rs`; tests `setup_verify.rs` |
+| Protocol types and CLI surface | `crates/stackspirit-protocol/src/{capacity,catalog,event,ops,schema,snapshot,surface,vault}.rs`; `crates/stackspirit-cli/src/cli.rs`, `cmd/mod.rs`, `cmd/schema.rs`, `cmd/session.rs` (dispatch/reason arms), `cmd/window.rs` (the `capacity` arm), `tests/core.rs` |
+| Node supervisor and project registry | `crates/stackspirit-core/src/loops/{supervisor,mod,reconcile}.rs`; `crates/stackspirit-cli/src/cmd/{up,project,migrate,init,loops,schedule}.rs`, `node_ctx.rs`; `scripts/vowp.service`, `framework/templates/scripts/vowp.service`; tests `loops_supervisor.rs`, `node_supervisor.rs`, `up.rs` |
+| Sessions and remote execution | `crates/stackspirit-core/src/session/{service,switch,remote}.rs`; `crates/stackspirit-cli/src/cmd/{exec,session}.rs`, `ssh_stream.rs`; tests `session_run.rs`, `switch.rs`, `remote_exec.rs`, `session.rs` |
+| Capacity measurement | `crates/stackspirit-core/src/capacity/{sampler,usage,estimates,scope}.rs`, `crates/stackspirit-store/src/repo_capacity.rs`, `crates/stackspirit-adapters/src/proc/mod.rs`, `crates/stackspirit-core/src/gates/cmd.rs`; tests `capacity_measure.rs` |
+| Snapshot and fleet | `crates/stackspirit-core/src/fleet/**`, `crates/stackspirit-core/src/ledger/board.rs`; `crates/stackspirit-cli/src/cmd/{fleet,status,board,doctor,schema}.rs`; tests `fleet_snapshot.rs`, `status.rs`, `board.rs` |
+| Control machine and tunnels | `crates/stackspirit-cli/src/{ctx,remote}.rs`, `cmd/{control,tunnel,node}.rs`; tests `remote.rs`, `control.rs` |
+| Secrets and vault | `crates/stackspirit-core/src/vault/**`; `crates/stackspirit-cli/src/cmd/secret.rs`; tests `vault.rs` |
+| Lifecycle and GC | `crates/stackspirit-core/src/lifecycle/{mod,classes,gc,compact}.rs`, `crates/stackspirit-store/src/repo_catalog.rs`; `crates/stackspirit-cli/src/cmd/gc.rs`; tests `lifecycle.rs` |
+| Backup and restore | `crates/stackspirit-core/src/lifecycle/backup.rs`; `crates/stackspirit-cli/src/cmd/maint.rs` (backup/reindex; `schema` lives in `cmd/schema.rs`); tests `maint.rs` |
+| Surfaces, leases and takeover | `crates/stackspirit-core/src/surface/{lease,takeover}.rs`, `crates/stackspirit-store/src/repo_surfaces.rs`; `crates/stackspirit-cli/src/cmd/lease.rs`; tests `surface_lease.rs` |
+| Capacity admission and brakes | `crates/stackspirit-core/src/capacity/{admit,brakes,targets,fair}.rs`, `crates/stackspirit-core/src/loops/dispatch.rs`; `crates/stackspirit-cli/src/cmd/capacity.rs`; tests `capacity_admit.rs` |
+| App hosts and mirror | `crates/stackspirit-core/src/surface/{native,opencode_host,claude_remote,mirror}.rs`, `crates/stackspirit-core/src/session/importer.rs`; tests `app_hosts.rs`, `mirror.rs` |
+| MCP server | `crates/stackspirit-cli/src/cmd/mcp.rs`, `crates/stackspirit-cli/src/mcp/**`; tests `mcp.rs` |
+| Chat fallback | `crates/stackspirit-cli/src/cmd/session.rs`, `crates/stackspirit-cli/src/chat/**`, `crates/stackspirit-core/src/surface/follow.rs`; tests `session.rs`, `chat.rs` |
+| Capacity advisor | `crates/stackspirit-core/src/capacity/advisor.rs`, `framework/skills/vowp-capacity-advisor/**`; tests `framework.rs`, `capacity_advisor.rs` |
+| Orchestrators | `crates/stackspirit-core/src/surface/orchestrator.rs`; `crates/stackspirit-cli/src/cmd/orchestrator.rs`, `framework/skills/vowp-orchestrator/**`, `framework/templates/ORCHESTRATOR.md`; tests `framework.rs`, `orchestrator.rs` |
+| Setup | `crates/stackspirit-cli/src/cmd/setup.rs`, `crates/stackspirit-cli/src/setup/**`, `scripts/install.sh`; tests `setup.rs` |
+| Setup verification | `crates/stackspirit-cli/src/setup/verify.rs`; tests `setup_verify.rs` |
 
 ### 14.1 File ownership map
 
@@ -3916,26 +3916,26 @@ in this section; keep the edit in that file and update this document with it.
 
 | Path | Area | Why |
 |---|---|---|
-| `crates/vowp-cli/src/cli.rs` | CLI surface | Every new top-level variant and every changed `*Args` flag, including the hidden `SessionCommand::{TurnBegin,Ingest,Lease,Takeover}`, `__vault-exec` and `__vault-admin`. |
-| `crates/vowp-cli/src/cmd/mod.rs` | CLI modules | Declares `schema`, `lease` and the other new modules. |
-| `crates/vowp-cli/src/cmd/schema.rs` | CLI schema | `vowp schema snapshot`; kept out of `cmd/maint.rs` so maintenance and schema changes do not share a file. |
-| `crates/vowp-protocol/src/schema.rs` | Protocol schema | `all_schemas()` must include `Snapshot` and the new types. |
-| `crates/vowp-protocol/src/ops.rs` | Control-plane DTOs | `FleetStatus`, `FleetQueueRow`, `Tunnel`, `MigrationReport`, `MigrationCount`; one module home for the control-plane DTOs. |
-| `crates/vowp-protocol/src/event.rs` | Protocol events | `SessionRole::Orchestrator` and `SwitchReason::Takeover` are defined here, not in `session.rs`. |
-| `crates/vowp-cli/src/cmd/session.rs` | Session CLI | `SessionCommand::run` is an exhaustive match over the enum: the four arms from §13.5 (TurnBegin/Ingest return NotImplemented; Lease/Takeover call the `cmd/lease.rs` functions) and the missing `SwitchReason::Takeover => "takeover"` arm in `reason_name`. The match must stay exhaustive. |
-| `crates/vowp-cli/src/cmd/window.rs` | tmux windows | `vowp __window capacity` is required by §4.4/§12.5 but the v0.1 match rejects every kind except board/supervisor/planner/keeper/inbox/job. It adds `"capacity"` as an accepted kind and renders `capacity show`. |
-| `crates/vowp-cli/tests/core.rs` | CLI tests | `help_lists_every_v0_1_command` enumerates every clap subcommand and compares it to `V0_1_COMMANDS`; v0.2 extends the expectation to `V0_1_COMMANDS ∪ V0_2_COMMANDS` (§13.5) and filters hidden names from the help-text loop. Without this the 14 new top-level names make the test fail. |
-| `crates/vowp-core/src/deps.rs` | Store binding | The `open_store()` binding in §3.8. The signature does not change; the body needs the new `Store` constructors and the `_node` fallback. |
-| `crates/vowp-protocol/src/ids.rs` | Project names | `ProjectName::parse` accepts exactly the reserved literal `_node`; every other leading underscore stays invalid. Needed by the `_node` DB and the migration; `project add`/`init` still refuse `_node`. |
-| `crates/vowp-core/src/session/switch.rs` | Switch protocol | The exhaustive `SessionRole::Orchestrator` match arm required by the additive enum. |
-| `crates/vowp-cli/src/cmd/init.rs` | Project registry | `init` creates the project DB and `_node`, and registers the project. |
-| `crates/vowp-cli/src/cmd/loops.rs` | Project loops | Loop rows are per project; `--all` and the project selection. |
-| `crates/vowp-cli/src/cmd/schedule.rs` | Project schedules | Schedules are per project; `--all` and the project selection. |
-| `crates/vowp-cli/src/cmd/doctor.rs` | Diagnostics | Projects, snapshot and schema checks; `vault::mode` supplies the secrets mode, so `doctor` itself does not read a secret. |
-| `crates/vowp-cli/src/cmd/lease.rs` | Session CLI | `session lease` and `session takeover` handlers (`lease(..)`, `takeover(..)`); the dispatch arms in `cmd/session.rs` call these functions. |
-| `crates/vowp-cli/src/cmd/maint.rs` | Maintenance | Keeps `backup`/`reindex`; the `schema` handler lives in `cmd/schema.rs`. |
+| `crates/stackspirit-cli/src/cli.rs` | CLI surface | Every new top-level variant and every changed `*Args` flag, including the hidden `SessionCommand::{TurnBegin,Ingest,Lease,Takeover}`, `__vault-exec` and `__vault-admin`. |
+| `crates/stackspirit-cli/src/cmd/mod.rs` | CLI modules | Declares `schema`, `lease` and the other new modules. |
+| `crates/stackspirit-cli/src/cmd/schema.rs` | CLI schema | `vowp schema snapshot`; kept out of `cmd/maint.rs` so maintenance and schema changes do not share a file. |
+| `crates/stackspirit-protocol/src/schema.rs` | Protocol schema | `all_schemas()` must include `Snapshot` and the new types. |
+| `crates/stackspirit-protocol/src/ops.rs` | Control-plane DTOs | `FleetStatus`, `FleetQueueRow`, `Tunnel`, `MigrationReport`, `MigrationCount`; one module home for the control-plane DTOs. |
+| `crates/stackspirit-protocol/src/event.rs` | Protocol events | `SessionRole::Orchestrator` and `SwitchReason::Takeover` are defined here, not in `session.rs`. |
+| `crates/stackspirit-cli/src/cmd/session.rs` | Session CLI | `SessionCommand::run` is an exhaustive match over the enum: the four arms from §13.5 (TurnBegin/Ingest return NotImplemented; Lease/Takeover call the `cmd/lease.rs` functions) and the missing `SwitchReason::Takeover => "takeover"` arm in `reason_name`. The match must stay exhaustive. |
+| `crates/stackspirit-cli/src/cmd/window.rs` | tmux windows | `vowp __window capacity` is required by §4.4/§12.5 but the v0.1 match rejects every kind except board/supervisor/planner/keeper/inbox/job. It adds `"capacity"` as an accepted kind and renders `capacity show`. |
+| `crates/stackspirit-cli/tests/core.rs` | CLI tests | `help_lists_every_v0_1_command` enumerates every clap subcommand and compares it to `V0_1_COMMANDS`; v0.2 extends the expectation to `V0_1_COMMANDS ∪ V0_2_COMMANDS` (§13.5) and filters hidden names from the help-text loop. Without this the 14 new top-level names make the test fail. |
+| `crates/stackspirit-core/src/deps.rs` | Store binding | The `open_store()` binding in §3.8. The signature does not change; the body needs the new `Store` constructors and the `_node` fallback. |
+| `crates/stackspirit-protocol/src/ids.rs` | Project names | `ProjectName::parse` accepts exactly the reserved literal `_node`; every other leading underscore stays invalid. Needed by the `_node` DB and the migration; `project add`/`init` still refuse `_node`. |
+| `crates/stackspirit-core/src/session/switch.rs` | Switch protocol | The exhaustive `SessionRole::Orchestrator` match arm required by the additive enum. |
+| `crates/stackspirit-cli/src/cmd/init.rs` | Project registry | `init` creates the project DB and `_node`, and registers the project. |
+| `crates/stackspirit-cli/src/cmd/loops.rs` | Project loops | Loop rows are per project; `--all` and the project selection. |
+| `crates/stackspirit-cli/src/cmd/schedule.rs` | Project schedules | Schedules are per project; `--all` and the project selection. |
+| `crates/stackspirit-cli/src/cmd/doctor.rs` | Diagnostics | Projects, snapshot and schema checks; `vault::mode` supplies the secrets mode, so `doctor` itself does not read a secret. |
+| `crates/stackspirit-cli/src/cmd/lease.rs` | Session CLI | `session lease` and `session takeover` handlers (`lease(..)`, `takeover(..)`); the dispatch arms in `cmd/session.rs` call these functions. |
+| `crates/stackspirit-cli/src/cmd/maint.rs` | Maintenance | Keeps `backup`/`reindex`; the `schema` handler lives in `cmd/schema.rs`. |
 
-`crates/vowp-cli/src/errors.rs` is **not** extended: unimplemented handlers exit 1 through the
+`crates/stackspirit-cli/src/errors.rs` is **not** extended: unimplemented handlers exit 1 through the
 existing `NotImplemented` mapping, which `tests/core.rs` already asserts. `tests/core.rs` itself
 changes only for the command-list expectation above; no other test edit is needed.
 
@@ -3963,21 +3963,21 @@ is not allowed.
 `schema_versions_are_global_2_project_1`, `upsert_project_creates_the_project_db`,
 `fresh_home_deps_open_store_binds_node_project`, `node_bound_handle_rebinds_once_to_first_real_project`,
 `real_bound_handle_never_rebinds`. The v0.1 compatibility gate is the six test files/tests in §3.8,
-run unmodified: `cargo test -p vowp-core --test deps --test session_run --test capsule --test
-switch_drain --test bundle`. `crates/vowp-store/tests/misc.rs::fk_cascade_project_delete` is
+run unmodified: `cargo test -p stackspirit-core --test deps --test session_run --test capsule --test
+switch_drain --test bundle`. `crates/stackspirit-store/tests/misc.rs::fk_cascade_project_delete` is
 replaced by `project_delete_keeps_other_projects_rows` (the old test asserts a cross-project
 `ON DELETE CASCADE` that no longer exists). `misc.rs::backup_produces_openable_copy` covers the
 split backup unit (the legacy `--to *.db` form is a global-only copy by §10.3, so it asserts the
 global rows there and the job/ledger rows in the copied project DB). No other store test assumes
 one DB for two projects. The store-test fixtures that write project-scoped rows without a project
 row in v0.1 add the `upsert_project` call the other fixtures already have
-(`vowp-store/tests/loops.rs`), or are rewritten for the one-bound-project rule:
-`vowp-store/tests/ledger.rs` writes `proj`, `alpha` and `beta` on one store, so it opens one store
+(`stackspirit-store/tests/loops.rs`), or are rewritten for the one-bound-project rule:
+`stackspirit-store/tests/ledger.rs` writes `proj`, `alpha` and `beta` on one store, so it opens one store
 per project (or writes `node_ledger` with `project = None`) and updates the expected totals.
-`vowp-store/tests/migrate.rs::open_creates_schema_version_1` asserted the 19 v0.1 tables in
+`stackspirit-store/tests/migrate.rs::open_creates_schema_version_1` asserted the 19 v0.1 tables in
 `vowp.db` and expected `insert_run` to raise an FK error on an unbound store; the v0.2 test
 asserts the global v2 schema in `vowp.db`, the project v1 schema in a created project DB, and an
-`insert_run` failure that is `NoProject` on the unbound handle. No `vowp-core` or `vowp-cli` test
+`insert_run` failure that is `NoProject` on the unbound handle. No `stackspirit-core` or `stackspirit-cli` test
 outside the §3.8 table needs an edit: their fixtures either `upsert_project` (`TestEnv`,
 `gates_support`, `promote_support`, the scheduler fixture) or rely on the `_node` fallback.
 
@@ -4190,7 +4190,7 @@ spec amendment.
     live in project DBs. Those two rules need a home for a project-less run, so v0.2 reserves the
     hidden `_node` project and DB. It is not a user project, is hidden from `project ls`/snapshot
     cards, and cannot be removed. `ProjectName::parse` accepts exactly this literal (a one-line
-    exception in `vowp-protocol/src/ids.rs`); `project add`/`init` still refuse it. The alternative
+    exception in `stackspirit-protocol/src/ids.rs`); `project add`/`init` still refuse it. The alternative
     (a duplicate `node_runs` table) is worse.
 17. **Session content backup is mandatory.** The plan's `vowp backup` sentence mentions the DBs and
     capsules; this spec adds `sessions/<id>/log.jsonl`, blobs and adapters because a DB-only restore

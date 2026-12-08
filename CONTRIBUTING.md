@@ -18,9 +18,9 @@ that owns it:
 | Desktop app | `apps/spirit-desktop` | Tauri 2 host (`src-tauri`) and the React/TypeScript cockpit (`src`). |
 | Web app | `apps/spirit-web` | Read-only, mobile-first Web/PWA cockpit over the daemon HTTP/SSE API. |
 | Shared UI | `packages/spirit-ui` | `@stackspirit/ui`: design system, views, store, `SpiritBridge` contract and `MockBridge`. |
-| Desktop core | `crates/spirit-core` | Host profiles, SSH, VOWP JSON, engine supervision and view models. |
+| Desktop core | `crates/spirit-core` | Host profiles, SSH, StackSpirit JSON, engine supervision and view models. |
 | Developer helper CLI | `crates/spirit-cli` | The thin `spirit` helper over `spirit-core`; not the released CLI. |
-| Released CLI, daemons and MCP | `runtime/` | Separate Cargo workspace: `stackspirit`/`vowp`, daemons, `stackspirit mcp` and npm/PyPI packaging. |
+| Released CLI, daemons and MCP | `runtime/` | Separate Cargo workspace: `stackspirit`/`stackspirit`, daemons, `stackspirit mcp` and npm/PyPI packaging. |
 | Marketing site | `apps/site` | The dependency-free static site for <https://stackspirit.io>. |
 | Documentation and design | `docs/`, `design/brand` | Product, architecture, release and brand sources. |
 
@@ -176,7 +176,7 @@ Do **not** open a public issue or pull request for a vulnerability. Follow
 (for example GitHub Security Advisories), or ask the owner for a private channel before
 sharing details.
 
-Include the StackSpirit version or commit, the operating system, the VOWP version, the
+Include the StackSpirit version or commit, the operating system, the StackSpirit version, the
 steps to reproduce and the impact you expect. Refer to secrets by **name** only, and
 redact values, tokens, hostnames and paths from logs and screenshots. Reports are
 handled on a best-effort basis; there is no bug-bounty programme and no response-time

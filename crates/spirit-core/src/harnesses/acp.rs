@@ -46,7 +46,7 @@ pub const ACP_PROMPT_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 ///
 /// Callers must not put an API key, OAuth token, password or other credential in
 /// `program` or `args`; credentials belong in the harness's own store, the OS keychain
-/// or VOWP's `vowp secret` vault. The client passes no credential itself.
+/// or StackSpirit's `stackspirit secret` vault. The client passes no credential itself.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AcpLaunchSpec {
     /// Executable name or absolute path.

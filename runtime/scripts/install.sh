@@ -355,7 +355,7 @@ if [ "$PRODUCT" = stackspirit ] && [ "$DOWNLOAD" -eq 0 ] && [ -n "$SOURCE_BIN" ]
     else
         SOURCE_DAEMON=
         if [ "$DRY_RUN" -eq 0 ]; then
-            die "no $DAEMON_NAME binary found; build it with 'cargo build --release -p vowp-daemon' or pass --daemon-bin PATH"
+            die "no $DAEMON_NAME binary found; build it with 'cargo build --release -p stackspirit-daemon' or pass --daemon-bin PATH"
         fi
     fi
 fi
@@ -528,7 +528,7 @@ if [ "$DOWNLOAD" -eq 1 ] && [ "$DRY_RUN" -eq 0 ]; then
 fi
 
 if [ -z "$SOURCE_BIN" ] && [ "$DRY_RUN" -eq 0 ]; then
-    die "no $CLI_NAME binary found; build it with 'cargo build --release -p vowp-cli --bin $CLI_NAME' or pass --bin PATH"
+    die "no $CLI_NAME binary found; build it with 'cargo build --release -p stackspirit-cli --bin $CLI_NAME' or pass --bin PATH"
 fi
 if [ -z "$SOURCE_BIN" ] && [ "$DRY_RUN" -eq 1 ] && [ "$DOWNLOAD" -eq 0 ]; then
     warn "no $CLI_NAME binary found; a real install would download a release or stop here"

@@ -28,13 +28,12 @@ async function openServer(page: Page, theme: "light" | "dark") {
 }
 
 for (const theme of ["light", "dark"] as const) {
-  test(`22% CPU pressure with load 9.7 / 8 shows a calm 22% bar (${theme})`, async ({ page }) => {
+  test(`cores used sit under Memory with no CPU meter (${theme})`, async ({ page }) => {
     const server = await openServer(page, theme);
-    const card = server.locator(".nx-card", { has: page.locator(".nx-card__label", { hasText: "CPU" }) });
-    await expect(card).toContainText("22% pressure · load 9.7 / 8 cores");
-    const meter = card.getByRole("meter", { name: "Load" });
-    await expect(meter).toHaveAttribute("aria-valuenow", "22");
-    await expect(card.locator(".nx-meter__fill--danger, .nx-meter__fill--bad")).toHaveCount(0);
+    const card = server.locator(".nx-card", { has: page.locator(".nx-card__label", { hasText: "Memory" }) });
+    await expect(card).toContainText("9.7 / 8 cores used");
+    await expect(server.locator(".nx-card__label", { hasText: "CPU" })).toHaveCount(0);
+    await expect(server.getByRole("meter", { name: /CPU|Load/ })).toHaveCount(0);
     await expectNoWcagViolations(page);
   });
 

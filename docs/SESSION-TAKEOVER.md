@@ -4,15 +4,15 @@ Status: implemented in the desktop app, 2026-11-28. Phases 1–4 (`ss-170`,
 `ss-171`, `ss-173`, `ss-174`) ship the writer manager, the Tauri/bridge surface,
 the gated Take over/Release action and the lifecycle for an eligible co-located
 home-hosted session. The eligibility probe gates every action. Takeover has
-**not** been verified against a live co-located VOWP home: the owner-run §7.5
+**not** been verified against a live co-located StackSpirit home: the owner-run §7.5
 checks are unrun. Node-hosted sessions, including today's live Local chat, remain
 read-only.
 
 Audience: the core, bridge, UI and verification jobs that implemented takeover, the
-VOWP owner, and the desktop reviewer.
+StackSpirit owner, and the desktop reviewer.
 
-Scope: how StackSpirit can become the writer of a VOWP orchestrator chat session
-with `vowp orchestrator attach`, what the app must do with the child process and
+Scope: how StackSpirit can become the writer of a StackSpirit orchestrator chat session
+with `stackspirit orchestrator attach`, what the app must do with the child process and
 the one-time grant, what the owner sees before and after, and what stays honestly
 read-only. The OpenCode HTTP/SSE contract, the durable-log rule and the renderer
 boundary in [`ORCHESTRATOR-CHAT.md`](ORCHESTRATOR-CHAT.md) do not change.
@@ -25,35 +25,52 @@ over.
 ## 0. Short version
 
 - The chat is **read-only by report, by the composer and by core**. The chat
-  header shows a chip when VOWP reports an owner, and `access: "read_only"`
-  disables the composer. For a VOWP local orchestrator, `spirit-core` now holds
+  header shows a chip when StackSpirit reports an owner, and `access: "read_only"`
+  disables the composer. For a StackSpirit local orchestrator, `spirit-core` now holds
   the writer lease, checks it before every send, and rejects a send unless
   `writer.state === "held"` and `access === "owner"`. The watcher flips the
   session read-only and fences the running turn when another surface takes the
   lease. Setup and engine-backed sessions keep their app-owned path. The
   read-only history in §1 remains true for every session the probe cannot attach.
-- VOWP 0.5.1's `vowp orchestrator attach <NAME> --holder … [--takeover]` is the
+- StackSpirit 0.5.1's `stackspirit orchestrator attach <NAME> --holder … [--takeover]` is the
   only durable writer path for a desktop UI shipped today. It creates a
   `DesktopUi` surface, prints one grant, holds the lease while its stdin stays
   open, heartbeats every 5 s, and releases on EOF. `--takeover` replaces a live
   lease after a 5 s drain when the session has an executor. Ownership is
-  **cooperative**: it changes VOWP's lease row and notifies paired surfaces; it
+  **cooperative**: it changes StackSpirit's lease row and notifies paired surfaces; it
   does not stop a UI that writes to the engine's HTTP API directly.
-- **The topology is the hard limit.** `orchestrator attach` is a **home-side**
-  command and refuses a node-hosted orchestrator. The live Local chat on the
-  owner's Mac uses `vowp agent orchestrator endpoint`, which reports a node-hosted
-  orchestrator and always reports `owner: null` / `access: "read_only"`. VOWP
-  0.5.1 has no `vowp agent orchestrator attach`. Therefore **the current live
-  Local chat cannot use `orchestrator attach`**, and the app must not fake a
-  takeover with `vowp session takeover` or by pretending `access` is owner.
-- The design therefore has two honest deployment shapes:
-  1. **Co-located home-hosted orchestrator** (the app and the VOWP home are on the
-     same machine). `attach` holds the lease and the app can reach the loopback
-     engine. This is the target implemented by Phases 1–4.
-  2. **Node-hosted orchestrator** (today's Mac). No VOWP node-side attach exists;
-     the app stays read-only, shows why, and waits for a VOWP node-side attach
-     (recommended). The deferred engine proxy only enforces an owner; it does not
-     create one, so it is not a substitute.
+- **The topology is the limit, and one more shape is now supported (`ss-237`).**
+  `stackspirit orchestrator attach` is a **home-side** command and still refuses a
+  node-hosted orchestrator, because the home cannot heartbeat a node-local engine.
+  The node-side answer is `stackspirit agent orchestrator attach <NAME> --surface
+  <ID> [--takeover] [--label <TEXT>]`, which runs **on the agent's own machine**,
+  prints one tokenless grant, holds a node-local lease (heartbeat every 5 s) while
+  stdin stays open and releases on EOF or SIGTERM. `spirit-core` uses it only for a
+  **co-located** orchestrator: the endpoint came from this machine's agent, its
+  node is exactly the agent node the app is configured as connected to
+  (`ChatWriterConfig::with_connected_agent`), the loopback URL is usable and the
+  agent attach command exists. A node that is **remote** from the app, or any case
+  where that test fails, stays `node_hosted` and read-only. The app must still not
+  fake a takeover with `stackspirit session takeover` or by pretending `access` is owner.
+- The design therefore has three honest deployment shapes:
+  1. **Co-located home-hosted orchestrator** (the app and the StackSpirit home are on the
+     same machine). `stackspirit orchestrator attach` holds the lease and the app can
+     reach the loopback engine. This is the target implemented by Phases 1–4.
+  2. **Co-located node-hosted orchestrator** (the app and the agent node that runs
+     the orchestrator are on the same machine, for example the owner's Mac with
+     `node: macbook`). `stackspirit agent orchestrator attach` holds a
+     **node-local, cooperative** lease and the app talks to the loopback engine
+     directly with the agent-reported `url`/`auth`: no SSH tunnel, no persisted
+     secret, no token. The lease is not recorded in the home database, so the home
+     and other machines do not see this app as the owner; only surfaces that read
+     the agent's lease file or the agent attach command respect it. `--takeover`
+     replaces a live lease after a 2 s bounded drain and the replaced holder exits
+     on its next check (cooperative; it cannot stop a UI that writes to the engine
+     directly).
+  3. **Remote node-hosted orchestrator** (the node is another machine). No remote
+     attach exists; the app stays read-only, shows why and offers no action. The
+     deferred engine proxy only enforces an owner; it does not create one, so it is
+     not a substitute.
 - The app side is the same wherever a backend exists: one attach child per app
   process per chat session, no token in the renderer or on disk, a lease watcher
   that flips the window read-only when another surface takes over, and a release
@@ -64,24 +81,26 @@ over.
   registration plus exit hook; `ss-173` added the gated Take over/Release UI; and
   `ss-174` added the lease watcher, focus/resume/pre-send checks, turn fencing,
   log backfill, engine-restart reconnection and close/switch/window/quit release.
-- **Remaining gates:** the owner must run the §7.5 real-VOWP checklist on a
-  co-located home, and today's node-hosted deployment still needs either a VOWP
-  node-side attach or an owner-chosen co-located home deployment. Until then the
-  live Local chat stays read-only with no action.
+- **Remaining gates:** the owner must run the §7.5 real-StackSpirit checklist on a
+  co-located home and on a co-located node (`ss-237`). The desktop's production
+  provider must install the writer with `ChatWriterConfig::with_connected_agent`
+  (its construction in `apps/spirit-desktop/src-tauri/src/state.rs` was outside the
+  `ss-237` job); until it does, the live Local chat stays read-only with no action.
+  A remote node-hosted orchestrator stays read-only.
 
 ## 1. Current state
 
 > **Implementation note (2026-11-28):** §1.1–§1.4 record the read-only half as it
 > shipped in `ss-152`/`ss-153` and remain the enforcement history. The writer path
 > these subsections describe as missing is now implemented behind the eligibility
-> probe: a VOWP local orchestrator send requires a held `WriterLease`, and a
+> probe: a StackSpirit local orchestrator send requires a held `WriterLease`, and a
 > lost/replaced lease flips the view read-only. The read-only notice and the
 > node-hosted behavior below still apply wherever the probe cannot attach,
 > including today's node-hosted Local chat.
 
 ### 1.1 The read-only half
 
-The ownership chip and read-only notice are real UI, backed by display-only VOWP
+The ownership chip and read-only notice are real UI, backed by display-only StackSpirit
 metadata:
 
 | Piece | What it does today |
@@ -89,7 +108,7 @@ metadata:
 | `ChatOwnershipView` (`crates/spirit-core/src/engine/chat/model.rs`) | Safe display fields: `kind`, optional `label`, `holder`, `node`, `mode`, `state`, `activity`. No surface id, session id, epoch, lease timestamp or token. |
 | `ChatAccess` (`model.rs`) | `"owner"` or `"read_only"`. The doc comment already says it is cooperative, not enforced. |
 | `ChatSessionView.ownership` / `.access` | Optional owner and optional access on the TypeScript wire (Rust serializes a default `read_only`). An older bridge may omit both; the UI then keeps its old behavior. |
-| Endpoint resolver (`crates/spirit-core/src/engine/chat/endpoint.rs`) | Parses VOWP's `owner` and `access`, keeps only the display subset, drops surface/log identity, epoch and lease timestamps, and treats an absent or unknown `access` as `read_only`. |
+| Endpoint resolver (`crates/spirit-core/src/engine/chat/endpoint.rs`) | Parses StackSpirit's `owner` and `access`, keeps only the display subset, drops surface/log identity, epoch and lease timestamps, and treats an absent or unknown `access` as `read_only`. |
 | `LocalChatProvider` (`crates/spirit-core/src/engine/chat/local.rs`) | Copies the owner and access into the session record and the view. It also keeps the endpoint URL, port, Basic credential and native session id core-only. |
 | `ChatView` (`packages/spirit-ui/src/next/ChatView.tsx`) | Shows the header chip when `ownership` is present. When `access === "read_only"`, shows a calm notice naming the writer, disables the message field and Send, keeps the model picker locked, and changes the placeholder to the read-only reason. The notice deliberately has no button. |
 
@@ -109,15 +128,15 @@ backed by `FleetView.session_owners`. Its **Take over** action calls
 `bridge.sessions.takeoverSession`, which runs:
 
 ```text
-vowp --json session takeover --kind chat --holder stackspirit --node <NODE> <SESSION>
+stackspirit --json session takeover --kind chat --holder stackspirit --node <NODE> <SESSION>
 ```
 
-That command builds a transient `chat` surface, calls VOWP's `takeover_inner`, and
+That command builds a transient `chat` surface, calls StackSpirit's `takeover_inner`, and
 prints a report. It returns **no token and starts no heartbeat**. The lease row is
 written with a token that the caller never receives; it goes stale after 60 s.
 This is a useful one-shot "stop the other surface writing" signal, but it is **not
 a durable writer lease**. It must not be offered as the chat takeover action and
-must not be used to pretend the composer is now writable. Do not use `vowp chat`
+must not be used to pretend the composer is now writable. Do not use `stackspirit chat`
 or `session lease --acquire` as a keeper for a desktop UI either: they create a
 different surface and do not give this app a writer grant it can heartbeat.
 
@@ -131,49 +150,75 @@ The gaps recorded for the pre-writer tree were:
 | Gap | Evidence | Consequence |
 |---|---|---|
 | Core does not check `access` before a turn | `LocalChatProvider::send_turn` validates text, attachment, session and state, but not `record.access` | Any caller that reaches the Tauri command or the bridge directly can still send while the UI says read-only. |
-| No writer lease is held | The app parses an endpoint and writes with the engine credential; it never attaches as a VOWP writer | The app cannot prove it is the owner, cannot release the lease, and cannot tell the difference between "no owner" and "another owner" beyond the display fields. |
+| No writer lease is held | The app parses an endpoint and writes with the engine credential; it never attaches as a StackSpirit writer | The app cannot prove it is the owner, cannot release the lease, and cannot tell the difference between "no owner" and "another owner" beyond the display fields. |
 | The endpoint is not re-checked during a turn | `open_orchestrator` resolves once; the event pump reconnects, not the ownership view | A takeover in another surface may go unnoticed until the chat re-attaches or the next endpoint read. |
-| The direct-engine path bypasses VOWP | The app sends OpenCode HTTP requests with the endpoint credential | VOWP's lease is recorded, not enforced. The deferred loopback engine proxy is the eventual enforcement point. |
+| The direct-engine path bypasses StackSpirit | The app sends OpenCode HTTP requests with the endpoint credential | StackSpirit's lease is recorded, not enforced. The deferred loopback engine proxy is the eventual enforcement point. |
 | The fleet takeover is one-shot | `session takeover` returns no token and starts no keeper | It cannot make this app the durable writer; the lease expires in 60 s. |
-| The agent endpoint never reports an owner | `vowp agent orchestrator endpoint` cannot see the home DB and sets `owner: null`, `access: ReadOnly` | On today's live Mac path the chip has no holder and the composer is disabled even when nobody holds the session. |
+| The agent endpoint never reports an owner | `stackspirit agent orchestrator endpoint` cannot see the home DB and sets `owner: null`, `access: ReadOnly` | On today's live Mac path the chip has no holder and the composer is disabled even when nobody holds the session. |
 
 ### 1.4 The live Local path is node-hosted
 
 The live node-hosted path reads exactly one command:
 
 ```text
-vowp agent orchestrator endpoint <NAME> --json
+stackspirit agent orchestrator endpoint <NAME> --json
 ```
 
-Since `ss-170`, `VowpEndpointResolver` falls back to the home `vowp orchestrator
+Since `ss-170`, `StackspiritEndpointResolver` falls back to the home `stackspirit orchestrator
 endpoint` only when the agent reports no local record; the live Mac path still
 resolves through the agent command above.
 
-The agent command reads the node's own `~/.vowp-agent/orchestrators/<NAME>/` state.
+The agent command reads the node's own `~/.stackspirit-agent/orchestrators/<NAME>/` state.
 Its `endpoint()` builds `OrchestratorEndpoint` with `location: "node"`, then:
 
 - `owner: None` — the agent cannot see the home database;
 - `access: EndpointAccess::ReadOnly` — no caller surface identity;
 - `url`/`auth` from the app's private `service.json`, when the host is live.
 
-So a node-hosted Local session is **always** `read_only` in this tree. That is
+So a node-hosted Local session is `read_only` in this tree **until it is attached** (since `ss-237`, a co-located one can be attached through `stackspirit agent orchestrator attach`; the endpoint command itself is unchanged and still reports `owner: None`). That is
 the live owner's Mac setup verified on 2026-11-19. The current UI therefore
 disables the composer on that path; the read-only half is honest about the lack
 of ownership but does not make the session writable. With `owner: None` and
 `access: read_only`, the notice has no holder and falls back to "Another window";
 that is a safe default, not evidence that a window exists.
 
-VOWP 0.5.1's `orchestrator attach` refuses the same record:
+StackSpirit 0.5.1's `orchestrator attach` refuses the same record:
 
 ```text
 orchestrator <NAME> runs on a node; the home cannot heartbeat a node-local
 engine, so it cannot be attached from here
 ```
 
-There is no `vowp agent orchestrator attach`; `vowp agent orchestrator` has only
-`endpoint`, and that subcommand has no `--surface` option either. A future
-node-side attach would also need a way to report this caller's access. This is the
-gap the rest of this document is careful not to hide.
+Since `ss-237` the agent has `stackspirit agent orchestrator attach` for the
+co-located case (§0). It keeps its lease in `orchestrators/<NAME>/attach-lease.json`
+(0600), not in the home database, and `agent orchestrator endpoint` is unchanged
+(no `--surface`, no owner). A remote node still has no attach: this is the gap the
+rest of this document is careful not to hide.
+
+### 1.5 Continuous orchestrator mirror (ss-240)
+
+- **What is mirrored, and when (ss-240).** While an `opencode` orchestrator runs on a node,
+  the node's agent bridge follows the app's local event stream and sends each completed
+  turn to the home `session_events` as it happens: user messages, assistant messages, tool
+  calls and results, and cost/usage. Each frame carries a stable native id, so the home's
+  `native_events` index makes a restart, a reconnect or a repeated read add nothing. The
+  bridge keeps a cursor and a private spool on the node (bounded, restart-safe, polled from
+  the agent's frame loop; no busy loop). It is best effort: an unreachable home never stops
+  the app or blocks the user's turn. Frames stay in the spool and are sent when the home is
+  back; `stackspirit agent orchestrator doctor` reports `mirror_enabled` and
+  `mirror_lag_secs` (`0` caught up, otherwise seconds since the home last accepted a frame).
+- **One canonical session.** The home `sessions` row of the orchestrator is the session the
+  app talks to: same `session_id`, same node and harness. When the app's native session
+  changes (a project re-home, or a new native session), the bridge appends a note and a
+  `session.executor` attach (reason `rehome` or `native-change`) and the home records the
+  new id in `session_natives`, so the log stays continuous. `stackspirit session show <id>
+  --json` and `stackspirit session export` treat the session like any worker session.
+- **Still local only.** The app's own OpenCode store, partial streaming deltas (only completed
+  messages are mirrored), the service URL and password, local paths (sent as project-relative
+  path refs) and injected secret values (redacted before spooling). A session whose app is
+  not `opencode`, or that has no paired surface, is not mirrored continuously;
+  `stackspirit terminal release` (ss-230) still ingests a terminal-driven session.
+
 
 ## 2. Takeover mechanics
 
@@ -182,7 +227,7 @@ gap the rest of this document is careful not to hide.
 The writer command is:
 
 ```text
-vowp [--home <HOME>] --json orchestrator attach <NAME> \
+stackspirit [--home <HOME>] --json orchestrator attach <NAME> \
   --holder <HOLDER> [--label <LABEL>] [--takeover]
 ```
 
@@ -191,7 +236,7 @@ vowp [--home <HOME>] --json orchestrator attach <NAME> \
 - `--label` is an optional friendly name such as `StackSpirit · <NODE>`. Core
   builds it from safe metadata; the renderer never supplies it.
 - `--takeover` is passed only after the owner has confirmed replacing a live
-  holder. A free or stale session attaches without it.
+  holder. A free session, or one whose owner is an expired job, attaches without it. A *stale interactive* owner is not free: a different surface's plain acquire or `SurfaceAttach` is refused until an explicit takeover or release (ss-278), so a dormant surface re-attaching after Mac sleep cannot silently steal the session. The owner's own surface may refresh its stale lease, and a running `stackspirit mcp --agent-socket` proxy sends an owner-only keepalive about every 20 s (it never acquires or takes over).
 - `--node` is **not** an SSH redirect for `attach`; the CLI consumes it and the
   command works only on a home-hosted orchestrator. Do not pass it.
 - `--json` keeps stdout machine-readable. The grant is printed once on stdout.
@@ -213,12 +258,12 @@ The grant is an `OrchestratorAttach`:
 | `expires_at` | When the lease goes stale if the child stops heartbeating | Diagnostic only; not shown as a countdown and not a token. |
 
 A grant whose `endpoint.access` is not `owner`, whose `owner.session_id` is not
-the expected VOWP session, or whose `endpoint.native_session_id` is not the chat's
+the expected StackSpirit session, or whose `endpoint.native_session_id` is not the chat's
 native session is rejected and released before any write.
 
 ### 2.2 What the lease means
 
-`vowp orchestrator attach` builds a `DesktopUi` surface and calls VOWP's
+`stackspirit orchestrator attach` builds a `DesktopUi` surface and calls StackSpirit's
 `LeaseGuard::acquire` with the optional takeover flag. The lease is the
 one-row-per-session `leases` record:
 
@@ -238,7 +283,7 @@ With a live owner and `--takeover`, `takeover_inner`:
    `ownership_conflict` stop notice;
 5. leaves the old surface able to read (`session tail`, `session resume` without
    takeover, fleet reads and engine GETs);
-6. sends `LeaseRevoked`/`LeaseLost` to a paired agent surface. A `vowp chat`
+6. sends `LeaseRevoked`/`LeaseLost` to a paired agent surface. A `stackspirit chat`
    ingest writer sees `IngestAck::LeaseRevoked` on its next line/heartbeat.
 
 What it does **not** do:
@@ -260,18 +305,18 @@ explicit, never silent.
 
 ### 2.3 Where it runs
 
-| Orchestrator location | Engine endpoint source | VOWP 0.5.1 attach | StackSpirit takeover |
+| Orchestrator location | Engine endpoint source | StackSpirit 0.5.1 attach | StackSpirit takeover |
 |---|---|---|---|
-| Home-hosted, app co-located with the home | `vowp orchestrator endpoint <NAME> --json`, loopback URL/auth | **Yes** | **Yes** — this design |
+| Home-hosted, app co-located with the home | `stackspirit orchestrator endpoint <NAME> --json`, loopback URL/auth | **Yes** | **Yes** — this design |
 | Home-hosted, app remote from the home | Home endpoint + an SSH loopback forward (not approved) or the deferred engine proxy | Yes, but the app cannot reach the loopback engine | **No**; do not hold an unusable lease |
-| Node-hosted on this Mac (today's live Local chat) | `vowp agent orchestrator endpoint <NAME> --json` | **No**; attach refuses; no node-side command | **No**; stay read-only |
+| Node-hosted on this Mac (today's live Local chat) | `stackspirit agent orchestrator endpoint <NAME> --json` | **No**; attach refuses; no node-side command | **No**; stay read-only |
 | Node-hosted on another node | Agent endpoint over a transport that is not part of this design | No | No |
 | Bundled setup engine or engine-backed project fallback | App-owned `EngineSupervisor` | Not applicable; the app is the writer | No; `access` is already `owner` |
 
-The co-located home case needed one transport prerequisite: `VowpEndpointResolver`
+The co-located home case needed one transport prerequisite: `StackspiritEndpointResolver`
 was agent-only and could not resolve a home-hosted record. Phase 1 (`ss-170`)
 added the narrow home fallback — try the agent command first, and only when it
-reports `not_found`/no local record run the home `vowp orchestrator endpoint
+reports `not_found`/no local record run the home `stackspirit orchestrator endpoint
 <NAME> --json` with the same bounded, secret-free environment. It accepts the
 document only when `location` is `home`, `url`/`auth` are live loopback values,
 and the reported native session id is present. A home document with `location:
@@ -283,7 +328,7 @@ real machine that lacks a local home. If the real command would initialize or
 mutate a home directory, require an explicit local-home configuration instead;
 opening a chat must not create a home database as a side effect.
 
-Do not build an SSH attach in this design. Running `vowp orchestrator attach`
+Do not build an SSH attach in this design. Running `stackspirit orchestrator attach`
 over SSH to the home would hold a lease that the app cannot use without the
 deferred proxy or forward, and it would create a long-lived SSH control channel
 the owner has not approved. If a later Server transport lands, the same manager
@@ -295,23 +340,23 @@ The child is owned by `spirit-core`, never by the renderer, and is spawned with
 argv only (no shell):
 
 ```text
-vowp --json orchestrator attach <NAME> --holder stackspirit [--label <LABEL>] [--takeover]
+stackspirit --json orchestrator attach <NAME> --holder stackspirit [--label <LABEL>] [--takeover]
 ```
 
 The process contract:
 
 | Aspect | Rule |
 |---|---|
-| Binary | The same local VOWP resolver as the endpoint read (`resolve_local_engine_binary`/the app's configured local VOWP path). Never a renderer-supplied path and never a different binary per action. |
-| Environment | The same minimal allow-list as the endpoint resolver: `PATH` plus the VOWP home/agent variables the command needs. No provider keys, `OPENCODE_AUTH_CONTENT`, tokens or `.env` values. |
+| Binary | The same local StackSpirit resolver as the endpoint read (`resolve_local_engine_binary`/the app's configured local StackSpirit path). Never a renderer-supplied path and never a different binary per action. |
+| Environment | The same minimal allow-list as the endpoint resolver: `PATH` plus the StackSpirit home/agent variables the command needs. No provider keys, `OPENCODE_AUTH_CONTENT`, tokens or `.env` values. |
 | stdin | Piped and **held open**. Never written to. EOF is the release signal. |
-| stdout | Piped. Read **one complete JSON document** (VOWP pretty-prints `--json`), up to 64 KiB, with the attach timeout; parse exactly one value and ignore trailing whitespace. Do not read until EOF: the child keeps stdout open while it waits on stdin. The grant is never logged. |
+| stdout | Piped. Read **one complete JSON document** (StackSpirit pretty-prints `--json`), up to 64 KiB, with the attach timeout; parse exactly one value and ignore trailing whitespace. Do not read until EOF: the child keeps stdout open while it waits on stdin. The grant is never logged. |
 | Failure output | For a runtime failure after argv parses, a failed `--json` run prints an `{"error": {…}}` document on stdout and exits nonzero; an unknown command or usage error is stderr plus exit 2. Read only the exit class and `error.kind` to classify; never render `message` or `hint` verbatim (they can contain a path or host). A `conflict` maps to `chat_takeover_conflict`; an unknown/missing command maps to `chat_takeover_unsupported`; everything else maps to `chat_takeover_failed` or `chat_takeover_unavailable`. |
 | stderr | Piped to a bounded, redacted buffer (200 lines, 1,000 characters). The hold/release notices are safe; raw failures are mapped to typed errors and never shown verbatim. |
 | Child lifetime | Exactly the attach. No `--detach`, no keeper, no second process. |
 | Release | Drop stdin → wait up to 3 s → SIGKILL → wait up to 1 s. The child's `AttachGuard`/`LeaseGuard` drop also releases the row. The in-flight `Drop` path waits up to 5 s before forcing, then reaps in the background. |
 | Unexpected exit | Clear the writer state, mark the view `lost`, and do not auto-retry. The lease may remain until the 60 s stale window. |
-| Timeouts | Probe 3 s; attach a hard 15 s (`ATTACH_TIMEOUT`, which already covers VOWP's own drain of a running turn); release 3 s; lease watch 5 s per check. The Tauri attach/ensure command adds a 15 s per-step bound (`chat_takeover_failed`: "the takeover did not answer within 15 seconds", hint: nothing changed, check that the local agent is running, then try Take over again). |
+| Timeouts | Probe 3 s; attach a hard 15 s (`ATTACH_TIMEOUT`, which already covers StackSpirit's own drain of a running turn); release 3 s; lease watch 5 s per check. The Tauri attach/ensure command adds a 15 s per-step bound (`chat_takeover_failed`: "the takeover did not answer within 15 seconds", hint: nothing changed, check that the local agent is running, then try Take over again). |
 | Concurrency | One `WriterLease` per app process per `ChatSessionId`, behind an async mutex. A second `take_over` returns the in-flight state or the same held view; it never spawns a second child. |
 
 The parent parses the grant into a core-only `ValidatedGrant` and then **does not
@@ -321,11 +366,11 @@ review asks for a parent-side copy, it must be `Zeroizing<String>` with no
 `Debug`, `Serialize` or `Clone` leak; the first implementation does not need one.
 
 Use a dedicated spawn/parse path for attach. Do not route it through a generic
-VOWP command runner that captures stdout for logs, errors or diagnostics; the
+StackSpirit command runner that captures stdout for logs, errors or diagnostics; the
 grant line is the one command output that must never enter a shared buffer.
 
 StackSpirit chooses **one writer surface per app process per chat session** for
-the first release, not one per window. VOWP's design leaves window granularity
+the first release, not one per window. StackSpirit's design leaves window granularity
 open (its Q9); a second StackSpirit window shares the process writer or is
 read-only, and a second app process must take over explicitly. This avoids two
 `DesktopUi` surfaces fighting over one session inside one app.
@@ -336,7 +381,7 @@ The attach child cannot tell the app that another surface replaced the lease.
 The app must poll the authoritative endpoint document:
 
 ```text
-vowp [--home <HOME>] --json orchestrator endpoint <NAME> --surface <SURFACE_ID>
+stackspirit [--home <HOME>] --json orchestrator endpoint <NAME> --surface <SURFACE_ID>
 ```
 
 The rules:
@@ -376,14 +421,14 @@ writing until the deferred proxy lands.
 | Home restart / DB unavailable | The watcher fails; two consecutive failures release the child and show read-only. The lease row persists and ages naturally. |
 | Another surface takes over | The watcher sees `read_only`; release the child, mark `lost`, disable the composer, and show the new owner. A running turn may have been drained/interrupted; do not claim it was stopped. |
 | Duplicate Take over (same app) | The mutex returns the in-flight/held state; no second child, no second surface. |
-| Duplicate Take over (second app) | VOWP's `--takeover` replaces the lease; the first app's watcher flips it read-only on its next check. The second app is the new writer. |
+| Duplicate Take over (second app) | StackSpirit's `--takeover` replaces the lease; the first app's watcher flips it read-only on its next check. The second app is the new writer. |
 | Release while a turn is running | Release is not Stop. The lease is freed; the turn may continue on the engine. Copy must say so. Use Stop first to abort the turn. |
 
 The manager's `Drop` is a safety net, not the primary path. It must not block the
 async runtime; use a blocking reaper or `spawn_blocking`.
 
 The 3 s release budget applies to a child that is already `Held`. A child still in
-`Attaching` may be inside VOWP's short drain of a running turn and has not reached the stdin
+`Attaching` may be inside StackSpirit's short drain of a running turn and has not reached the stdin
 read yet. Close stdin, wait up to 6 s for the grant/release, then force. Closing
 stdout or exiting the app feeds the child an EPIPE, and its guard drop still
 releases; a forced kill during the drain can leave the new lease recorded until
@@ -402,11 +447,11 @@ Held --release--> Releasing --> Unavailable
 Held --watch/child exit--> Lost { reason } --probe--> Available
 ```
 
-Safe reasons (never raw VOWP text):
+Safe reasons (never raw StackSpirit text):
 
 ```text
 node_hosted
-vowp_too_old
+stackspirit_too_old
 not_home
 orchestrator_stopped
 attach_refused
@@ -440,7 +485,7 @@ export type ChatWriterState =
 
 export type ChatWriterReason =
   | "node_hosted"
-  | "vowp_too_old"
+  | "stackspirit_too_old"
   | "not_home"
   | "orchestrator_stopped"
   | "attach_refused"
@@ -494,14 +539,14 @@ Typed errors, all safe to show through the existing error card:
 
 | Code | When |
 |---|---|
-| `chat_takeover_unsupported` | The installed VOWP has no `orchestrator attach` command. |
-| `chat_takeover_unavailable` | Node-hosted, not co-located, orchestrator stopped, no live endpoint, or VOWP refused the attach. |
+| `chat_takeover_unsupported` | The installed StackSpirit has no `orchestrator attach` command. |
+| `chat_takeover_unavailable` | Node-hosted, not co-located, orchestrator stopped, no live endpoint, or StackSpirit refused the attach. |
 | `chat_takeover_conflict` | A live owner appeared between the probe and the attach and `--takeover` was not confirmed. |
 | `chat_takeover_failed` | Spawn, grant parse, validation or timeout failed. |
 | `chat_writer_lost` | The lease was replaced or disappeared while held. |
 | `chat_read_only` | A send was attempted while this app does not hold the writer lease. |
-| `chat_not_mirrored` | The grant named another VOWP session or native OpenCode session. |
-| `harness_not_wired` | The chat is app-owned (`setup` or an engine-backed project) and has no VOWP writer harness. |
+| `chat_not_mirrored` | The grant named another StackSpirit session or native OpenCode session. |
+| `harness_not_wired` | The chat is app-owned (`setup` or an engine-backed project) and has no StackSpirit writer harness. |
 | `chat_gated` | The command adapter saw a non-local or server-gated session. |
 
 ## 3. Token handling
@@ -528,7 +573,7 @@ Rules:
    line, error string, panic message, Tauri event or DOM node. The inner grant
    type gets a custom `Debug` that prints `"[redacted]"`; the public view has no
    field for it.
-4. **No token in the engine request.** The lease token is VOWP's, not OpenCode's.
+4. **No token in the engine request.** The lease token is StackSpirit's, not OpenCode's.
    Sending it as a bearer/Basic credential would be wrong and would leak it to the
    engine. Only the endpoint `auth` goes on HTTP requests.
 5. **Reissue is a new token.** Release, crash, sleep past the stale window or a
@@ -560,7 +605,7 @@ The action is available only when all of these hold:
 |---|---|
 | `session` is `global` or `project:<name>` | `setup` is app-owned; takeover is not a concept. |
 | The session is not `engine_backed` | The project fallback runs on the bundled engine; the app is the writer. |
-| The endpoint is a VOWP local orchestrator, not the bundled engine or a server-gated transport | There is no lease to take on the bundled engine, and Server chat is out of scope. |
+| The endpoint is a StackSpirit local orchestrator, not the bundled engine or a server-gated transport | There is no lease to take on the bundled engine, and Server chat is out of scope. |
 | The chat is attached and has a native session id | Takeover never creates or guesses a native session. |
 | `writer.state === "available"`, or the host capability says the click can ensure it | The probe found a co-located home-hosted orchestrator and the `attach` command, or the only gap is a stopped local agent or an unpaired Mac that the explicit click can fix (below). |
 | `writer.state` is not `attaching`/`releasing` | No duplicate action while a transition is in flight. |
@@ -568,7 +613,7 @@ The action is available only when all of these hold:
 The action is **absent** when the writer state is unavailable and the click cannot
 ensure it. The read-only notice stays, with one extra safe reason line and no dead
 button. This is the honest fallback for a node-hosted session (`node_hosted`), an
-older VOWP (`vowp_too_old`), or a stopped orchestrator.
+older StackSpirit (`stackspirit_too_old`), or a stopped orchestrator.
 
 **One-click ensure (`ss-212`).** The action may also be offered when the local
 agent is stopped or this Mac is unpaired, provided the host capability
@@ -659,7 +704,7 @@ After a successful takeover:
   turn may have been interrupted." Do not show a fake completion or a fake error.
 - The chat log is re-read from `GET /session/{id}/message` before the first send,
   because the endpoint may have changed and a drained turn may have written a
-  final message. The VOWP takeover note lives in the VOWP session log, not the
+  final message. The StackSpirit takeover note lives in the StackSpirit session log, not the
   OpenCode message log.
 
 ### 4.4 What the previous writer sees
@@ -667,12 +712,12 @@ After a successful takeover:
 | Previous writer | What it sees |
 |---|---|
 | Another StackSpirit window/process | Its lease watcher polls the endpoint, sees `read_only`, releases its child, disables the composer, and shows the new owner plus "Another surface took this session over." If it was streaming, it marks the turn `ownership_lost`, keeps the partial text and ignores a late response for that turn. |
-| A paired VOWP agent surface (OpenCode/Claude Code/CLI through the gateway) | VOWP sends `LeaseRevoked`/`LeaseLost`; its ingest writer refuses further lines and receives the `ownership_conflict` stop notice. The app does not see these frames. |
-| A `vowp chat` live guard | Its next ingest/heartbeat sees the token mismatch (`IngestAck::LeaseRevoked`) and the guard becomes read-only. |
+| A paired StackSpirit agent surface (OpenCode/Claude Code/CLI through the gateway) | StackSpirit sends `LeaseRevoked`/`LeaseLost`; its ingest writer refuses further lines and receives the `ownership_conflict` stop notice. The app does not see these frames. |
+| A `stackspirit chat` live guard | Its next ingest/heartbeat sees the token mismatch (`IngestAck::LeaseRevoked`) and the guard becomes read-only. |
 | An OpenCode window or any raw HTTP client | **May keep writing.** The lease row changed, but the engine credential and HTTP connection did not. The proxy is deferred. The app must not claim it stopped this writer. |
 
-The takeover note is appended to the VOWP session log. It is visible through
-`vowp session tail`/`session show`; it is not automatically a chat message. The
+The takeover note is appended to the StackSpirit session log. It is visible through
+`stackspirit session tail`/`session show`; it is not automatically a chat message. The
 app may show its own local notice, but it must not invent a log entry.
 
 ### 4.5 Releasing
@@ -680,7 +725,7 @@ app may show its own local notice, but it must not invent a log entry.
 The writer has an explicit **Release** action in the ownership area while
 `writer.state === "held"`. It is not the same as Stop.
 
-- Release drops stdin, waits for the child to exit, releases the VOWP lease and
+- Release drops stdin, waits for the child to exit, releases the StackSpirit lease and
   returns the view to `available`/read-only. The composer disables.
 - If a turn is streaming, the turn keeps running on the engine. The confirmation
   for Release says: "The current turn keeps running on the orchestrator. Release
@@ -708,12 +753,12 @@ The writer has an explicit **Release** action in the ownership area while
 ### 4.7 What the UI must not do
 
 - Do not reuse `OwnershipBanner` or `bridge.sessions.takeoverSession` for chat
-  takeover. That is the one-shot `vowp session takeover` path and does not hold a
+  takeover. That is the one-shot `stackspirit session takeover` path and does not hold a
   lease. If both controls would be visible on a `global`/`project` chat, hide the
   fleet banner's action there or label it as a different operation; do not show
   two "Take over" buttons with different meanings.
 - Do not enable the composer because `access === "owner"` alone. Require
-  `writer.state === "held"` for a VOWP orchestrator session.
+  `writer.state === "held"` for a StackSpirit orchestrator session.
 - Do not auto-retry a failed takeover. A conflict means someone else won; show
   the new holder and let the owner decide again.
 - Do not auto-attach, start the local agent or pair on view open, focus or
@@ -721,22 +766,22 @@ The writer has an explicit **Release** action in the ownership area while
   is the consent.
 - Do not claim a raw OpenCode window or any direct-engine writer was stopped,
   fenced or made read-only. It was not, until the proxy lands.
-- Do not show a Take over button on a node-hosted or older-VOWP session where
-  VOWP cannot attach; show the reason and keep the composer disabled.
+- Do not show a Take over button on a node-hosted or older-StackSpirit session where
+  StackSpirit cannot attach; show the reason and keep the composer disabled.
 
 ## 5. Failure modes
 
 | Failure | Detection | What the user sees | Recovery |
 |---|---|---|---|
-| Attach refused: a live owner exists and no `--takeover` was confirmed | The child exits nonzero; VOWP's typed conflict names the holder | "Someone started writing while you were deciding." The new holder is named; no write. The action remains available. | Refresh the view, confirm again if the user still wants it. No retry loop. |
-| Attach refused: VOWP has no `orchestrator attach` | Probe of the command fails; the child never spawns | `writer.state = unavailable`, reason `vowp_too_old`; read-only notice. | Upgrade VOWP to 0.5.1+; no fake. |
-| Node-hosted orchestrator | The endpoint reports `location: "node"` or the agent endpoint is the only source | `writer.state = unavailable`, reason `node_hosted`; read-only notice explains VOWP 0.5.1 can only attach a home-hosted orchestrator. | Wait for a VOWP node-side attach (recommended) or use the co-located home deployment. Do **not** call `session takeover` as a workaround. |
+| Attach refused: a live owner exists and no `--takeover` was confirmed | The child exits nonzero; StackSpirit's typed conflict names the holder | "Someone started writing while you were deciding." The new holder is named; no write. The action remains available. | Refresh the view, confirm again if the user still wants it. No retry loop. |
+| Attach refused: StackSpirit has no `orchestrator attach` | Probe of the command fails; the child never spawns | `writer.state = unavailable`, reason `stackspirit_too_old`; read-only notice. | Upgrade StackSpirit to 0.5.1+; no fake. |
+| Node-hosted orchestrator | The endpoint reports `location: "node"` or the agent endpoint is the only source | `writer.state = unavailable`, reason `node_hosted`; read-only notice explains StackSpirit 0.5.1 can only attach a home-hosted orchestrator. | Wait for a StackSpirit node-side attach (recommended) or use the co-located home deployment. Do **not** call `session takeover` as a workaround. |
 | Unpaired Mac (`not_home`) that the click can ensure | `sessions.takeoverCapability` says the click can ensure it | The action reads "Pair this Mac"; the click runs `sessions.ensureTakeover`, which pairs once host-side (one-time code issued and redeemed there) and then acquires the lease. | Click once. No code, token or path is shown. |
 | Local agent stopped that the click can ensure | `sessions.takeoverCapability` says the click can ensure it | The reason is shown with the same one-click action ("Take over"); the click starts the agent, then attaches. | Click once; nothing starts before the click. |
-| App not on the VOWP home / remote home, and the click cannot ensure it | The home endpoint probe fails or returns no live loopback endpoint | `unavailable`, reason `not_home`; read-only, no action. | Run the app on the home; remote home chat is the deferred proxy/forward, not this design. |
+| App not on the StackSpirit home / remote home, and the click cannot ensure it | The home endpoint probe fails or returns no live loopback endpoint | `unavailable`, reason `not_home`; read-only, no action. | Run the app on the home; remote home chat is the deferred proxy/forward, not this design. |
 | Orchestrator stopped | Endpoint `state` is stopped/degraded or `url`/`auth` are null | `unavailable`, reason `orchestrator_stopped`; offer the existing Resume action if available. A stopped *orchestrator* is not a stopped local agent: one-click ensure does not resume it. | Resume the orchestrator, refresh, then Take over. `ss-213` only makes Resume re-home a stale stopped node card; see [`docs/RELEASE-D6.md`](RELEASE-D6.md) ("Resume and stale node cards"). |
 | Node unreachable (another node) | The agent endpoint command fails | A typed `chat_not_configured`/`chat_gated` from the existing transport; no takeover control. | Restore the node/agent; this design does not add a remote transport. |
-| Attach timeout / hung child | 15 s without a grant (attach budget; the Tauri step bound is also 15 s) | `chat_takeover_failed` with actionable copy (nothing changed; check the local agent, then try again); the child is reaped best-effort. | Retry once. If VOWP recorded a lease, it clears within 60 s; say so, do not promise immediate freedom. |
+| Attach timeout / hung child | 15 s without a grant (attach budget; the Tauri step bound is also 15 s) | `chat_takeover_failed` with actionable copy (nothing changed; check the local agent, then try again); the child is reaped best-effort. | Retry once. If StackSpirit recorded a lease, it clears within 60 s; say so, do not promise immediate freedom. |
 | Child exits before/after the grant | Wait task observes the exit | `lost` if a grant was held; `failed` if not. The composer disables. | Take over again; a new grant/token. |
 | Lease revoked mid-turn | 15 s watcher, focus, resume or pre-send check sees `read_only` | `lost`; the current turn is marked "may have been stopped"; the new owner is named. | Stay read-only; the new writer controls the session. Do not abort the new owner's turn. |
 | Another window takes over while idle | Same watcher | `lost`; read-only notice. | Explicitly take over again if desired. |
@@ -750,11 +795,11 @@ The writer has an explicit **Release** action in the ownership area while
 | A direct-engine writer keeps writing | The app cannot detect it through the lease | The app still shows itself as owner; the other window may also write. | This is the known cooperative limit. The proxy is the fix; do not claim otherwise. |
 | Session id mismatch between the grant and the chat | Grant validation | `chat_takeover_failed` or `chat_not_mirrored`; no write. | Release; re-resolve the orchestrator and native session; do not attach another log. |
 | Stale owner row from a dead StackSpirit | `ownership.state` is stale, or attach without `--takeover` replaces it | "The previous writer left; this will replace a stale lease." | Attach without `--takeover` (or with it if the row still looks live); a new token. |
-| Older bridge / VOWP without the fields | `writer` absent, `access` absent | Today's exact behavior: no chip action, composer as before. | Upgrade; no fake. |
+| Older bridge / StackSpirit without the fields | `writer` absent, `access` absent | Today's exact behavior: no chip action, composer as before. | Upgrade; no fake. |
 | Token leak attempt | A test plants a canary in the fake grant | The test fails if the canary appears in a view, log, error, event, file or DOM. | Fix the leak; never ship. |
 
 The honest read-only fallback is the same in every unavailable case: keep the
-session readable, show the owner if VOWP reports one, disable the composer, and
+session readable, show the owner if StackSpirit reports one, disable the composer, and
 say why takeover is not available. No fallback ever sets `access` to owner or
 fabricates a writer.
 
@@ -766,9 +811,9 @@ verified.
 
 | Phase | Status | Scope | One-line acceptance | Main files/tests |
 |---|---|---|---|---|
-| **1** | Shipped (`ss-170`) | Core attach manager, capability probe, home endpoint fallback, fake CLI | "A fake `vowp` child prints one grant and holds stdin; the manager reports `held` with a redacted view, rejects duplicate attach, releases on drop, and no fake token appears in any Debug, view, log, error or file." | `writer.rs`, `endpoint.rs`, `local.rs`, `model.rs`; `chat_writer.rs`, `fixtures/fake-vowp/` |
+| **1** | Shipped (`ss-170`) | Core attach manager, capability probe, home endpoint fallback, fake CLI | "A fake `stackspirit` child prints one grant and holds stdin; the manager reports `held` with a redacted view, rejects duplicate attach, releases on drop, and no fake token appears in any Debug, view, log, error or file." | `writer.rs`, `endpoint.rs`, `local.rs`, `model.rs`; `chat_writer.rs`, `fixtures/fake-stackspirit/` |
 | **2** | Shipped (`ss-171`) | Tauri commands + bridge + wire | "`chat_take_over`/`chat_release_writer` return a safe `ChatSessionView` and never a token, surface id or endpoint; the bridge methods are optional and Mock/Web behavior is explicit." | `commands/chat.rs`, `state.rs`, `lib.rs`; `TauriBridge.ts`, `SpiritBridge.ts`, `wire.ts`, `MockBridge.ts`; `chatWriterBridge.test.tsx` |
-| **3** | Shipped (`ss-173`) | UI action, confirmation, chip/state, read-only fallback | "On a supported co-located home-hosted session a read-only window shows Take over, the dialog names the holder, a successful attach enables the composer and shows the writer chip; on a node-hosted or older VOWP session the action is absent with the honest reason." | `ChatView.tsx`, `theme.css`; `chatTakeover.test.tsx`, `next-shell.spec.ts` |
+| **3** | Shipped (`ss-173`) | UI action, confirmation, chip/state, read-only fallback | "On a supported co-located home-hosted session a read-only window shows Take over, the dialog names the holder, a successful attach enables the composer and shows the writer chip; on a node-hosted or older StackSpirit session the action is absent with the honest reason." | `ChatView.tsx`, `theme.css`; `chatTakeover.test.tsx`, `next-shell.spec.ts` |
 | **4** | Shipped (`ss-174`) | Release, quit, sleep, reconnect, previous-writer loss | "Closing the chat/window, quitting, sleeping past the stale window or losing the lease releases or reaps the child, flips the view read-only within one watch interval, and never claims a turn was stopped." | `writer.rs`, `local.rs`, `state.rs`, `lib.rs`, `ChatView.tsx`; `chat_writer_lifecycle.rs`, `chat-takeover.spec.ts` |
 
 ### Phase 1 — core attach manager with a fake CLI (shipped, `ss-170`)
@@ -786,19 +831,19 @@ Shipped scope:
   `watcher` and `Drop`.
 - The exact attach child contract from §2.4: argv-only spawn, held stdin, bounded
   stdout/stderr, grant validation, token drop, graceful release, typed errors.
-- The capability probe: `vowp orchestrator attach` command presence, co-located
+- The capability probe: `stackspirit orchestrator attach` command presence, co-located
   home endpoint, live loopback `url`/`auth`, matching native session, matching
-  VOWP session id. The probe does not spawn an attach.
+  StackSpirit session id. The probe does not spawn an attach.
 - The narrow home endpoint fallback in `endpoint.rs`: agent command first, home
-  `vowp orchestrator endpoint` only when the agent has no local record; accept
+  `stackspirit orchestrator endpoint` only when the agent has no local record; accept
   `location: home` with loopback URL/auth and a native id. Reject `location: node`
   metadata as a transport.
-- The core `send_turn` rule: a VOWP orchestrator session may send only when
+- The core `send_turn` rule: a StackSpirit orchestrator session may send only when
   `writer.state === "held"` and `access === "owner"`. Setup and engine-backed
   sessions keep their app-owned path. This closed the pre-writer bypass.
 - The `ChatWriterView` field on `ChatSessionView` with only the safe state/reason
   booleans.
-- A hermetic fake `vowp` child and the state-machine/token tests in §7.
+- A hermetic fake `stackspirit` child and the state-machine/token tests in §7.
 
 Main files/tests:
 
@@ -809,7 +854,7 @@ crates/spirit-core/src/engine/chat/model.rs               (safe view only)
 crates/spirit-core/src/engine/chat/endpoint.rs            (home fallback + probe)
 crates/spirit-core/src/engine/chat/local.rs               (send gate + wiring)
 crates/spirit-core/tests/chat_writer.rs                   (new)
-crates/spirit-core/tests/fixtures/fake-vowp/              (new)
+crates/spirit-core/tests/fixtures/fake-stackspirit/              (new)
 ```
 
 Phase 1 did not add a Tauri command or a UI control. The fake CLI is still the
@@ -916,18 +961,18 @@ apps/spirit-desktop/e2e/chat-takeover.spec.ts              (new, fake bridge)
 
 ## 7. Test strategy
 
-### 7.1 The hermetic fake `vowp`
+### 7.1 The hermetic fake `stackspirit`
 
-`crates/spirit-core/tests/fixtures/fake-vowp/` holds one small executable (or a
+`crates/spirit-core/tests/fixtures/fake-stackspirit/` holds one small executable (or a
 shell/Rust helper) that is invoked through a temp `PATH`. It must never call the
-real `vowp`, the network, `~/.vowp`, `~/.vowp-agent`, the keychain or an engine.
+real `stackspirit`, the network, `~/.stackspirit`, `~/.stackspirit-agent`, the keychain or an engine.
 
 Modes, selected by an environment variable or argv:
 
 | Mode | Behavior |
 |---|---|
 | `attach-grant` | Print a valid, pretty-printed grant with a canary token and a loopback URL/auth; write a "holding" stderr line; read stdin until EOF; write a release marker; exit 0. |
-| `attach-conflict` | Exit nonzero with a VOWP-shaped conflict naming the holder; no lease. |
+| `attach-conflict` | Exit nonzero with a StackSpirit-shaped conflict naming the holder; no lease. |
 | `attach-node` | Exit nonzero with the home-only refusal. |
 | `attach-hang` | Print nothing, sleep past the test timeout. |
 | `attach-crash` | Print a grant, then exit 1 without waiting for stdin. |
@@ -967,7 +1012,7 @@ manager struct and the bridge.
 At minimum:
 
 - probe: available for a co-located home-hosted document; `node_hosted` for an
-  agent document; `vowp_too_old` for a missing command; `orchestrator_stopped`
+  agent document; `stackspirit_too_old` for a missing command; `orchestrator_stopped`
   and `not_home` for the matching documents;
 - `take_over`: free attach without `--takeover`; live owner after confirmation
   with `--takeover`; duplicate call returns the held view and spawns once;
@@ -995,7 +1040,7 @@ At minimum:
   side effect (no attach, start or pair on open/focus/reconnect); `ensureTakeover`
   runs only on the click, starts a stopped local agent and pairs an unpaired Mac
   before attaching; the button reads "Pair this Mac" when unpaired and "Take over"
-  otherwise; `node_hosted` and `vowp_too_old` still show no action; no pairing
+  otherwise; `node_hosted` and `stackspirit_too_old` still show no action; no pairing
   code, token, URL, port, native id or path appears in results, events, logs or DOM.
 - Confirmation: with a live local lease, or with only a fleet-reported foreign owner
   (OpenCode on another machine), `requestTakeOver` opens the replace dialog naming
@@ -1008,18 +1053,18 @@ At minimum:
 - Existing ownership tests (`chatOwnership.test.tsx`) stay green: an older bridge
   with no `writer` keeps the current chip/notice behavior.
 
-### 7.5 Real VOWP checks (owner-run)
+### 7.5 Real StackSpirit checks (owner-run)
 
 These cannot run in CI and must not use a paid model automatically. They need a
-co-located VOWP home with a live home-hosted opencode orchestrator and a second
-writer surface (a second StackSpirit window, `vowp chat`, or a paired agent
+co-located StackSpirit home with a live home-hosted opencode orchestrator and a second
+writer surface (a second StackSpirit window, `stackspirit chat`, or a paired agent
 surface). Use placeholders in the report; never record a URL, port, password,
 token, native id or real hostname.
 
 | Check | Why it needs the real home |
 |---|---|
-| `vowp orchestrator attach` prints one grant and holds until EOF | The real CLI and DB are the contract; the fake cannot prove the grant shape. |
-| `vowp session lease <SESSION>` names the DesktopUi surface while held | Confirms the surface kind, holder and heartbeat. |
+| `stackspirit orchestrator attach` prints one grant and holds until EOF | The real CLI and DB are the contract; the fake cannot prove the grant shape. |
+| `stackspirit session lease <SESSION>` names the DesktopUi surface while held | Confirms the surface kind, holder and heartbeat. |
 | A second writer without `--takeover` is refused with the holder name | Confirms the live-owner conflict text/exit class. |
 | A second writer with `--takeover` replaces the lease; the first app flips read-only within one watch interval | Confirms the watch and the 60 s/5 s semantics end to end. |
 | Closing the app releases within seconds; `session lease` shows no owner | Confirms the stdin EOF/release path on the real OS. |
@@ -1040,12 +1085,12 @@ node scripts/verify-session-takeover.mjs --help
 ```
 
 `--check` runs repository-only static checks for the shipped writer core, the
-hermetic fake-`vowp` tests and fixtures, the Tauri commands and registration, the
+hermetic fake-`stackspirit` tests and fixtures, the Tauri commands and registration, the
 bridge wire types and optional methods, the gated Take over UI and the takeover
 e2e spec, then prints the fixed checklist above. `--checklist` prints the checklist
 alone; `--help` prints usage. The script is inert: it never imports
-`node:child_process`, spawns `vowp`, the app, an engine or a shell, opens a socket,
-or reads `.env`, the keychain, `~/.vowp*`, app data, tokens or server profiles. It
+`node:child_process`, spawns `stackspirit`, the app, an engine or a shell, opens a socket,
+or reads `.env`, the keychain, `~/.stackspirit*`, app data, tokens or server profiles. It
 only reads repository files. Exit codes are 0 when every static check passes or the
 checklist/help is printed, 1 when a required repository file or symbol is missing,
 and 2 on a usage error.
@@ -1055,9 +1100,9 @@ make takeover live on a node-hosted deployment.
 
 ### 7.6 CI rules
 
-- No network, real `vowp`, real engine, keychain, `~/.vowp`, `~/.vowp-agent` or
+- No network, real `stackspirit`, real engine, keychain, `~/.stackspirit`, `~/.stackspirit-agent` or
   paid model call.
-- Fake CLI only; temp `HOME`/`VOWP_HOME`/`PATH`; no real app-data tree.
+- Fake CLI only; temp `HOME`/`STACKSPIRIT_HOME`/`PATH`; no real app-data tree.
 - Fixtures use placeholders and synthetic canaries.
 - `node scripts/check-doc-links.mjs` and
   `bash scripts/check-public-readiness.sh` stay green.
@@ -1067,15 +1112,15 @@ make takeover live on a node-hosted deployment.
 ## 7.7 Cross-surface verification checklist (ss-219)
 
 Run on 2026-11-29 with `scripts/verify-cross-surface.sh [stage1|stage2|stage3|workspace|all]`.
-Every test is hermetic (temp dirs, fake clocks, fake adapters, fake `vowp`); nothing
-reads `.env`, the keychain or `~/.vowp*`, opens a real server profile, or touches the
+Every test is hermetic (temp dirs, fake clocks, fake adapters, fake `stackspirit`); nothing
+reads `.env`, the keychain or `~/.stackspirit*`, opens a real server profile, or touches the
 live global orchestrator session. This is automated evidence, not the owner-run §7.5
 check against a live home.
 
 | Stage | What is verified | Command | Result |
 |---|---|---|---|
-| 1. VPS <-> VPS | An isolated project orchestrator moves Home surface A -> B -> A with atomic DB epoch fencing (the stale writer is rejected) and the Universal Session transcript is kept | `cargo test -p vowp-core --test universal_session_e2e` (`vps_surface_a_to_b_and_back_fences_writers_and_keeps_transcript`) | pass |
-| 2. Local <-> Local | Several paired surfaces resolve to the most recent one instead of `surface_ambiguous`; the opencode binary resolves from user and bundle dirs under a minimal launchd `PATH` (no `spawn_failed`); the capability check honors app search dirs | `cargo test -p vowp-agent --test orchestrator` (36) and `--lib orchestrator` (11) | pass |
+| 1. VPS <-> VPS | An isolated project orchestrator moves Home surface A -> B -> A with atomic DB epoch fencing (the stale writer is rejected) and the Universal Session transcript is kept | `cargo test -p stackspirit-core --test universal_session_e2e` (`vps_surface_a_to_b_and_back_fences_writers_and_keeps_transcript`) | pass |
+| 2. Local <-> Local | Several paired surfaces resolve to the most recent one instead of `surface_ambiguous`; the opencode binary resolves from user and bundle dirs under a minimal launchd `PATH` (no `spawn_failed`); the capability check honors app search dirs | `cargo test -p stackspirit-agent --test orchestrator` (36) and `--lib orchestrator` (11) | pass |
 | 3. Local <-> VPS <-> Local | Home -> Local Desktop take over -> back to Home switches surface cleanly; one Take over action, display-only surface badge | `cargo test -p spirit-core --test chat_writer` (27, incl. `a_local_takeover_then_hand_back_to_home_switches_surface_cleanly`); vitest `chatTakeover`, `ownershipBanner` (20) | pass |
 | Workspace | runtime `cargo test --workspace` (3144 passed across the run's cargo suites, 0 failed); `cargo test -p spirit-core`; spirit-ui vitest (71 files, 655 tests); spirit-desktop typecheck and vitest (10 files, 25 tests) | `scripts/verify-cross-surface.sh workspace` | pass |
 
@@ -1098,12 +1143,12 @@ Checklist:
   writer is still possible until that slice lands.
 - It does not add a node-side attach or an SSH attach. A node-hosted Local session
   stays read-only in this design.
-- It does not use `vowp session takeover` as the chat writer path; that command
+- It does not use `stackspirit session takeover` as the chat writer path; that command
   has no durable token/heartbeat.
 - It does not auto-take-over on open, on focus, on reconnect or after sleep.
 - It does not persist, log or render the lease token, surface id, epoch or lease
   timestamps.
-- It does not change the VOWP durable-log rule, the OpenCode HTTP/SSE contract,
+- It does not change the StackSpirit durable-log rule, the OpenCode HTTP/SSE contract,
   the server-chat gate or the renderer security boundary.
 - It does not rotate the engine password or stop the OpenCode window.
 - It does not promise a clean release after a crash; it promises no intentional
@@ -1114,21 +1159,21 @@ Checklist:
 ## 9. Owner dependency and recommendation
 
 The writer machinery from Phases 1–4 is implemented and tested, but it cannot
-create a writer where VOWP does not provide one. Today's live deployment remains
-**option D (read-only)**: the live Local path is node-hosted, and VOWP 0.5.1's
-only durable attach command for a desktop UI is home-side. That is a VOWP-side
+create a writer where StackSpirit does not provide one. Today's live deployment remains
+**option D (read-only)**: the live Local path is node-hosted, and StackSpirit 0.5.1's
+only durable attach command for a desktop UI is home-side. That is a StackSpirit-side
 gap, not a StackSpirit UI bug. The options are:
 
 | Option | What it needs | Recommendation |
 |---|---|---|
-| **A. VOWP node-side attach** — `vowp agent orchestrator attach <NAME> --holder … [--takeover]` on the node's paired surface, mirroring the home command | A small VOWP slice; the node already has the agent, the app endpoint and the paired surface. StackSpirit's manager/UI stay the same. | **Recommended** for today's Mac deployment; VOWP-side, not work this project can land alone. |
-| **B. Co-located home deployment** — run StackSpirit on the VOWP home with a home-hosted orchestrator | The shipped Phase 1 home endpoint fallback; no proxy needed because the engine is loopback on the same host. | Good for a home console; requires the owner to choose and run that deployment, not today's Mac. |
+| **A. StackSpirit node-side attach** — `stackspirit agent orchestrator attach <NAME> --holder … [--takeover]` on the node's paired surface, mirroring the home command | A small StackSpirit slice; the node already has the agent, the app endpoint and the paired surface. StackSpirit's manager/UI stay the same. | **Recommended** for today's Mac deployment; StackSpirit-side, not work this project can land alone. |
+| **B. Co-located home deployment** — run StackSpirit on the StackSpirit home with a home-hosted orchestrator | The shipped Phase 1 home endpoint fallback; no proxy needed because the engine is loopback on the same host. | Good for a home console; requires the owner to choose and run that deployment, not today's Mac. |
 | **C. Remote home attach + engine proxy/forward** | The deferred loopback engine proxy or an approved SSH forward. | Out of scope; do not combine it with this design. |
 | **D. Keep read-only** | Nothing. | **Current outcome** until A ships or the owner chooses B. |
 
 **Outcome:** the writer machinery is ready, but takeover is not live on today's
 node-hosted Local chat. Option D is the current deployment; StackSpirit cannot
-land A alone (it is a VOWP change) and cannot choose B for the owner. The app does
+land A alone (it is a StackSpirit change) and cannot choose B for the owner. The app does
 not ship a Take over button that always returns `node_hosted`; the node-hosted
 path shows the safe reason and stays read-only. The manager, grant handling,
 token rules, confirmation and release path are ready when A or B lands, and the
@@ -1136,26 +1181,26 @@ app never lies about the current state before then.
 
 ## 10. References
 
-VOWP (read-only; never edited from a StackSpirit job):
+StackSpirit (read-only; never edited from a StackSpirit job):
 
 - [`runtime/docs/design/v0.5.1/session-ownership.md`](../runtime/docs/design/v0.5.1/session-ownership.md)
   — the lease model, `DesktopUi`, attach, takeover, read-only rules and the
   explicit statement that the proxy is deferred.
-- [`runtime/crates/vowp-cli/src/cmd/orchestrator.rs`](../runtime/crates/vowp-cli/src/cmd/orchestrator.rs)
+- [`runtime/crates/stackspirit-cli/src/cmd/orchestrator.rs`](../runtime/crates/stackspirit-cli/src/cmd/orchestrator.rs)
   — the `attach` command, arguments, grant printing, stdin hold and release.
-- [`runtime/crates/vowp-core/src/surface/orchestrator.rs`](../runtime/crates/vowp-core/src/surface/orchestrator.rs)
+- [`runtime/crates/stackspirit-core/src/surface/orchestrator.rs`](../runtime/crates/stackspirit-core/src/surface/orchestrator.rs)
   — `Orchestrator::attach`, `AttachGuard`, the node-hosted refusal and the
   endpoint `owner`/`access` projection.
-- [`runtime/crates/vowp-core/src/surface/takeover.rs`](../runtime/crates/vowp-core/src/surface/takeover.rs)
+- [`runtime/crates/stackspirit-core/src/surface/takeover.rs`](../runtime/crates/stackspirit-core/src/surface/takeover.rs)
   — `takeover_inner`, `TAKEOVER_DRAIN_SECS` and the takeover note.
-- [`runtime/crates/vowp-core/src/surface/lease.rs`](../runtime/crates/vowp-core/src/surface/lease.rs)
+- [`runtime/crates/stackspirit-core/src/surface/lease.rs`](../runtime/crates/stackspirit-core/src/surface/lease.rs)
   — `LeaseGuard`, the 5 s heartbeat, the 60 s stale window and `check_lease_with`.
-- [`runtime/crates/vowp-protocol/src/surface.rs`](../runtime/crates/vowp-protocol/src/surface.rs)
+- [`runtime/crates/stackspirit-protocol/src/surface.rs`](../runtime/crates/stackspirit-protocol/src/surface.rs)
   — `SessionOwner`, `OrchestratorAttach`, `OrchestratorEndpoint`, `EndpointAccess`.
-- [`runtime/crates/vowp-agent/src/orchestrator.rs`](../runtime/crates/vowp-agent/src/orchestrator.rs)
+- [`runtime/crates/stackspirit-agent/src/orchestrator.rs`](../runtime/crates/stackspirit-agent/src/orchestrator.rs)
   — the agent endpoint: `location: node`, `owner: None`, `access: ReadOnly`.
-- [`runtime/crates/vowp-cli/src/cmd/agent.rs`](../runtime/crates/vowp-cli/src/cmd/agent.rs)
-  — `vowp agent orchestrator` has only `endpoint`, not `attach`.
+- [`runtime/crates/stackspirit-cli/src/cmd/agent.rs`](../runtime/crates/stackspirit-cli/src/cmd/agent.rs)
+  — `stackspirit agent orchestrator` has only `endpoint`, not `attach`.
 
 StackSpirit:
 
@@ -1169,7 +1214,7 @@ StackSpirit:
 - `crates/spirit-core/src/engine/chat/` — `model.rs` (`ChatOwnershipView`,
   `ChatAccess`), `endpoint.rs` (`ResolvedEndpoint`, the agent resolver),
   `local.rs` (`send_turn`, the session record, `ChatEndpoint`).
-- `crates/spirit-core/src/vowp/client.rs` — `session_takeover`, the separate
+- `crates/spirit-core/src/stackspirit/client.rs` — `session_takeover`, the separate
   one-shot worker-session path.
 - `packages/spirit-ui/src/next/ChatView.tsx` — the chip, `ReadOnlyNotice` and the
   fleet `OwnershipBanner`.

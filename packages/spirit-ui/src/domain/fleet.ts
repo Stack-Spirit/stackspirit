@@ -44,7 +44,7 @@ const LANE_KEYS: readonly LaneKey[] = [
   "done",
 ];
 
-/** `vowp job retry` accepts only these states (docs/guides/jobs.md). */
+/** `stackspirit job retry` accepts only these states (docs/guides/jobs.md). */
 const RETRYABLE_STATES = new Set(["failed", "parked", "stalled"]);
 
 /**
@@ -66,7 +66,7 @@ const NON_TERMINAL_STATES = new Set([
 ]);
 
 /**
- * Maps one canonical VOWP `JobState` to a lane. Unknown values are deliberately
+ * Maps one canonical StackSpirit `JobState` to a lane. Unknown values are deliberately
  * surfaced in Parked & Blocked; they are never treated as ready or done.
  */
 export function laneForState(state: string): LaneKey {
@@ -247,11 +247,11 @@ export function workerRingModel(
   if (targetZero) {
     summary =
       busy > 0
-        ? `No workers allowed — VOWP target is 0. ${busy} worker card${busy === 1 ? "" : "s"} still visible.`
-        : "No workers allowed — VOWP target is 0.";
+        ? `No workers allowed — StackSpirit target is 0. ${busy} worker card${busy === 1 ? "" : "s"} still visible.`
+        : "No workers allowed — StackSpirit target is 0.";
   } else {
     const advisedText =
-      advised === null ? "VOWP has no advice yet" : `target advised by VOWP is ${advised}`;
+      advised === null ? "StackSpirit has no advice yet" : `target advised by StackSpirit is ${advised}`;
     const parts = [
       `${target} worker slot${target === 1 ? "" : "s"}`,
       `${busy} busy`,
@@ -379,7 +379,7 @@ export interface ActionEligibility {
 export type JobActionEligibility = Record<JobActionName, ActionEligibility>;
 
 /**
- * Action legality follows VOWP exactly: retry only for failed/parked/stalled, and
+ * Action legality follows StackSpirit exactly: retry only for failed/parked/stalled, and
  * park/cancel for every non-terminal state, never while data is stale or unknown.
  */
 export function jobActionEligibility(
@@ -396,7 +396,7 @@ export function jobActionEligibility(
   const retryable = RETRYABLE_STATES.has(job.state);
   const mutable = NON_TERMINAL_STATES.has(job.state);
   if (!retryable && !mutable) {
-    const reason = `VOWP does not allow job actions for state "${job.state}".`;
+    const reason = `StackSpirit does not allow job actions for state "${job.state}".`;
     return {
       retry: { enabled: false, reason },
       park: { enabled: false, reason },

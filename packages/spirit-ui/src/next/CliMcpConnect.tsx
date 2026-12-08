@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { toSpiritError, type SpiritError } from "../bridge/errors";
 import type { SpiritBridge } from "../bridge/SpiritBridge";
-import type { HarnessManifest, HarnessTarget } from "../bridge/wire";
+import type { HarnessConnectStarted, HarnessManifest, HarnessTarget } from "../bridge/wire";
+import { HarnessLoginTerminal } from "./HarnessLoginTerminal";
 
 export interface CliMcpConnectProps {
   bridge: SpiritBridge;
@@ -87,6 +88,11 @@ export function CliMcpConnect({
   const [toolStates, setToolStates] = useState<Record<string, ToolState>>({});
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<SpiritError | null>(null);
+  const [login, setLogin] = useState<{
+    manifest: HarnessManifest;
+    target: HarnessTarget;
+    started: HarnessConnectStarted;
+  } | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
   const [copyError, setCopyError] = useState<string | null>(null);
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -163,6 +169,9 @@ export function CliMcpConnect({
     try {
       const started = await surface.connectStart({ id: manifest.id, target: activeTarget });
       if (!alive.current) return;
+      if (started.terminal_id && bridge.terminal) {
+        setLogin({ manifest, target: activeTarget, started });
+      }
       setToolStates((current) => ({ ...current, [manifest.id]: "started" }));
       setNotice(
         `${manifest.name} · ${currentTargetLabel}. ${started.message}${
@@ -175,6 +184,29 @@ export function CliMcpConnect({
       if (!alive.current) return;
       setToolStates((current) => ({ ...current, [manifest.id]: "failed" }));
       setError(toSpiritError(caught));
+    }
+  }
+
+  async function finishLogin(
+    session: { manifest: HarnessManifest; target: HarnessTarget },
+    code: number | null,
+  ) {
+    if (!alive.current) return;
+    try {
+      const outcome = await surface?.connectFinish?.({
+        id: session.manifest.id,
+        target: session.target,
+        exit_code: code,
+      });
+      if (!alive.current) return;
+      if (outcome?.error) {
+        setToolStates((current) => ({ ...current, [session.manifest.id]: "failed" }));
+        setError(toSpiritError(outcome.error));
+      } else if (outcome?.report.probe.auth === "configured") {
+        setNotice(`${session.manifest.name} sign-in verified.`);
+      }
+    } catch (caught) {
+      if (alive.current) setError(toSpiritError(caught));
     }
   }
 
@@ -391,6 +423,19 @@ export function CliMcpConnect({
         <p className="nx-form__error" role="alert">
           {copyError}
         </p>
+      ) : null}
+      {login && bridge.terminal ? (
+        <div>
+          <HarnessLoginTerminal
+            terminal={bridge.terminal}
+            terminalId={login.started.terminal_id ?? ""}
+            label={`${login.manifest.name} sign-in terminal`}
+            onExit={(code) => void finishLogin(login, code)}
+          />
+          <button type="button" className="nx-btn nx-btn--quiet nx-btn--sm" onClick={() => setLogin(null)}>
+            Close terminal
+          </button>
+        </div>
       ) : null}
       {notice ? (
         <div className="nx-banner" role="status" data-testid="cli-mcp-notice">

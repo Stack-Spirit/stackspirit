@@ -18,7 +18,7 @@ import { NOW } from "../scenarios/fixtures";
 import { sessionFixtures } from "./helpers";
 
 describe("ASIF session domain", () => {
-  it("maps every VOWP session state to a label and tone", () => {
+  it("maps every StackSpirit session state to a label and tone", () => {
     expect(sessionStateLabel("idle")).toBe("Idle");
     expect(sessionStateLabel("running")).toBe("Running");
     expect(sessionStateLabel("blocked")).toBe("Blocked");
@@ -142,7 +142,7 @@ describe("ASIF session domain", () => {
       asifErrorCopy(
         {
           code: "refused",
-          message: "VOWP refused the ASIF import.",
+          message: "StackSpirit refused the ASIF import.",
           hint: null,
           retryable: false,
         },

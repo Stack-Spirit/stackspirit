@@ -1,0 +1,71 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`primitives (dark) > EmptyState snapshot 1`] = `
+"<!-- data-theme=dark -->
+<div class="ui-empty"><h3 class="ui-empty__title">No jobs</h3><p class="ui-empty__text">Queue one to get started.</p><button type="button">New job</button></div>"
+`;
+
+exports[`primitives (dark) > FocusRing snapshot 1`] = `
+"<!-- data-theme=dark -->
+<button type="button" class="x ui-focus-ring" data-offset="compact">a</button><button type="button" class="ui-focus-ring" data-offset="standalone">b</button>"
+`;
+
+exports[`primitives (dark) > Menu + Seat + MenuGroup snapshot (open) 1`] = `
+"<!-- data-theme=dark -->
+<button type="button">outside</button><div class="ui-menu-root"><button type="button" aria-haspopup="menu" aria-expanded="true" class="ui-seat ui-focusable"><span class="ui-seat__label">Flash</span><span class="ui-seat__value">High</span><svg class="ui-seat__chevron" viewBox="0 0 16 16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"></path></svg></button><div role="menu" aria-label="Model" data-placement="above" data-align="start" class="ui-scroll ui-menu" data-fade-top="false" data-fade-bottom="false"><section role="group" class="ui-menu-group"><div class="ui-menu-group__heading">Models</div><button type="button" role="menuitem" tabindex="-1" class="ui-menu-item ui-focusable"><span class="ui-menu-item__label">Effort</span><span class="ui-menu-item__value">High</span><svg class="ui-menu-item__chevron" viewBox="0 0 16 16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4l4 4-4 4"></path></svg></button><button type="button" role="menuitem" tabindex="-1" data-selected="true" class="ui-menu-item ui-focusable"><span class="ui-menu-item__label">Flash</span></button><button type="button" role="menuitem" tabindex="-1" aria-disabled="true" class="ui-menu-item ui-focusable"><span class="ui-menu-item__label">Locked</span></button></section><section role="group" class="ui-menu-group"><div class="ui-menu-group__heading">Other</div><button type="button" role="menuitem" tabindex="-1" class="ui-menu-item ui-focusable"><span class="ui-menu-item__label">Pro</span></button></section></div></div>"
+`;
+
+exports[`primitives (dark) > Row snapshot 1`] = `
+"<!-- data-theme=dark -->
+<div data-lines="1" class="ui-row ui-focusable"><div class="ui-row__body"><div>Plain</div></div><div class="ui-row__meta">2m</div></div><div role="button" tabindex="0" aria-current="true" data-selected="true" data-lines="2" class="ui-row ui-focusable"><div class="ui-row__body"><div>Selected</div><div class="ui-row__detail">waiting on review</div></div><div class="ui-row__meta">now</div></div>"
+`;
+
+exports[`primitives (dark) > ScrollRegion snapshot 1`] = `
+"<!-- data-theme=dark -->
+<div aria-label="Jobs" role="region" class="ui-scroll" style="--ui-scroll-max-h: 120px;" tabindex="0" data-fade-top="false" data-fade-bottom="false"><p>one</p></div>"
+`;
+
+exports[`primitives (dark) > Seat snapshot (closed) 1`] = `
+"<!-- data-theme=dark -->
+<button type="button" class="ui-seat ui-focusable"><span class="ui-seat__label">Flash</span><span class="ui-seat__value">High</span><svg class="ui-seat__chevron" viewBox="0 0 16 16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"></path></svg></button>"
+`;
+
+exports[`primitives (dark) > Toolbar snapshot 1`] = `
+"<!-- data-theme=dark -->
+<div role="toolbar" aria-label="Jobs" class="ui-toolbar"><div class="ui-toolbar__title">Jobs</div><div class="ui-toolbar__actions"><button type="button">Add</button></div></div>"
+`;
+
+exports[`primitives (light) > EmptyState snapshot 1`] = `
+"<!-- data-theme=light -->
+<div class="ui-empty"><h3 class="ui-empty__title">No jobs</h3><p class="ui-empty__text">Queue one to get started.</p><button type="button">New job</button></div>"
+`;
+
+exports[`primitives (light) > FocusRing snapshot 1`] = `
+"<!-- data-theme=light -->
+<button type="button" class="x ui-focus-ring" data-offset="compact">a</button><button type="button" class="ui-focus-ring" data-offset="standalone">b</button>"
+`;
+
+exports[`primitives (light) > Menu + Seat + MenuGroup snapshot (open) 1`] = `
+"<!-- data-theme=light -->
+<button type="button">outside</button><div class="ui-menu-root"><button type="button" aria-haspopup="menu" aria-expanded="true" class="ui-seat ui-focusable"><span class="ui-seat__label">Flash</span><span class="ui-seat__value">High</span><svg class="ui-seat__chevron" viewBox="0 0 16 16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"></path></svg></button><div role="menu" aria-label="Model" data-placement="above" data-align="start" class="ui-scroll ui-menu" data-fade-top="false" data-fade-bottom="false"><section role="group" class="ui-menu-group"><div class="ui-menu-group__heading">Models</div><button type="button" role="menuitem" tabindex="-1" class="ui-menu-item ui-focusable"><span class="ui-menu-item__label">Effort</span><span class="ui-menu-item__value">High</span><svg class="ui-menu-item__chevron" viewBox="0 0 16 16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4l4 4-4 4"></path></svg></button><button type="button" role="menuitem" tabindex="-1" data-selected="true" class="ui-menu-item ui-focusable"><span class="ui-menu-item__label">Flash</span></button><button type="button" role="menuitem" tabindex="-1" aria-disabled="true" class="ui-menu-item ui-focusable"><span class="ui-menu-item__label">Locked</span></button></section><section role="group" class="ui-menu-group"><div class="ui-menu-group__heading">Other</div><button type="button" role="menuitem" tabindex="-1" class="ui-menu-item ui-focusable"><span class="ui-menu-item__label">Pro</span></button></section></div></div>"
+`;
+
+exports[`primitives (light) > Row snapshot 1`] = `
+"<!-- data-theme=light -->
+<div data-lines="1" class="ui-row ui-focusable"><div class="ui-row__body"><div>Plain</div></div><div class="ui-row__meta">2m</div></div><div role="button" tabindex="0" aria-current="true" data-selected="true" data-lines="2" class="ui-row ui-focusable"><div class="ui-row__body"><div>Selected</div><div class="ui-row__detail">waiting on review</div></div><div class="ui-row__meta">now</div></div>"
+`;
+
+exports[`primitives (light) > ScrollRegion snapshot 1`] = `
+"<!-- data-theme=light -->
+<div aria-label="Jobs" role="region" class="ui-scroll" style="--ui-scroll-max-h: 120px;" tabindex="0" data-fade-top="false" data-fade-bottom="false"><p>one</p></div>"
+`;
+
+exports[`primitives (light) > Seat snapshot (closed) 1`] = `
+"<!-- data-theme=light -->
+<button type="button" class="ui-seat ui-focusable"><span class="ui-seat__label">Flash</span><span class="ui-seat__value">High</span><svg class="ui-seat__chevron" viewBox="0 0 16 16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"></path></svg></button>"
+`;
+
+exports[`primitives (light) > Toolbar snapshot 1`] = `
+"<!-- data-theme=light -->
+<div role="toolbar" aria-label="Jobs" class="ui-toolbar"><div class="ui-toolbar__title">Jobs</div><div class="ui-toolbar__actions"><button type="button">Add</button></div></div>"
+`;

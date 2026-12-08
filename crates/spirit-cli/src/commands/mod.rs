@@ -26,7 +26,7 @@ pub(crate) async fn dispatch(
     }
     if cli.fixtures {
         output.note(
-            "fixture data: no host is contacted; documents come from crates/spirit-core/fixtures/vowp",
+            "fixture data: no host is contacted; documents come from crates/spirit-core/fixtures/stackspirit",
         )?;
     }
 

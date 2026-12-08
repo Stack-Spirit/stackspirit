@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Publish the VOWP crates in dependency order.
+# Publish the StackSpirit crates in dependency order.
 #
 # DRY RUN BY DEFAULT: without --execute this script runs the package/publish-dry-run checks
 # from scripts/release/check-packages.sh and prints the commands it would run. It never
@@ -46,21 +46,21 @@ done
 
 # Publish order: dependencies first.
 CRATES=(
-  vowp-protocol
-  vowp-agent
-  vowp-store
-  vowp-graph
-  vowp-tmux
-  vowp-adapters
-  vowp-core
-  vowp-daemon
-  vowp-cli
+  stackspirit-protocol
+  stackspirit-agent
+  stackspirit-store
+  stackspirit-graph
+  stackspirit-tmux
+  stackspirit-adapters
+  stackspirit-core
+  stackspirit-daemon
+  stackspirit-cli
 )
 
 VERSION=$(cd "$ROOT" && "$CARGO" metadata --no-deps --format-version 1 2>/dev/null |
   python3 -c 'import json, sys
 d = json.load(sys.stdin)
-print(next(p["version"] for p in d["packages"] if p["name"] == "vowp-protocol"))')
+print(next(p["version"] for p in d["packages"] if p["name"] == "stackspirit-protocol"))')
 
 if [ -z "$VERSION" ]; then
   echo "could not determine the workspace version" >&2
@@ -122,7 +122,7 @@ print_summary() {
 }
 
 if [ "$EXECUTE" -eq 0 ]; then
-  say "VOWP crates.io publish — DRY RUN (nothing will be uploaded)"
+  say "StackSpirit crates.io publish — DRY RUN (nothing will be uploaded)"
   say "workspace: $ROOT"
   say "version:   $VERSION"
   say ""
@@ -157,7 +157,7 @@ if [ -n "$(git -C "$ROOT" status --porcelain)" ]; then
   exit 1
 fi
 
-say "VOWP crates.io publish — EXECUTE"
+say "StackSpirit crates.io publish — EXECUTE"
 say "workspace: $ROOT"
 say "version:   $VERSION"
 say "token:     CARGO_REGISTRY_TOKEN (value not shown)"

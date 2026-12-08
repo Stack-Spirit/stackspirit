@@ -1,4 +1,4 @@
-"""Pixel-art drawing kit for the VOWP explainer images and video.
+"""Pixel-art drawing kit for the StackSpirit explainer images and video.
 
 Everything is drawn on a small canvas (640x360 by default) with hard pixels and
 a hand-made 5x7 bitmap font, then scaled up with nearest-neighbour. The palette

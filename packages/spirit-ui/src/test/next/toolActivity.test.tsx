@@ -53,6 +53,12 @@ describe("tool activity rows", () => {
     expect(within(settled[0]!).getByText("read")).toBeInTheDocument();
     expect(within(settled[0]!).getByText("docs/PLAN.md")).toBeInTheDocument();
     expect(screen.getByText(/Preview reply\./)).toBeInTheDocument();
+    // Each row is a disclosure: expanding shows its details in place.
+    const first = within(settled[0]!).getByRole("button");
+    expect(first).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(first);
+    expect(first).toHaveAttribute("aria-expanded", "true");
+    expect(within(settled[0]!).getByTestId("tool-detail")).toBeInTheDocument();
     await userEvent.click(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryAllByTestId("tool-row")).toHaveLength(0);

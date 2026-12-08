@@ -1,10 +1,10 @@
-# VOWP framework files
+# StackSpirit framework files
 
 These are the harness-neutral files that `stackspirit init` installs into a project so that every agent — Claude
 Code, opencode, or another harness — follows the same job contract. They are generic: replace the example
 paths and commands with the project's own.
 
-`stackspirit init` embeds these files in the `vowp` binary and writes them into the project. This directory is
+`stackspirit init` embeds these files in the `stackspirit` binary and writes them into the project. This directory is
 the source of truth for the templates, skills, opencode agent presets and the validation script.
 
 ## What each file is
@@ -13,18 +13,18 @@ the source of truth for the templates, skills, opencode agent presets and the va
 |---|---|---|
 | `templates/AGENTS.md` | `<repo>/AGENTS.md` | The harness-neutral rules: job contract, owned paths, autonomy, git, secrets, evidence, costs, risky actions, asking the owner. |
 | `templates/CLAUDE.md` | `<repo>/CLAUDE.md` | Exactly one line, `@AGENTS.md`. Claude Code imports `AGENTS.md`, so both harnesses read one rule file. |
-| `templates/brief.md` | `.vowp/templates/brief.md` | Brief template with the `job`, `owns`, `must_not_touch`, `needs_done`, `gates`, `done_when` front-matter and the Goal / Read first / Deliverables / Tests required / Out of scope / Done when sections. |
-| `templates/report.md` | `.vowp/templates/report.md` | Report template with the `job`, `status`, `branch`, `commits`, `tests`, `files_changed`, `open_items`, `questions_for_owner` front-matter. |
-| `skills/vowp-worker/SKILL.md` | `.claude/skills/vowp-worker/SKILL.md` | The job contract for workers. |
-| `skills/vowp-planner/SKILL.md` | `.claude/skills/vowp-planner/SKILL.md` | Shaping the graph: small jobs, disjoint ownership, precise briefs, executable gates. |
-| `skills/vowp-verifier/SKILL.md` | `.claude/skills/vowp-verifier/SKILL.md` | Judging evidence: real tests, owned paths, no fakes, concrete findings. |
-| `skills/vowp-keeper/SKILL.md` | `.claude/skills/vowp-keeper/SKILL.md` | Diagnosing stalls and failures from logs, with bounded retry guidance and no code changes. |
+| `templates/brief.md` | `.stackspirit/templates/brief.md` | Brief template with the `job`, `owns`, `must_not_touch`, `needs_done`, `gates`, `done_when` front-matter and the Goal / Read first / Deliverables / Tests required / Out of scope / Done when sections. |
+| `templates/report.md` | `.stackspirit/templates/report.md` | Report template with the `job`, `status`, `branch`, `commits`, `tests`, `files_changed`, `open_items`, `questions_for_owner` front-matter. |
+| `skills/stackspirit-worker/SKILL.md` | `.claude/skills/stackspirit-worker/SKILL.md` | The job contract for workers. |
+| `skills/stackspirit-planner/SKILL.md` | `.claude/skills/stackspirit-planner/SKILL.md` | Shaping the graph: small jobs, disjoint ownership, precise briefs, executable gates. |
+| `skills/stackspirit-verifier/SKILL.md` | `.claude/skills/stackspirit-verifier/SKILL.md` | Judging evidence: real tests, owned paths, no fakes, concrete findings. |
+| `skills/stackspirit-keeper/SKILL.md` | `.claude/skills/stackspirit-keeper/SKILL.md` | Diagnosing stalls and failures from logs, with bounded retry guidance and no code changes. |
 | `opencode/opencode.jsonc` | `<repo>/opencode.jsonc` | opencode V2 agent definitions for `planner`, `keeper`, `worker` and `verifier`, with permission presets that never ask for a keystroke. |
 | `check.sh` | not installed | Validates the templates, skills, JSONC and (when `opencode` is installed) agent loading. |
 
-`stackspirit init` installs the brief/report templates under `.vowp/templates/`. When a job is added without a
-custom brief, `stackspirit job add` writes the brief template body to `.vowp/jobs/<job-id>/brief.md`. A worker
-writes its report to `.vowp/jobs/<job-id>/report.md`. The graph node stores those paths.
+`stackspirit init` installs the brief/report templates under `.stackspirit/templates/`. When a job is added without a
+custom brief, `stackspirit job add` writes the brief template body to `.stackspirit/jobs/<job-id>/brief.md`. A worker
+writes its report to `.stackspirit/jobs/<job-id>/report.md`. The graph node stores those paths.
 
 If the project already has an `AGENTS.md`, `CLAUDE.md` or `opencode.jsonc`, `stackspirit init` must merge or append,
 never silently overwrite it. In particular, `CLAUDE.md` may contain an existing import; keep it and add
@@ -66,17 +66,17 @@ config overrides a direct one in the same directory (<https://opencode.ai/docs/c
 
 The four agents are `planner`, `keeper`, `worker` and `verifier`:
 
-- **planner** may read and run commands, edit `.vowp/**` and `docs/**`, and never push.
-- **keeper** may read logs and run diagnostic commands, edit only `.vowp/**`, and never commit or push.
+- **planner** may read and run commands, edit `.stackspirit/**` and `docs/**`, and never push.
+- **keeper** may read logs and run diagnostic commands, edit only `.stackspirit/**`, and never commit or push.
 - **worker** may edit and run any command except `git push*` and `sudo*`.
 - **verifier** may run commands but cannot edit files; `git commit*` and `git push*` are denied.
 
 All four deny the interactive `question` tool and the `subagent` tool, and secret-file reads are denied, so a
-headless run has no dialog to answer. The file intentionally pins no model: the VOWP profile selects it and
+headless run has no dialog to answer. The file intentionally pins no model: the StackSpirit profile selects it and
 passes `--model provider/model#variant` (or sets it on the session). If you want a local default, add a
 `model` to one agent and document it as an example, not as a requirement.
 
-The prompts point to the matching skill (`vowp-planner`, `vowp-keeper`, `vowp-worker`, `vowp-verifier`).
+The prompts point to the matching skill (`stackspirit-planner`, `stackspirit-keeper`, `stackspirit-worker`, `stackspirit-verifier`).
 
 ## Customising
 
@@ -84,11 +84,11 @@ The prompts point to the matching skill (`vowp-planner`, `vowp-keeper`, `vowp-wo
    formatting commands belong there or in the brief, not in the skills.
 2. **Do not edit `CLAUDE.md`:** it stays exactly `@AGENTS.md`. Put Claude-specific notes in `AGENTS.md` if
    they apply to everyone, or in a separate imported file if they truly are Claude-only.
-3. **Brief and report:** copy `brief.md` and `report.md` into `.vowp/templates/` and adjust the example
+3. **Brief and report:** copy `brief.md` and `report.md` into `.stackspirit/templates/` and adjust the example
    front-matter only if the project's gate vocabulary differs. Every brief gets real `owns` globs and real
    commands, not placeholders.
-4. **Skills:** add project skills beside the `vowp-*` ones in `.claude/skills/`. Keep each `name` equal to its
-   directory and give it a one-sentence `description` saying when to use it. Keep `vowp-*` names stable: the
+4. **Skills:** add project skills beside the `stackspirit-*` ones in `.claude/skills/`. Keep each `name` equal to its
+   directory and give it a one-sentence `description` saying when to use it. Keep `stackspirit-*` names stable: the
    opencode prompts and the supervisor refer to them.
 5. **Agents:** edit the permissions in `opencode.jsonc` to match the project. Keep the deny rules for
    `git push*`, `sudo*` and secret reads. Re-run `framework/check.sh` after any edit.
@@ -114,5 +114,5 @@ The script checks:
 and the opencode step is read-only and uses a temporary directory.
 
 If an installed skill does not appear in a harness, check that `stackspirit init` wrote
-`.claude/skills/vowp-*/SKILL.md` and that the harness's own skill listing sees that directory. Claude Code
+`.claude/skills/stackspirit-*/SKILL.md` and that the harness's own skill listing sees that directory. Claude Code
 and opencode both read project skills from `.claude/skills/`.

@@ -320,7 +320,7 @@ Exported by `stackspirit schema Schedule` and generated from the protocol types 
       ]
     },
     "NewJob": {
-      "description": "Input for `vowp job add` and `Store::insert_job`.\n\nEverything except `id`, `title`, `kind` and `role` has a default; the caller fills the\nprofile from the role, the brief/report paths from the id and the gates from the kind.",
+      "description": "Input for `stackspirit job add` and `Store::insert_job`.\n\nEverything except `id`, `title`, `kind` and `role` has a default; the caller fills the\nprofile from the role, the brief/report paths from the id and the gates from the kind.",
       "properties": {
         "brief_text": {
           "default": null,
@@ -440,7 +440,7 @@ Exported by `stackspirit schema Schedule` and generated from the protocol types 
       ]
     },
     "ProjectName": {
-      "description": "Project name slug, for example `vowp`.\n\n`_node` is the reserved project that owns project-less session runs.",
+      "description": "Project name slug, for example `stackspirit`.\n\n`_node` is the reserved project that owns project-less session runs.",
       "type": "string"
     },
     "PushedGate": {

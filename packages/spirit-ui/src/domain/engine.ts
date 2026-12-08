@@ -9,7 +9,7 @@ import type {
 } from "../bridge/wire";
 import type { Tone } from "./connection";
 
-/** The Phase 3 capability set named by VOWP-CONTRACT.md §11.3. */
+/** The Phase 3 capability set named by STACKSPIRIT-CONTRACT.md §11.3. */
 export const PHASE3_MILESTONES = [
   "local opencode app host",
   "surface bridge",
@@ -19,7 +19,7 @@ export const PHASE3_MILESTONES = [
   "local cache",
 ] as const;
 
-/** The VOWP milestones the ASIF gate needs. */
+/** The StackSpirit milestones the ASIF gate needs. */
 export const ASIF_MILESTONES = ["v4-asif-core", "v4-asif-cli"] as const;
 
 export const NOT_IMPLEMENTED_COPY = "Not implemented in this build.";
@@ -97,14 +97,25 @@ export function engineProviders(status: EngineStatus | null): EngineProvider[] {
   if (!Array.isArray(raw)) return [];
   return raw.flatMap((entry) => {
     if (!entry || typeof entry !== "object") return [];
-    const { id, label } = entry as { id?: unknown; label?: unknown };
+    const { id, label, connected, source, model_count, free_model_count } = entry as {
+      id?: unknown;
+      label?: unknown;
+      connected?: unknown;
+      source?: unknown;
+      model_count?: unknown;
+      free_model_count?: unknown;
+    };
     if (typeof id !== "string" || !id.trim()) return [];
-    return [
-      {
-        id: id.trim(),
-        label: typeof label === "string" && label.trim() ? label.trim() : providerLabel(id),
-      },
-    ];
+    const provider: EngineProvider = {
+      id: id.trim(),
+      label: typeof label === "string" && label.trim() ? label.trim() : providerLabel(id),
+    };
+    // Keep the engine's own evidence; absent fields stay absent (never guessed).
+    if (typeof connected === "boolean") provider.connected = connected;
+    if (typeof source === "string") provider.source = source;
+    if (typeof model_count === "number") provider.model_count = model_count;
+    if (typeof free_model_count === "number") provider.free_model_count = free_model_count;
+    return [provider];
   });
 }
 
@@ -328,7 +339,7 @@ export function gateActionReason(
   if (!gates) return "Probe the host to check this capability.";
   if (action === "local_orchestrator") {
     const gate = gates.local_orchestrator;
-    if (gate.state === "waiting_for_vowp_phase3") {
+    if (gate.state === "waiting_for_stackspirit_phase3") {
       return `Waiting for host support. Missing: ${gate.missing.join(" · ")}`;
     }
     if (gate.state === "incompatible") {
@@ -351,7 +362,7 @@ export function gateActionReason(
   }
 
   const gate = gates.asif;
-  if (gate.state === "waiting_for_vowp_asif") {
+  if (gate.state === "waiting_for_stackspirit_asif") {
     return `Waiting for host ASIF support. Missing: ${gate.missing.join(" · ")}`;
   }
   if (gate.state === "incompatible") {
@@ -385,10 +396,10 @@ export function gateMissingMilestones(gates: GateSnapshot | null): {
 } {
   return {
     local:
-      gates?.local_orchestrator.state === "waiting_for_vowp_phase3"
+      gates?.local_orchestrator.state === "waiting_for_stackspirit_phase3"
         ? gates.local_orchestrator.missing
         : [],
     asif:
-      gates?.asif.state === "waiting_for_vowp_asif" ? gates.asif.missing : [],
+      gates?.asif.state === "waiting_for_stackspirit_asif" ? gates.asif.missing : [],
   };
 }

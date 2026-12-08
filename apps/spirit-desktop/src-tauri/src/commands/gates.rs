@@ -77,7 +77,7 @@ pub(crate) async fn run_gate_probe(state: &AppState) -> CommandResult<GateSnapsh
     let options = GateProbeOptions {
         target: host.ssh.clone(),
         ssh: state.ssh_options(host.identity_file.clone()),
-        home: host.vowp_home.clone(),
+        home: host.stackspirit_home.clone(),
         active_project,
     };
 

@@ -28,12 +28,12 @@ export function AsifLossList({ direction, lossCount, losses }: AsifLossListProps
       </h4>
       {mismatch ? (
         <p className="notice notice--warn" role="status" data-testid={`${direction}-loss-count-mismatch`}>
-          VOWP declared {lossCount} loss{lossCount === 1 ? "" : "es"}, but this summary
+          StackSpirit declared {lossCount} loss{lossCount === 1 ? "" : "es"}, but this summary
           contains {losses.length}. Both numbers are shown; nothing is hidden.
         </p>
       ) : null}
       {losses.length === 0 ? (
-        <p className="muted small">VOWP declared no losses for this package.</p>
+        <p className="muted small">StackSpirit declared no losses for this package.</p>
       ) : (
         <ul className="asif-list">
           {losses.map((loss, index) => (
@@ -72,7 +72,7 @@ export function AsifWarnings({ warnings }: AsifWarningsProps) {
         Reindex warnings <Badge tone={warnings.length > 0 ? "info" : "unknown"}>{warnings.length}</Badge>
       </h4>
       {warnings.length === 0 ? (
-        <p className="muted small">VOWP reported no reindex warnings.</p>
+        <p className="muted small">StackSpirit reported no reindex warnings.</p>
       ) : (
         <ul className="asif-list">
           {warnings.map((warning, index) => (
@@ -95,20 +95,20 @@ export interface AsifUnsupportedProps {
   unsupported: string[];
 }
 
-/** VOWP operations the package does not carry. They are never silently dropped. */
+/** StackSpirit operations the package does not carry. They are never silently dropped. */
 export function AsifUnsupported({ direction, unsupported }: AsifUnsupportedProps) {
   return (
     <section
       className="asif-report"
-      aria-label="Unsupported VOWP operations"
+      aria-label="Unsupported StackSpirit operations"
       data-testid={`${direction}-unsupported`}
     >
       <h4 className="section-title">
-        Unsupported VOWP operations{" "}
+        Unsupported StackSpirit operations{" "}
         <Badge tone={unsupported.length > 0 ? "warn" : "unknown"}>{unsupported.length}</Badge>
       </h4>
       {unsupported.length === 0 ? (
-        <p className="muted small">VOWP declared no unsupported operations.</p>
+        <p className="muted small">StackSpirit declared no unsupported operations.</p>
       ) : (
         <>
           <ul className="asif-list asif-list--inline">
@@ -126,7 +126,7 @@ export function AsifUnsupported({ direction, unsupported }: AsifUnsupportedProps
           </ul>
           <p className="muted small">
             These operations are not carried in the package. A required unsupported
-            feature is refused by VOWP; StackSpirit never forces it.
+            feature is refused by StackSpirit; StackSpirit never forces it.
           </p>
         </>
       )}

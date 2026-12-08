@@ -13,12 +13,12 @@ Deviations: `decisions.md`. Types: `types.md`. Tables: `schema/global.sql` and `
                          opencode desktop / Claude apps over ssh -L
                                       │  ssh (BatchMode, key)
                                       ▼
- vowp (one static binary, crate vowp-cli)          home (the authority)
-   ├─ CLI commands ──────────────────────────────► vowp-core (library)  ──► vowp-store  (global + project SQLite, session logs, blobs)
-   │                                                 ├ session             ├► vowp-graph  (pure: DAG, state machine, dispatch)
-   │  `vowp up` = one node supervisor               ├ loops L1–L9         ├► vowp-tmux   (window manager, private-socket tested)
-   │  `vowp chat` / `vowp mcp` = surfaces           ├ gates               ├► vowp-adapters (claude-code | opencode | cli)
-   │  `vowp session tail` = read-only follower      ├ ledger              └► vowp-protocol (types, traits, config, Clock)
+ vowp (one static binary, crate stackspirit-cli)          home (the authority)
+   ├─ CLI commands ──────────────────────────────► stackspirit-core (library)  ──► stackspirit-store  (global + project SQLite, session logs, blobs)
+   │                                                 ├ session             ├► stackspirit-graph  (pure: DAG, state machine, dispatch)
+   │  `vowp up` = one node supervisor               ├ loops L1–L9         ├► stackspirit-tmux   (window manager, private-socket tested)
+   │  `vowp chat` / `vowp mcp` = surfaces           ├ gates               ├► stackspirit-adapters (claude-code | opencode | cli)
+   │  `vowp session tail` = read-only follower      ├ ledger              └► stackspirit-protocol (types, traits, config, Clock)
    │                                                ├ schedules
    │                                                ├ capacity (sampler, admission, brakes, advisor)
    │                                                ├ surface (leases, takeover, app hosts, mirror)
@@ -40,13 +40,13 @@ writes go to the home over SSH; `vowp up`/`down`/`board` refuse there.
 Data flow for one job (all names are the spec's):
 
 1. `vowp job add` (or the planner via the same CLI) → `Store::insert_job` → row in `jobs`, `edges`; brief written to `.vowp/jobs/<id>/brief.md`.
-2. **L1 tick** (`vowp-core::loops`) loads jobs+edges into a `vowp_graph::Graph`; `ready_jobs` + `plan_dispatch` choose jobs; for each choice the supervisor
+2. **L1 tick** (`stackspirit-core::loops`) loads jobs+edges into a `stackspirit_graph::Graph`; `ready_jobs` + `plan_dispatch` choose jobs; for each choice the supervisor
    creates the git worktree `job/<id>`, a session (`SessionOps::create_session`), a tmux window `job-<id>` running `vowp __window job <id>` (read-only: resolves the job's latest session and follows its log, `vowp session tail --pretty --follow`, so it keeps working across switches)
    (read-only view), and a **runner thread** calling `SessionOps::run_turn`.
 3. `run_turn` picks the executor from the job's profile ladder (`Profile::pick` with the `limits` table), spawns the adapter (`Adapter::start`), and for every
    `HarnessEvent` calls `SessionLog::append` (JSONL authoritative) and updates `runs` / `ledger` rows at the end. The harness never sees tmux.
 4. Run ends → L1 harvests: outcome classified (`ok|limit|credits|auth|context|rate|crash|stalled|…`), `limits` updated, then the job state machine
-   (`vowp_graph::transition`, table in `loops.md` §2) moves the job: report present → `gating` → gates (`gates` module) → `reviewing` (verify job, L3) → `merging`
+   (`stackspirit_graph::transition`, table in `loops.md` §2) moves the job: report present → `gating` → gates (`gates` module) → `reviewing` (verify job, L3) → `merging`
    (merge queue) → `done`.
 5. Failures follow the loops: L2 continue (≤2) → keeper (L5); limit → L6 failover with capsule; question/credits/auth → inbox (L7) and the job `parked`.
 6. L9 schedules and L8 watchdog keep the node running unattended.
@@ -57,13 +57,13 @@ Nothing in this flow is stored only in memory: killing every process and running
 
 | Crate | Responsibility | Depends on |
 |---|---|---|
-| `vowp-protocol` | all shared types, `Adapter`/`AdapterRun`/`SessionOps` traits, `Clock`, `Log`, `VowpConfig`, v0.2 capacity/surface/snapshot/catalog/vault types, JSON Schema export | — |
-| `vowp-store` | split schema + migrations, row CRUD, `SessionLog`, blobs, reindex, cross-DB reconcile, backup | protocol |
-| `vowp-graph` | `Graph`, state machine, ownership overlap, dispatch planning, render/export | protocol |
-| `vowp-tmux` | `Tmux` + `WindowManager` trait + `FakeWindows` | — |
-| `vowp-adapters` | `ClaudeCodeAdapter`, `OpencodeAdapter`, `CliAdapter`, `classify`, `proc` | protocol |
-| `vowp-core` | `session`, `loops`, `gates`, `ledger`, `schedules`, `promote`, `capacity`, `surface`, `fleet`, `lifecycle`, `vault` | all above |
-| `vowp-cli` | binary `vowp`: clap commands, `--node` over ssh, home/control routing, `chat`, `mcp`, `setup` | core + all |
+| `stackspirit-protocol` | all shared types, `Adapter`/`AdapterRun`/`SessionOps` traits, `Clock`, `Log`, `VowpConfig`, v0.2 capacity/surface/snapshot/catalog/vault types, JSON Schema export | — |
+| `stackspirit-store` | split schema + migrations, row CRUD, `SessionLog`, blobs, reindex, cross-DB reconcile, backup | protocol |
+| `stackspirit-graph` | `Graph`, state machine, ownership overlap, dispatch planning, render/export | protocol |
+| `stackspirit-tmux` | `Tmux` + `WindowManager` trait + `FakeWindows` | — |
+| `stackspirit-adapters` | `ClaudeCodeAdapter`, `OpencodeAdapter`, `CliAdapter`, `classify`, `proc` | protocol |
+| `stackspirit-core` | `session`, `loops`, `gates`, `ledger`, `schedules`, `promote`, `capacity`, `surface`, `fleet`, `lifecycle`, `vault` | all above |
+| `stackspirit-cli` | binary `vowp`: clap commands, `--node` over ssh, home/control routing, `chat`, `mcp`, `setup` | core + all |
 
 ## 2. Process and threading model
 
@@ -87,10 +87,10 @@ Nothing in this flow is stored only in memory: killing every process and running
   - **lease/ingest threads**: `vowp chat`, `vowp mcp`, `vowp session ingest` and the app hosts run in
     the client process; they write only through the home's session service and ingest. The lease
     sweep and takeover push run on the node thread.
-  - Shutdown: `SIGTERM`/`SIGINT` are caught in `vowp-cli` with the `signal-hook` crate (`signal_hook::flag::register`, safe API, no `unsafe` in our code) which sets the supervisor's `CancelToken`; `vowp down` instead writes the `~/.vowp/stop` file, which the node thread polls each tick (and the loop also wakes on it). Cancelled → runner threads `interrupt()` then `stop()` their adapter runs → loop exits. On crash the next start reconciles.
+  - Shutdown: `SIGTERM`/`SIGINT` are caught in `stackspirit-cli` with the `signal-hook` crate (`signal_hook::flag::register`, safe API, no `unsafe` in our code) which sets the supervisor's `CancelToken`; `vowp down` instead writes the `~/.vowp/stop` file, which the node thread polls each tick (and the loop also wakes on it). Cancelled → runner threads `interrupt()` then `stop()` their adapter runs → loop exits. On crash the next start reconciles.
 - Async is **not** justified in the core: every stream is a child-process pipe handled by two
   threads. The `vowp mcp` stdio server, the one-time secret paste page and the tunnel supervisor use
-  plain threads and `std::net`; the planned v0.3 HTTP+SSE daemon (axum/tokio) will wrap `vowp-core`
+  plain threads and `std::net`; the planned v0.3 HTTP+SSE daemon (axum/tokio) will wrap `stackspirit-core`
   behind its own runtime without changing these crates.
 - The home is the only writer of session logs and databases. Remote execution streams events to
   `vowp session ingest`; the executor owns its harness binary and injected values, the home receives
@@ -187,7 +187,7 @@ refuse with exit 5 because the control machine has no local truth. A path accept
 | **`[project]`** | `name` | string, **required** | — | project name (slug) |
 | | `path` | string | dir containing vowp.toml | main checkout |
 | | `remote` / `default_branch` | string | `origin` / `main` | merge target |
-| | `check_cmds` | [string] | `[]` | repo-wide checks run **only by the merge queue** on the rebased tree (never as per-job gates; per-job `cmd` gates are listed explicitly in the job's `gates`, e.g. `cargo test -p vowp-graph`) |
+| | `check_cmds` | [string] | `[]` | repo-wide checks run **only by the merge queue** on the rebased tree (never as per-job gates; per-job `cmd` gates are listed explicitly in the job's `gates`, e.g. `cargo test -p stackspirit-graph`) |
 | | `lock_files` | [string] | `["Cargo.lock"]` | files regenerated, not merged, on rebase conflicts |
 | | `always_allowed` | [string] | `["Cargo.lock"]` | paths any job may touch (owns_respected) |
 | | `worktree_root` | string | see §3 | |
@@ -229,7 +229,7 @@ and whether the on-disk file still differs from the applied config.
 
 ### 5.2 Annotated example
 
-This block is the canonical example. It is copied byte-for-byte to `crates/vowp-protocol/tests/fixtures/vowp.example.toml` and parsed in a test.
+This block is the canonical example. It is copied byte-for-byte to `crates/stackspirit-protocol/tests/fixtures/vowp.example.toml` and parsed in a test.
 
 ```toml
 # vowp.toml — project configuration (committed). Node-wide defaults may live in ~/.vowp/config.toml.
@@ -357,7 +357,7 @@ env_pass = ["DEPLOY_TOKEN", "PROBE_TOKEN"]   # names only; never values
 
 1. `profiles.*.ladder` non-empty, no duplicate rung, every executor parses; the four role names `planner keeper worker verifier` must exist **after merging** project over node config (otherwise `Config` error naming the missing profile).
 2. Each rung's provider (`Executor::provider()`) with `[providers.<p>]` present must have `max_concurrent ≥ 1`.
-3. `[[schedules]]`: exactly one of `cron` / `every`; `cron` has exactly **5** whitespace-separated fields (structural check in `VowpConfig::validate`, no `cron` crate in vowp-protocol; the full parse is `vowp_core::schedules::ScheduleSpec::parse`, run by `vowp doctor`, `vowp schedule add` and the supervisor at startup — a string that passes the structural check but fails the parse is a `Config` error there); `every` matches `^\d+[smhd]$` and is ≥ 60 s; `tz` is `UTC` or `±HH:MM`; names unique.
+3. `[[schedules]]`: exactly one of `cron` / `every`; `cron` has exactly **5** whitespace-separated fields (structural check in `VowpConfig::validate`, no `cron` crate in stackspirit-protocol; the full parse is `stackspirit_core::schedules::ScheduleSpec::parse`, run by `vowp doctor`, `vowp schedule add` and the supervisor at startup — a string that passes the structural check but fails the parse is a `Config` error there); `every` matches `^\d+[smhd]$` and is ≥ 60 s; `tz` is `UTC` or `±HH:MM`; names unique.
 4. `[env.*]`: `checkout` non-empty; `approval = "policy"` requires `guards` non-empty.
 5. Gate sets: every `Gate::validate()` passes; `deploy`/`script` gates must run a command (never a file-exists check): a `cmd`/`script`/`deploy` `run` that is only `test -f …`/`[ -f … ]`/`ls …` is rejected with `anti-pattern: gate must execute and check results`.
 6. `loops.<name>`: key must be a known loop name (`l1-supervisor … l9-schedules`).
@@ -378,7 +378,7 @@ admitted. Schedules and loops are project rows; the node-level lifecycle schedul
 - A failing **tick step** never aborts the tick: each loop step runs inside `catch_unwind` + `Result`; the error is logged, `loops.fail_streak += 1`, a `ledger` row `state`/`note` is written, and after 5 consecutive failures an inbox `notice` is opened. In v0.2 a project that fails three ticks in a row is paused alone (`broken: <error>`) with a node-inbox notice; other projects keep running.
 - **No silent fallback**: an unknown limit text is `Unknown error` handled by D15 (3 consecutive → unavailable 15 min), never "assume it's fine".
 - **Log format** (`~/.vowp/logs/supervisor.log`, one line each): `<ts> <LEVEL> <target> <message>`; targets `l1 l2 l3 l4 l5 l6 l7 l8 l9 merge gates session adapter tmux cli capacity surface fleet lifecycle vault mcp setup`. Levels `ERROR WARN INFO DEBUG` (`VOWP_LOG=debug`). Rotation: the CLI renames the file to `.1` over 10 MB, keeping 3.
-- **Never logged**: prompts, env values, tool outputs, anything matching a secret pattern. Run/limit `detail` strings are redacted by `vowp_adapters::classify::redact` before storage.
+- **Never logged**: prompts, env values, tool outputs, anything matching a secret pattern. Run/limit `detail` strings are redacted by `stackspirit_adapters::classify::redact` before storage.
 - **Machine-readable output**: every CLI command supports `--json`; errors in `--json` mode are `{"error":{"kind":"not_found","message":"job n99 not found","hint":"vowp job ls"}}` on stdout with the matching exit code.
 
 ## 7. Security model (design summary §13, made concrete)
@@ -392,8 +392,8 @@ admitted. Schedules and loops are project rows; the node-level lifecycle schedul
 | Exact-value redaction | VOWP knows the values it injected and replaces exact occurrences with `[REDACTED:<NAME>]` in events, capsules, report artifacts, raw run mirrors and the snapshot. Gate evidence and ledger details are not redacted in this build (documented follow-up); the secret-scan gate remains a separate backstop. Backups never include secrets. |
 | Stock binaries only | adapters spawn `claude` / `opencode` / a configured cli exactly as a user would; no token reading (`~/.claude` is never opened except the optional read-only transcript importer for `vowp session watch`, which reads session JSONL only), no spoofing, no login flow in VOWP. |
 | cwd allow-list | `Adapter::start` callers (`session::run_turn`) check `cwd` is inside the job worktree, the project path, `worktree_root`, `[node] cwd_allow` or the VOWP-owned orchestrator root `<VOWP_HOME>/orchestrators/<name>/`; anything else, including paths elsewhere under `VOWP_HOME`, is `Refused`. |
-| Worktree isolation | one worktree per job; ownership globs enforced by the `owns_respected` gate and by dispatch-time locks (`vowp-graph`). |
-| tmux safety | tagged windows only, `vowp-` sessions only, no respawn/send-keys API exists (`vowp-tmux.md`). |
+| Worktree isolation | one worktree per job; ownership globs enforced by the `owns_respected` gate and by dispatch-time locks (`stackspirit-graph`). |
+| tmux safety | tagged windows only, `vowp-` sessions only, no respawn/send-keys API exists (`stackspirit-tmux.md`). |
 | Guarded promotion | `promote` runs guards → serving bank → diff → approval (human default) → deploy → probe; refusals are staged (`ReleaseState::Refused`), never retried with a workaround. |
 | Nothing public | no command publishes, deploys or flips visibility without an `approval` inbox item answered by a human. |
 | Secret scan | gate `secret_scan` (rules by name only) on every job diff and again on the merge queue's rebased tree before the push. |
@@ -406,7 +406,7 @@ admitted. Schedules and loops are project rows; the node-level lifecycle schedul
   `user_version = 1` (`schema/project.sql`). A v0.1 single DB is migration 1 and is split by
   `vowp migrate` (also run by `vowp up` with a backup). A newer DB than the binary → refuse to open
   (`StoreError::SchemaTooNew`). `vowp migrate --rollback <backup>` restores the pre-migration file.
-- Store API: the public `Store` API stays source-compatible; the split is inside `vowp-store`.
+- Store API: the public `Store` API stays source-compatible; the split is inside `stackspirit-store`.
   A handle is bound to the global DB plus exactly one project DB (reserved project `_node` for
   project-less sessions and node history). Never attach two project DBs to one connection.
 - Event log: `EventEnvelope` is frozen for v0.1; v0.2 adds `SessionRole::Orchestrator`,
@@ -416,15 +416,15 @@ admitted. Schedules and loops are project rows; the node-level lifecycle schedul
 - Capsule: `version` field; v0.1 and v0.2 = 1.
 - Bundles: `format: "vowp-bundle-v1"` (`sessions.md` §6). Importing a v0.1 bundle into v0.2 keeps
   working; the child-session rule is unchanged.
-- Snapshot: `format: "vowp-snapshot/1"` (`vowp_protocol::snapshot::SNAPSHOT_FORMAT`), exported by
+- Snapshot: `format: "vowp-snapshot/1"` (`stackspirit_protocol::snapshot::SNAPSHOT_FORMAT`), exported by
   `vowp schema snapshot`. Additions are optional fields; a reader rejects an unknown major format.
-- Protocol: `vowp_protocol::PROTOCOL_VERSION = 1` is bumped only on an incompatible wire change.
+- Protocol: `stackspirit_protocol::PROTOCOL_VERSION = 1` is bumped only on an incompatible wire change.
 
 ## 9. Named tests
 
 The full per-feature list is in `v0.2/home-and-surfaces.md` §15; the architecture-level proofs are
-`crates/vowp-store/tests/{split,crash_split,migration}.rs` (split, ordered writes, reconcile,
-migration row counts), `crates/vowp-core/tests/{node_supervisor,fleet_snapshot,capacity_measure,capacity_admit,capacity_advisor,surface_lease,remote_exec,vault,lifecycle,app_hosts,mirror}.rs`,
-`crates/vowp-cli/tests/{capacity,control,maint,core,status,up,setup,setup_verify,mcp,orchestrator,chat,session}.rs`.
+`crates/stackspirit-store/tests/{split,crash_split,migration}.rs` (split, ordered writes, reconcile,
+migration row counts), `crates/stackspirit-core/tests/{node_supervisor,fleet_snapshot,capacity_measure,capacity_admit,capacity_advisor,surface_lease,remote_exec,vault,lifecycle,app_hosts,mirror}.rs`,
+`crates/stackspirit-cli/tests/{capacity,control,maint,core,status,up,setup,setup_verify,mcp,orchestrator,chat,session}.rs`.
 All use temporary homes, private tmux sockets and fake harnesses/SSH; none touches the network or the
 real `~/.vowp`.

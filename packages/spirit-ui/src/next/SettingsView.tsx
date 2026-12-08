@@ -7,14 +7,12 @@ import {
   useSelectedHostId,
 } from "../state/fleetStore";
 import { AccountSettings } from "./AccountSettings";
-import { CliMcpConnectPanel } from "./CliMcpConnectPanel";
+import { ConnectStackSpiritPanel } from "./ConnectStackSpiritPanel";
+import { YourClisPanel, YourMcpsPanel } from "./YourToolsPanel";
 import { GeneralSettings } from "./GeneralSettings";
 import { HarnessesPanel } from "./HarnessesPanel";
 import { ServerMachinesSettings } from "./ServerMachinesSettings";
-import {
-  SETTINGS_SECTIONS,
-  type SettingsSectionId,
-} from "./settingsSections";
+import { SETTINGS_SECTIONS, type SettingsSectionId } from "./settingsSections";
 import type { ThemePreference } from "./themePreference";
 
 export interface SettingsViewProps {
@@ -28,6 +26,8 @@ export interface SettingsViewProps {
   initialAdvanced?: boolean;
   /** Rail item to select on mount; used by the sidebar, account and composer links. */
   initialSection?: SettingsSectionId;
+  /** Opens Local Chat or the Global Orchestrator with a pre-filled prompt. */
+  onOpenChat?: (prompt: string) => void;
 }
 
 /**
@@ -46,6 +46,7 @@ export function SettingsView({
   onOpenRaw,
   initialAdvanced = false,
   initialSection,
+  onOpenChat,
 }: SettingsViewProps) {
   const [section, setSection] = useState<SettingsSectionId>(
     initialSection ?? (initialAdvanced ? "harnesses" : "general"),
@@ -57,7 +58,8 @@ export function SettingsView({
   const hosts = useHosts();
   const selectedHostId = useSelectedHostId();
   const connected = connection.state === "connected";
-  const connectedHost = hosts.find((host) => host.id === connection.host_id) ?? null;
+  const connectedHost =
+    hosts.find((host) => host.id === connection.host_id) ?? null;
   const fallbackHost =
     hosts.find((host) => host.id === selectedHostId) ?? hosts[0] ?? null;
   const homeLabel = (connectedHost ?? fallbackHost)?.label ?? "Home VPS";
@@ -77,7 +79,9 @@ export function SettingsView({
     const index = SETTINGS_SECTIONS.findIndex((item) => item.id === section);
     if (event.key === "ArrowDown") {
       event.preventDefault();
-      focusSection(SETTINGS_SECTIONS[(index + 1) % SETTINGS_SECTIONS.length]!.id);
+      focusSection(
+        SETTINGS_SECTIONS[(index + 1) % SETTINGS_SECTIONS.length]!.id,
+      );
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
       focusSection(
@@ -94,7 +98,9 @@ export function SettingsView({
     }
   }
 
-  const active = SETTINGS_SECTIONS.find((item) => item.id === section) ?? SETTINGS_SECTIONS[0];
+  const active =
+    SETTINGS_SECTIONS.find((item) => item.id === section) ??
+    SETTINGS_SECTIONS[0];
 
   return (
     <div className="nx-settings-surface" data-testid="settings-view">
@@ -135,7 +141,11 @@ export function SettingsView({
         data-testid={`settings-pane-${section}`}
       >
         {section === "general" ? (
-          <GeneralSettings theme={theme} onTheme={onTheme} onOpenRaw={onOpenRaw} />
+          <GeneralSettings
+            theme={theme}
+            onTheme={onTheme}
+            onOpenRaw={onOpenRaw}
+          />
         ) : null}
         {section === "account" ? <AccountSettings /> : null}
         {section === "server" ? (
@@ -143,40 +153,65 @@ export function SettingsView({
         ) : null}
         {section === "harnesses" ? (
           bridge ? (
-            <div className="nx-settings-section" data-testid="settings-harnesses">
+            <div
+              className="nx-settings-section"
+              data-testid="settings-harnesses"
+            >
               <header className="nx-settings-section__head">
                 <h3>Harnesses</h3>
-                <p>
-                  OpenCode is the default overarching harness. Connect the others on this
-                  Mac or the Home VPS; embedded chat still runs on OpenCode.
-                </p>
               </header>
               <HarnessesPanel
                 bridge={bridge}
                 homeConnected={connected}
                 homeLabel={homeLabel}
                 onRequestConnectServer={requestConnectServer}
+                onOpenChat={onOpenChat}
               />
             </div>
           ) : (
-            <div className="nx-settings__card" data-testid="harnesses-unavailable">
+            <div
+              className="nx-settings__card"
+              data-testid="harnesses-unavailable"
+            >
               <h3>Harnesses</h3>
               <p>The harness registry appears once the app bridge is ready.</p>
             </div>
           )
         ) : null}
-        {section === "cli" || section === "mcp" ? (
+        {section === "clis" || section === "mcps" || section === "connect" ? (
           bridge ? (
-            <CliMcpConnectPanel
-              key={section}
-              mode={section}
-              tools={bridge.tools}
-              homeConnected={connected}
-              homeLabel={homeLabel}
-            />
+            section === "clis" ? (
+              <YourClisPanel
+                bridge={bridge}
+                homeConnected={connected}
+                homeLabel={homeLabel}
+                onOpenChat={onOpenChat}
+              />
+            ) : section === "mcps" ? (
+              <YourMcpsPanel
+                bridge={bridge}
+                homeConnected={connected}
+                homeLabel={homeLabel}
+                onOpenChat={onOpenChat}
+              />
+            ) : (
+              <ConnectStackSpiritPanel
+                bridge={bridge}
+                onOpenChat={onOpenChat}
+              />
+            )
           ) : (
-            <div className="nx-settings__card" data-testid={`${section}-unavailable`}>
-              <h3>{section === "cli" ? "CLI Tools" : "MCP"}</h3>
+            <div
+              className="nx-settings__card"
+              data-testid={`${section}-unavailable`}
+            >
+              <h3>
+                {section === "clis"
+                  ? "Your CLIs"
+                  : section === "mcps"
+                    ? "Your MCPs"
+                    : "Connect to StackSpirit"}
+              </h3>
               <p>This panel appears once the app bridge is ready.</p>
             </div>
           )

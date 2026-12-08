@@ -146,13 +146,13 @@ impl PollScheduler {
         if status.source_is_cache() {
             return StaleAssessment {
                 stale: true,
-                reason: Some("VOWP returned a cached answer".to_owned()),
+                reason: Some("StackSpirit returned a cached answer".to_owned()),
             };
         }
         if status.stale {
             return StaleAssessment {
                 stale: true,
-                reason: Some("VOWP marked the snapshot stale".to_owned()),
+                reason: Some("StackSpirit marked the snapshot stale".to_owned()),
             };
         }
         let window = self.freshness_window(status.snapshot.supervisor.tick_secs);

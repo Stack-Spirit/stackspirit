@@ -141,7 +141,7 @@ trap 'exit 143' TERM
 
 # --- helpers ----------------------------------------------------------------
 
-vowp_cli() {
+stackspirit_cli() {
     (cd "$P_REPO" && "$VOWP_BIN" --home "$P_HOME" --project "$P_REPO" "$@")
 }
 
@@ -340,11 +340,11 @@ add_job() {
     local body output
     body=$(job_body "$id" "$owns" "$kind")
     if [ -n "$needs" ]; then
-        output=$(printf '%s\n' "$body" | vowp_cli job add --id "$id" --title "$title" --kind build \
+        output=$(printf '%s\n' "$body" | stackspirit_cli job add --id "$id" --title "$title" --kind build \
             --needs "$needs" --owns "$owns" --gates "$gates" --brief -) \
             || fail "[$PHASE] vowp job add $id failed"
     else
-        output=$(printf '%s\n' "$body" | vowp_cli job add --id "$id" --title "$title" --kind build \
+        output=$(printf '%s\n' "$body" | stackspirit_cli job add --id "$id" --title "$title" --kind build \
             --owns "$owns" --gates "$gates" --brief -) \
             || fail "[$PHASE] vowp job add $id failed"
     fi
@@ -369,7 +369,7 @@ add_three_job_graph() {
         "Assemble ${prefix}gamma" gamma
 
     local graph
-    graph=$(vowp_cli graph) || fail "[$PHASE] vowp graph failed"
+    graph=$(stackspirit_cli graph) || fail "[$PHASE] vowp graph failed"
     printf '%s\n' "$graph" | grep -q "${prefix}gamma" || fail "[$PHASE] graph does not show ${prefix}gamma"
     printf '%s\n' "$graph" | grep -q "<- ${prefix}alpha" || fail "[$PHASE] graph does not show the ${prefix}gamma <- ${prefix}alpha edge"
     say "[$PHASE] graph: 3 jobs, ${prefix}gamma needs ${prefix}alpha"
@@ -380,9 +380,9 @@ assert_loop_rows() {
     # same rows. Tolerate either shape, and never fail the run when the command is
     # absent (the planner/keeper loops are not part of this graph).
     local loops
-    if loops=$(vowp_cli loops list --json 2>/dev/null); then
+    if loops=$(stackspirit_cli loops list --json 2>/dev/null); then
         :
-    elif loops=$(vowp_cli loops --json 2>/dev/null); then
+    elif loops=$(stackspirit_cli loops --json 2>/dev/null); then
         :
     else
         say "[$PHASE] loops: no JSON listing available (tolerated)"
@@ -407,7 +407,7 @@ if missing:
 
 start_supervisor() {
     local out
-    out=$(vowp_cli up --detach) || fail "[$PHASE] vowp up --detach failed"
+    out=$(stackspirit_cli up --detach) || fail "[$PHASE] vowp up --detach failed"
     case "$out" in
         *"supervisor started"*) ;;
         *) fail "[$PHASE] unexpected up output: $out" ;;
@@ -672,7 +672,7 @@ PY
 
 stop_supervisor() {
     local deadline=$(( $(date +%s) + 40 ))
-    vowp_cli down --kill-windows >/dev/null || fail "[$PHASE] vowp down --kill-windows failed"
+    stackspirit_cli down --kill-windows >/dev/null || fail "[$PHASE] vowp down --kill-windows failed"
     while :; do
         if [ ! -f "$P_HOME/supervisor.lock" ]; then
             break
@@ -694,7 +694,7 @@ if s["jobs"].get("done") != 3:
     print("status jobs.done={} (expected 3)".format(s["jobs"].get("done")), file=sys.stderr)
     sys.exit(1)
 '
-    if vowp_cli status --check >/dev/null 2>&1; then
+    if stackspirit_cli status --check >/dev/null 2>&1; then
         say "[$PHASE] down: status --check stays healthy"
     else
         say "[$PHASE] down: status --check exits 1 after a clean stop (defect D5: watchdog would restart)"
@@ -934,7 +934,7 @@ run_phase_two() {
     sleep 0.3
 
     local out
-    out=$(vowp_cli up --detach) || fail "[$PHASE] restart after SIGKILL failed"
+    out=$(stackspirit_cli up --detach) || fail "[$PHASE] restart after SIGKILL failed"
     case "$out" in
         *"supervisor started"*) ;;
         *) fail "[$PHASE] unexpected restart output: $out" ;;
@@ -956,8 +956,8 @@ if [ -n "${VOWP:-}" ]; then
     VOWP_BIN=$VOWP
     say "using VOWP=$VOWP_BIN"
 else
-    say "building vowp-cli (cargo build -q -p vowp-cli)"
-    (cd "$REPO_ROOT" && cargo build -q -p vowp-cli) || fail "cargo build -q -p vowp-cli failed"
+    say "building stackspirit-cli (cargo build -q -p stackspirit-cli)"
+    (cd "$REPO_ROOT" && cargo build -q -p stackspirit-cli) || fail "cargo build -q -p stackspirit-cli failed"
     if [ -n "${CARGO_TARGET_DIR:-}" ]; then
         VOWP_BIN="$CARGO_TARGET_DIR/debug/vowp"
     else

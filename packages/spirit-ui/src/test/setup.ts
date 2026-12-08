@@ -5,6 +5,12 @@ import { afterEach, beforeAll } from "vitest";
 
 import { resetFleetStore } from "../state/fleetStore";
 
+// axe-core and xterm.js probe canvas (xterm at module load); jsdom has no canvas backend.
+Object.defineProperty(window.HTMLCanvasElement.prototype, "getContext", {
+  configurable: true,
+  value: () => null,
+});
+
 beforeAll(() => {
   if (!window.matchMedia) {
     window.matchMedia = ((query: string) => ({
@@ -18,11 +24,6 @@ beforeAll(() => {
       dispatchEvent: () => false,
     })) as typeof window.matchMedia;
   }
-  // axe-core probes canvas for icon ligatures; jsdom has no canvas backend.
-  Object.defineProperty(window.HTMLCanvasElement.prototype, "getContext", {
-    configurable: true,
-    value: () => null,
-  });
   if (!window.requestAnimationFrame) {
     window.requestAnimationFrame = (callback: FrameRequestCallback) =>
       window.setTimeout(() => callback(Date.now()), 0);

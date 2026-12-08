@@ -76,8 +76,8 @@ export function gateTone(state: string): Tone {
   switch (state) {
     case "ready":
       return "ok";
-    case "waiting_for_vowp_phase3":
-    case "waiting_for_vowp_asif":
+    case "waiting_for_stackspirit_phase3":
+    case "waiting_for_stackspirit_asif":
       return "warn";
     case "incompatible":
     case "unreachable":
@@ -95,8 +95,8 @@ export function gateStateLabel(state: string): string {
       return "Ready";
     case "probing":
       return "Probing";
-    case "waiting_for_vowp_phase3":
-    case "waiting_for_vowp_asif":
+    case "waiting_for_stackspirit_phase3":
+    case "waiting_for_stackspirit_asif":
       return "Waiting";
     case "incompatible":
       return "Incompatible";

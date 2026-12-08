@@ -79,7 +79,7 @@ Exported by `stackspirit schema AsifReport` and generated from the protocol type
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "Stable, adapter-free summary of one ASIF export or import report.\n\nThis is the document printed under `\"report\"` by `vowp session export\n--json` and `vowp session import --json`; the full\n`vowp-asif-report-v1` document is written only through `--report`.",
+  "description": "Stable, adapter-free summary of one ASIF export or import report.\n\nThis is the document printed under `\"report\"` by `stackspirit session export\n--json` and `stackspirit session import --json`; the full\n`vowp-asif-report-v1` document is written only through `--report`.",
   "properties": {
     "adapter_version": {
       "description": "Adapter version that performed the translation.",
@@ -125,7 +125,7 @@ Exported by `stackspirit schema AsifReport` and generated from the protocol type
       ]
     },
     "unsupported": {
-      "description": "VOWP operations that are not captured by the ASIF document.",
+      "description": "StackSpirit operations that are not captured by the ASIF document.",
       "items": {
         "type": "string"
       },

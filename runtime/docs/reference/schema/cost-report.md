@@ -138,7 +138,7 @@ Exported by `stackspirit schema CostReport` and generated from the protocol type
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "The `/api/v1/cost` document.\n\nThis is exactly the JSON shape `vowp cost --json` prints: one row per grouped key and\na totals row. An unknown USD amount stays `null`; it is never rendered as zero.",
+  "description": "The `/api/v1/cost` document.\n\nThis is exactly the JSON shape `stackspirit cost --json` prints: one row per grouped key and\na totals row. An unknown USD amount stays `null`; it is never rendered as zero.",
   "properties": {
     "by": {
       "description": "Dimension the rows are grouped by: `job`, `role`, `provider`, `model` or `day`.",

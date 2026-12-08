@@ -126,32 +126,32 @@ record on the home still returns `null`, because only the agent-side command rea
 
 ## Named tests
 
-Protocol (`crates/vowp-protocol/tests/surface.rs` and `tests/schema.rs`):
+Protocol (`crates/stackspirit-protocol/tests/surface.rs` and `tests/schema.rs`):
 
 - `orchestrator_endpoint_round_trips_home_and_node_documents`
 - `orchestrator_endpoint_schema_is_exported_and_auth_debug_redacts_the_password`
 - `schema_export_covers_listed_types`
 
-Core (`crates/vowp-core/tests/orchestrator_endpoint.rs`):
+Core (`crates/stackspirit-core/tests/orchestrator_endpoint.rs`):
 
 - `orchestrator_endpoint_home_is_metadata_only_for_a_node`
 - `orchestrator_endpoint_home_reads_the_live_local_service_file`
 - `orchestrator_endpoint_stopped_or_unknown_has_no_credentials`
 - `orchestrator_card_snapshot_and_ls_never_contain_the_endpoint_password`
 
-Agent (`crates/vowp-agent/tests/orchestrator.rs`):
+Agent (`crates/stackspirit-agent/tests/orchestrator.rs`):
 
 - `agent_orchestrator_endpoint_reads_a_live_0600_service_file`
 - `agent_orchestrator_endpoint_reports_the_persisted_native_session_id`
 - `agent_orchestrator_endpoint_stopped_and_unknown_are_metadata_only`
 - `agent_orchestrator_endpoint_errors_never_echo_a_path_or_password`
 
-Bridge (`crates/vowp-agent/tests/bridge.rs`):
+Bridge (`crates/stackspirit-agent/tests/bridge.rs`):
 
 - `opencode_bridge_persists_a_native_session_id_0600_without_secrets`
 - `opencode_bridge_replaces_the_persisted_native_session_id_on_change`
 
-CLI (`crates/vowp-cli/tests/orchestrator.rs` and `tests/agent.rs`):
+CLI (`crates/stackspirit-cli/tests/orchestrator.rs` and `tests/agent.rs`):
 
 - `orchestrator_endpoint_json_reports_home_and_node_locations`
 - `orchestrator_endpoint_remote_never_returns_auth`

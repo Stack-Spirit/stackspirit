@@ -17,7 +17,7 @@ export interface ServerMachinesSettingsProps {
 
 /**
  * Enrolls a connected SSH machine on the signed-in StackSpirit Account. The host wires the
- * real implementation (VOWP relay enrollment over the verified SSH session); it receives
+ * real implementation (StackSpirit relay enrollment over the verified SSH session); it receives
  * only the saved host id, never a key or relay secret, and resolves when enrollment is done.
  */
 export type MachineEnroller = (hostId: string) => Promise<void>;

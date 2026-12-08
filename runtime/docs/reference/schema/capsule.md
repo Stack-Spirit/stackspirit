@@ -177,6 +177,11 @@ Exported by `stackspirit schema Capsule` and generated from the protocol types i
           "const": "job_end",
           "description": "The job finished.",
           "type": "string"
+        },
+        {
+          "const": "compact",
+          "description": "Rolling compaction folded older turns into one cumulative capsule.",
+          "type": "string"
         }
       ]
     },

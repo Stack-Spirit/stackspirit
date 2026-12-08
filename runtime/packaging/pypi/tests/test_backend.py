@@ -79,13 +79,12 @@ class BackendTests(unittest.TestCase):
         with self.assertRaises(backend.BuildError):
             build(self.tmp_path, self.bins, "win_amd64")
 
-    def test_wheel_contains_all_four_binaries_and_no_source(self):
+    def test_wheel_contains_both_binaries_and_no_source(self):
         name = build(self.tmp_path, self.bins, "manylinux_2_35_x86_64")
         d = "stackspirit-0.6.0.dist-info"
         expected = [
             "stackspirit/__init__.py", "stackspirit/launcher.py",
-            "stackspirit/bin/stackspirit", "stackspirit/bin/vowp",
-            "stackspirit/bin/stackspirit-daemon", "stackspirit/bin/vowp-daemon",
+            "stackspirit/bin/stackspirit", "stackspirit/bin/stackspirit-daemon",
             f"{d}/METADATA", f"{d}/WHEEL", f"{d}/entry_points.txt",
             f"{d}/licenses/LICENSE", f"{d}/RECORD",
         ]
@@ -117,10 +116,10 @@ class BackendTests(unittest.TestCase):
             self.assertEqual(seen, set(z.namelist()))
 
     def test_refusals(self):
-        (self.bins / "vowp-daemon").chmod(0o644)
+        (self.bins / "stackspirit-daemon").chmod(0o644)
         with self.assertRaisesRegex(backend.BuildError, "not executable"):
             build(self.tmp_path, self.bins, "macosx_11_0_arm64")
-        (self.bins / "vowp-daemon").unlink()
+        (self.bins / "stackspirit-daemon").unlink()
         with self.assertRaisesRegex(backend.BuildError, "missing binary"):
             build(self.tmp_path, self.bins, "macosx_11_0_arm64")
         with self.assertRaisesRegex(backend.BuildError, "no sdist"):
@@ -137,7 +136,7 @@ class BackendTests(unittest.TestCase):
         a, b = self.tmp_path / "a", self.tmp_path / "b"
         a.mkdir(), b.mkdir()
         na = build(a, self.bins, "manylinux_2_35_aarch64")
-        os.utime(self.bins / "vowp", (1, 1))
+        os.utime(self.bins / "stackspirit", (1, 1))
         nb = build(b, self.bins, "manylinux_2_35_aarch64")
         self.assertEqual((a / na).read_bytes(), (b / nb).read_bytes())
 
@@ -160,13 +159,13 @@ class BackendTests(unittest.TestCase):
         bins = make_bins(self.tmp_path / "echo", script)
         code = ("import sys; sys.path.insert(0, sys.argv[1]);"
                 "from stackspirit import launcher; sys.argv = ['x', 'a', 'b'];"
-                "launcher.main_vowp()")
+                "launcher.main_stackspirit()")
         env = {**os.environ, "STACKSPIRIT_BIN_DIR": str(bins)}
         r = subprocess.run([sys.executable, "-I", "-c", code, str(PKG)], env=env,
                            capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertTrue(r.stdout.strip().endswith("|a b"), r.stdout)
-        self.assertIn("vowp", r.stdout.split("|")[0])  # argv[0] is the command name
+        self.assertIn("stackspirit", r.stdout.split("|")[0])  # argv[0] is the command name
 
 
 if __name__ == "__main__":

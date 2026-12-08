@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Validate the VOWP framework templates. Reports every problem it finds, then
+# Validate the StackSpirit framework templates. Reports every problem it finds, then
 # exits non-zero if any check failed. Never calls a model.
 set -euo pipefail
 
@@ -192,7 +192,7 @@ if report is not None:
 
 # --- Skills ----------------------------------------------------------------
 
-expected_skills = {"vowp-worker", "vowp-planner", "vowp-verifier", "vowp-keeper"}
+expected_skills = {"stackspirit-worker", "stackspirit-planner", "stackspirit-verifier", "stackspirit-keeper"}
 skills_dir = base / "skills"
 found_skills = set()
 skill_files = sorted(skills_dir.glob("*/SKILL.md"))
@@ -324,13 +324,13 @@ else:
                     elif agent_markers[name] not in description:
                         fail(
                             f"{config_path}: agent '{name}' description does not "
-                            "look like the VOWP preset"
+                            "look like the StackSpirit preset"
                         )
                     system = agent.get("system")
-                    if not isinstance(system, str) or f"vowp-{name}" not in system:
+                    if not isinstance(system, str) or f"stackspirit-{name}" not in system:
                         fail(
                             f"{config_path}: agent '{name}' prompt must refer to "
-                            f"the 'vowp-{name}' skill"
+                            f"the 'stackspirit-{name}' skill"
                         )
                     permissions = agent.get("permissions")
                     if not isinstance(permissions, list):
@@ -426,7 +426,7 @@ fi
 if ! command -v opencode >/dev/null 2>&1; then
   printf 'SKIP  opencode is not on PATH; agent-loading check skipped\n'
 else
-  tmp="$(mktemp -d "${TMPDIR:-/tmp}/vowp-framework-check.XXXXXX")"
+  tmp="$(mktemp -d "${TMPDIR:-/tmp}/stackspirit-framework-check.XXXXXX")"
   trap 'rm -rf "$tmp"' EXIT
   cp "$here/opencode/opencode.jsonc" "$tmp/opencode.jsonc"
 

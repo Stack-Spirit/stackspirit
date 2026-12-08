@@ -45,8 +45,8 @@ token, and shows the drain and its blocked result.
 ## Existing crates it builds on
 
 - `vowp-daemon` and the endpoints in [`http-api.md`](http-api.md).
-- `vowp-protocol` — `Session`, `EventEnvelope`, `Capsule`, `Switch`, `Job`, `Limit`, `Cost`.
-- `vowp-core::ledger::BoardSnapshot` — the board snapshot and its state names.
+- `stackspirit-protocol` — `Session`, `EventEnvelope`, `Capsule`, `Switch`, `Job`, `Limit`, `Cost`.
+- `stackspirit-core::ledger::BoardSnapshot` — the board snapshot and its state names.
 - The `vowp session switch` and `vowp inbox answer` command semantics; the web action must produce
   the same switch call or request and the same ledger rows.
 
@@ -90,7 +90,7 @@ token, and shows the drain and its blocked result.
 ## First slice (implemented)
 
 `vowp-daemon` serves a static, read-only board page at `GET /`. The page is
-`crates/vowp-daemon/web/index.html`, embedded in the binary with `include_str!` and returned as
+`crates/stackspirit-daemon/web/index.html`, embedded in the binary with `include_str!` and returned as
 `text/html`. It fetches `GET /api/v1/board` on load and renders the project, job counts by
 state, running jobs (job, executor, age, last event age), slots busy/total, planner and keeper,
 active limits with reset times, today's cost (`unknown` when the API reports null), the open
@@ -147,7 +147,7 @@ value is never put in a URL, logged or returned by the API. Rotating the token m
 the daemon with a new value and unlocking again.
 
 The session pages are the same kind of embedded static shell,
-`crates/vowp-daemon/web/sessions.html`, served at `GET /sessions` and `GET /sessions/{id}`. The
+`crates/stackspirit-daemon/web/sessions.html`, served at `GET /sessions` and `GET /sessions/{id}`. The
 shell reads its own path. On `/sessions` it fetches `GET /api/v1/sessions` and renders a card
 list with id, title, project, job, role, state, executor, last seq and updated time; each row
 links to `/sessions/{id}`. On `/sessions/{id}` it fetches the session list to find the metadata
@@ -189,7 +189,7 @@ lossless. A failed preview leaves the download link usable. The page carries
 `<noscript>The session view requires JavaScript.</noscript>`, links back to the board and to
 cost and inbox, and never prints the token value, the home path or a provider secret.
 
-The ASIF import page is `crates/vowp-daemon/web/import.html`, served at `GET /import`. It uses
+The ASIF import page is `crates/stackspirit-daemon/web/import.html`, served at `GET /import`. It uses
 the same token unlock and `sessionStorage` key as the session page, a file input accepting
 `.asif.zip,application/zip`, an optional branch text field and a submit button. The page
 checks the 272 MiB archive size in the browser, posts the raw file with an explicit
@@ -199,7 +199,7 @@ and shows the new session link, the event and loss counts, the optional warnings
 `400` shows the API hint and a `503` shows the writes-disabled line. It loads no external
 script, font or image, and it links back to the sessions page.
 
-The capsule page is `crates/vowp-daemon/web/capsule.html`, served at
+The capsule page is `crates/stackspirit-daemon/web/capsule.html`, served at
 `GET /sessions/{id}/capsules/{capsule_id}`. The shell reads its own path and fetches
 `GET /api/v1/sessions/{id}/capsules/{capsuleId}`. It renders the capsule id, session id (linked to
 `/sessions/{id}`), created time, `at_seq`, trigger, the `from` executor with its harness, model and
@@ -213,7 +213,7 @@ leaves the static shell loaded. The page links to the board, the session, cost a
 token or provider secret. Markdown rendering, capsule editing and capsule writes remain out of
 scope.
 
-The cost page is `crates/vowp-daemon/web/cost.html`, served at `GET /cost`. It fetches
+The cost page is `crates/stackspirit-daemon/web/cost.html`, served at `GET /cost`. It fetches
 `GET /api/v1/cost?by=<group>` on load, then follows
 `EventSource('/api/v1/cost/stream?by=<group>')`; each `cost` frame is the exact `CostReport`
 and replaces the table and chart. The selector offers job, day, role,
@@ -236,7 +236,7 @@ remains out of scope. The page links to the board, sessions and inbox, carries
 `<noscript>The cost page requires JavaScript.</noscript>`, and never prints a home path, token or
 provider secret.
 
-The inbox page is `crates/vowp-daemon/web/inbox.html`, served at `GET /inbox`. It fetches
+The inbox page is `crates/stackspirit-daemon/web/inbox.html`, served at `GET /inbox`. It fetches
 `GET /api/v1/inbox?state=open` on load, then follows
 `EventSource('/api/v1/inbox/stream?state=<state>')` for open, answered and dismissed; each
 `inbox` frame replaces the list. The state selector adds all,
@@ -256,7 +256,7 @@ items." There is no dismiss or other write action. The page links to the other p
 `<noscript>The inbox page requires JavaScript.</noscript>`, and never prints a home path, token
 value or provider secret.
 
-The nodes page is `crates/vowp-daemon/web/nodes.html`, served at `GET /nodes`. It fetches
+The nodes page is `crates/stackspirit-daemon/web/nodes.html`, served at `GET /nodes`. It fetches
 `GET /api/v1/nodes` on load, then follows `EventSource('/api/v1/nodes/stream')`; each `nodes`
 frame replaces the table. It renders a table of name, SSH target (or
 `-`), local/remote, last seen, version from `capabilities.vowp` and a compact capabilities/probe
@@ -267,7 +267,7 @@ no add, remove or probe control and no SSH, exec or write path. It links to the 
 cost and inbox, carries `<noscript>The nodes page requires JavaScript.</noscript>`, and never
 prints a home path, token or provider secret.
 
-The jobs page is `crates/vowp-daemon/web/jobs.html`, served at `GET /jobs`. It fetches
+The jobs page is `crates/stackspirit-daemon/web/jobs.html`, served at `GET /jobs`. It fetches
 `GET /api/v1/jobs` on load, then opens `EventSource('/api/v1/jobs/stream')` and renders each
 `jobs` frame's exact `JobPage`; every `jobs` frame replaces the table. A `heartbeat` frame
 updates only the live line. On a stream error or close the page shows "Reconnecting... polling
@@ -292,7 +292,7 @@ consumer only: it never writes a job row and adds no API route. It links to the 
 carries `<noscript>The jobs page requires JavaScript.</noscript>`, and never prints a home path,
 token value or provider secret.
 
-The job-detail page is `crates/vowp-daemon/web/job.html`, served at `GET /jobs/{id}`. It
+The job-detail page is `crates/stackspirit-daemon/web/job.html`, served at `GET /jobs/{id}`. It
 reads the id from its own path and fetches `GET /api/v1/jobs/{id}`,
 `GET /api/v1/jobs/{id}/runs` and `GET /api/v1/jobs/{id}/gates` on load, then opens
 `EventSource('/api/v1/jobs/{id}/stream')`. Each `job` frame is a `JobDetailPage` whose `job`,
@@ -351,7 +351,7 @@ Every page shell links `/manifest.webmanifest`, carries
 `if ('serviceWorker' in navigator)`. There is no push-notification code.
 
 There is no Node or TypeScript build step and no browser test:
-`crates/vowp-daemon/tests/board_page.rs`, `session_page.rs`, `capsule_page.rs`,
+`crates/stackspirit-daemon/tests/board_page.rs`, `session_page.rs`, `capsule_page.rs`,
 `cost_inbox_pages.rs`, `nodes_page.rs`, `jobs_page.rs`, `job_detail.rs` and `pwa.rs` are HTTP-only tests over a
 temporary home and a real `127.0.0.1:0` listener, and `tests/sse.rs` reads real chunked stream
 bodies. The cost-page test pins the inline chart container and its accessible label, the selector

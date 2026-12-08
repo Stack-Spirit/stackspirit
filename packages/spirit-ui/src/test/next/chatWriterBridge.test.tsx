@@ -163,8 +163,8 @@ describe("TauriBridge chat writer commands", () => {
     const failure = {
       code: "gate",
       message:
-        "chat_takeover_unavailable: VOWP reports a node-hosted orchestrator; only a home-hosted orchestrator can be attached",
-      hint: "Wait for VOWP node-side attach or run the app on the VOWP home.",
+        "chat_takeover_unavailable: StackSpirit reports a node-hosted orchestrator; only a home-hosted orchestrator can be attached",
+      hint: "Wait for StackSpirit node-side attach or run the app on the StackSpirit home.",
       retryable: false,
     };
     invoke.mockRejectedValueOnce(failure);
@@ -267,5 +267,35 @@ describe("SpiritBridge writer capability", () => {
     const chat = readOnlyChat();
     expect(chat.takeOver).toBeUndefined();
     expect(chat.releaseWriter).toBeUndefined();
+  });
+});
+
+describe("SpiritBridge orchestrator move", () => {
+  beforeEach(() => invoke.mockReset());
+
+  it("passes the home target through unchanged and keeps the capability DTO", async () => {
+    const card = {
+      name: "chat",
+      session_id: "s1",
+      project: "p",
+      app: "opencode",
+      state: "running",
+      node: null,
+      capabilities: {
+        location: "home",
+        has_local_logins: false,
+        has_local_files: false,
+        has_local_tools: false,
+        keeps_running_on_home: true,
+      },
+    };
+    invoke.mockResolvedValueOnce(card);
+    const bridge = new TauriBridge();
+    const result = await bridge.localOrchestrators!.orchestratorMove("chat", { kind: "home" });
+    expect(invoke).toHaveBeenCalledWith("local_orchestrator_move", {
+      name: "chat",
+      target: { kind: "home" },
+    });
+    expect(result.capabilities?.keeps_running_on_home).toBe(true);
   });
 });

@@ -40,7 +40,7 @@ export function TargetAdvisor() {
   const [error, setError] = useState<string | null>(null);
   const [overrideTarget, setOverrideTarget] = useState<number | null>(null);
   const [overrideReason, setOverrideReason] = useState(
-    "Owner raised the worker target above VOWP's advice.",
+    "Owner raised the worker target above StackSpirit's advice.",
   );
   const draft = draftOverride ?? String(current);
   const mode =
@@ -161,7 +161,7 @@ export function TargetAdvisor() {
 
       <div className="target-advisor__advice">
         <span className="muted small">
-          {advised === null ? "VOWP has no advice yet" : `VOWP advises ${advised}`}
+          {advised === null ? "StackSpirit has no advice yet" : `StackSpirit advises ${advised}`}
         </span>
         <Badge tone={advice.tone}>{advice.label}</Badge>
       </div>
@@ -210,7 +210,7 @@ export function TargetAdvisor() {
           variant="primary"
           size="sm"
           disabled={!advice.canApply || disabled}
-          title={advice.canApply ? undefined : "VOWP has no advice yet."}
+          title={advice.canApply ? undefined : "StackSpirit has no advice yet."}
           onClick={() => {
             if (advised !== null) {
               commit(advised);
@@ -226,7 +226,7 @@ export function TargetAdvisor() {
         Set by {capacity.target.set_by} · {formatDateTime(capacity.target.set_at)}.
       </p>
       <p className="muted small">
-        VOWP still applies brakes and provider limits. A higher target is not a
+        StackSpirit still applies brakes and provider limits. A higher target is not a
         guarantee that runs start.
       </p>
       {!mutationsAllowed ? (
@@ -273,9 +273,9 @@ export function TargetAdvisor() {
         }
       >
         <p className="small">
-          {overrideTarget ?? current} is above VOWP&apos;s advised{" "}
-          {advised ?? "unknown"} workers. VOWP requires an explicit owner override; it can
-          still refuse on disk, RAM, CPU or provider limits.
+          {overrideTarget ?? current} is above StackSpirit&apos;s advised{" "}
+          {advised ?? "unknown"} workers. StackSpirit requires an explicit owner override; it can
+          still refuse on disk, RAM or provider limits.
         </p>
         <label className="field target-advisor__reason">
           <span className="field__label">Reason</span>

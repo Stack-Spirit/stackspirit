@@ -48,7 +48,7 @@ fn add(args: &AddHostArgs, env: &CliEnv, output: &mut Output<'_>) -> Result<(), 
         label: args.label.clone(),
         ssh: target,
         identity_file: args.identity_file.clone(),
-        vowp_home: args.vowp_home.clone(),
+        stackspirit_home: args.stackspirit_home.clone(),
         default_project: args.default_project.clone(),
     };
     let host_key = pin(&args.algorithm, &args.fingerprint);
@@ -119,8 +119,8 @@ fn show_profile(host: &HostProfile, output: &mut Output<'_>) -> Result<(), CliEr
         )
     ))?;
     output.text(format!(
-        "vowp home: {}",
-        host.vowp_home
+        "stackspirit home: {}",
+        host.stackspirit_home
             .as_deref()
             .map_or_else(|| "default".to_owned(), |home| safe_text(home, 300))
     ))?;
@@ -224,7 +224,7 @@ async fn probe(
     let input = HostProbeInput {
         target: host.ssh.clone(),
         options: env.ssh_options(host.identity_file.clone()),
-        vowp_home: host.vowp_home.clone(),
+        stackspirit_home: host.stackspirit_home.clone(),
         pin: Some(host.host_key.clone()),
     };
     let result = probe_host(env.runner(), &input).await;
@@ -246,11 +246,11 @@ async fn probe(
 
 fn show_probe(probe: &HostProbe, output: &mut Output<'_>) -> Result<(), CliError> {
     output.text(format!(
-        "reachable: {}  auth: {}  host key: {}  vowp: {}  latency: {} ms",
+        "reachable: {}  auth: {}  host key: {}  stackspirit: {}  latency: {} ms",
         probe.reachable,
         probe.auth_ok,
         probe.host_key_ok,
-        probe.vowp_version.as_deref().unwrap_or("unknown"),
+        probe.stackspirit_version.as_deref().unwrap_or("unknown"),
         probe.latency_ms
     ))?;
     for stage in &probe.stages {

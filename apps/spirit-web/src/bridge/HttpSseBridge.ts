@@ -739,7 +739,7 @@ function errorFromStatus(
     case 409:
       return webError(
         "conflict",
-        apiMessage || "VOWP changed this item; refreshing.",
+        apiMessage || "STACKSPIRIT changed this item; refreshing.",
         "Refresh and inspect the new state.",
         false,
       );
@@ -947,7 +947,7 @@ export class HttpSseBridge {
     },
     probe: async () => {
       throw desktopOnly(
-        "SSH reachability, auth, host key, and remote VOWP checks are desktop actions.",
+        "SSH reachability, auth, host key, and remote STACKSPIRIT checks are desktop actions.",
       );
     },
   };

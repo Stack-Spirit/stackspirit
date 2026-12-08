@@ -21,14 +21,14 @@ AI coding harnesses (Claude Code, Codex, OpenCode, Antigravity, T3 Code, custom 
 
 ## 2. Brand & Packaging Rules
 
-- **One brand everywhere:** `StackSpirit` — no "VOWP" or "StackSpirit Engine" product labels in user-facing surfaces.
-- **CLI:** `stackspirit` (temporary backwards-compatible `vowp` alias/shim during migration).
+- **One brand everywhere:** `StackSpirit` — no "StackSpirit" or "StackSpirit Engine" product labels in user-facing surfaces.
+- **CLI:** `stackspirit` (temporary backwards-compatible `stackspirit` alias/shim during migration).
 - **MCP:** `stackspirit mcp` (local stdio) + hosted Remote MCP (`https://mcp.stackspirit.io`).
-- **Config & State:** `stackspirit.toml` (with `vowp.toml` fallback) and `~/.stackspirit` (with `~/.vowp` compatibility/migration).
+- **Config & State:** `stackspirit.toml` (with `stackspirit.toml` fallback) and `~/.stackspirit` (with `~/.stackspirit` compatibility/migration).
 - **Package registries (accounts claimed):**
   - **npm (`stackspirit`):** Thin native binary launcher + platform optionalDependencies (`npx -y stackspirit`, `npx -y stackspirit mcp`).
   - **PyPI (`stackspirit`):** Thin wheel/launcher + optional future Python SDK (`uvx stackspirit`).
-- **Legacy open-source VOWP:** `syver777/vowp` remains as the historical public VOWP release; all active development lives under `https://github.com/Stack-Spirit`.
+- **Legacy open-source StackSpirit:** `syver777/stackspirit` remains as the historical public StackSpirit release; all active development lives under `https://github.com/Stack-Spirit`.
 
 ---
 
@@ -88,7 +88,7 @@ https://github.com/Stack-Spirit
 ### Transport Architecture: **Built-In MIT Outbound WSS Relay (+ Future Iroh P2P)**
 - **Never store raw customer SSH private keys in the cloud.**
 - **Primary cloud transport (built directly into `stackspirit`):**
-  - Extends our existing outbound agent-to-home framing (`vowp-agent`) to connect outbound over authenticated TLS/WebSocket from the user's always-on machine to **`relay.stackspirit.io`** (Cloudflare Durable Objects, ~300 LOC).
+  - Extends our existing outbound agent-to-home framing (`stackspirit-agent`) to connect outbound over authenticated TLS/WebSocket from the user's always-on machine to **`relay.stackspirit.io`** (Cloudflare Durable Objects, ~300 LOC).
   - **Zero extra daemon installs** (no required Tailscale/VPN client).
   - **Unlocks every client with one transport:**
     - **Web App / Mobile PWA (`app.stackspirit.io`):** Full orchestration from desktop browsers, iPhone, and Android (shared React UI, Add to Home Screen, Web Push) — no separate native Swift/Kotlin app needed in Stage 1.
@@ -176,19 +176,19 @@ Before opening StackSpirit to public users, run the full owner verification sequ
 
 ### Phase 1 — Local-First, Harnesses, CLI & MCP Orchestration (Current Dev VPS Connected)
 1. **Harnesses (`Settings → Harnesses`):** Verify OpenCode (default BYOK providers in scrollable dropdown), official ACP harnesses (**Orchestrator + Workers**: Cursor CLI, Copilot CLI, Codex, Auggie, Kiro, Goose, etc.), stock CLI **Workers Only** (Claude Code, Gemini CLI, Antigravity), and `+ Add custom harness`.
-2. **CLI & MCP Tools (`Settings → CLI & MCP Connect`):** Test searchable tool catalog (GitHub, Vercel, Cloudflare, Stripe, Supabase, Slack, Gmail, Calendar, `+ Add custom CLI / MCP`) with **Both (Mac + Home) — Recommended**, Local-only, and Home-only targets.
+2. **CLI & MCP Tools (`Settings → Your CLIs` for machine-scoped CLI discovery/setup, `Settings → Your MCPs` for per-harness MCP inventory/toggles, and `Settings → Connect to StackSpirit` for the universal StackSpirit MCP/CLI setup):** Test searchable tool catalog (GitHub, Vercel, Cloudflare, Stripe, Supabase, Slack, Gmail, Calendar, `+ Add custom CLI / MCP`) with **Both (Mac + Home) — Recommended**, Local-only, and Home-only targets.
 3. **External Orchestrators:**
    - Connect **`stackspirit mcp`** (local stdio, no account needed; and `https://mcp.stackspirit.io/mcp` OAuth) to **Claude Desktop**, **Claude Code**, and **Antigravity Desktop**.
    - Confirm orchestrating the VPS cleanly from **StackSpirit Desktop**, **Claude Desktop / Claude Code**, and **Antigravity Desktop**, and switching smoothly between local and remote orchestrators.
 4. **Local-to-Account Alignment:** Confirm local-only machines show a clear local badge and convert cleanly to **Account-synced** in 1 click when signed into a StackSpirit Account.
 
 ### Phase 2 — Clean Account Isolation (Keep Dev VPS Locally)
-5. Unlink the current dev VPS from the test StackSpirit Account (`syver.a.meyer@gmail.com`) while keeping it safely saved in local Mac SSH config so the test account starts with **0 enrolled machines**.
+5. Unlink the current dev VPS from the test StackSpirit Account (`owner@example.com`) while keeping it safely saved in local Mac SSH config so the test account starts with **0 enrolled machines**.
 6. Verify **`https://app.stackspirit.io`** onboarding with 0 machines: Google / GitHub / Email+Password sign-in, persistent Account menu, Agent-First 3-path setup (Copy Agent Prompt / Download Desktop App / Managed Homes), and tucked self-hosted local daemon fallback.
 
 ### Phase 3 — Live Hetzner Pay-As-You-Go & Prepaid Compute Credits Test
 7. Top up **€5** via Stripe Checkout (`StackSpirit Compute Credits`, EUR & USD).
-8. Launch a **4 GB / 8 GB Hetzner Pay-As-You-Go** machine (`+20%` hourly rate), confirm automatic cloud-init enrollment into `syver.a.meyer@gmail.com` across Web + Desktop + CLI, verify metering & low-balance guardrails, then click **Stop & Delete** and confirm instant Hetzner deletion (~€0.02 total test cost).
+8. Launch a **4 GB / 8 GB Hetzner Pay-As-You-Go** machine (`+20%` hourly rate), confirm automatic cloud-init enrollment into `owner@example.com` across Web + Desktop + CLI, verify metering & low-balance guardrails, then click **Stop & Delete** and confirm instant Hetzner deletion (~€0.02 total test cost).
 
 ### Phase 4 — Live Contabo Monthly Home + Multi-Node Cluster + Cancellation Test
 9. Purchase a **Contabo Monthly Home** (`Home 8` via Stripe Checkout), confirm automatic provisioning and enrollment.

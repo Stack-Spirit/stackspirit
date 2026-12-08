@@ -5,14 +5,14 @@ export const NOW = Date.parse("2026-11-15T12:00:10.000Z");
 export const HEALTH = {
   version: "0.3.0-test",
   node: "vps",
-  project: "vowp",
+  project: "stackspirit",
   schema_version: 7,
   heartbeat: "2026-11-15T11:59:30.000Z",
 };
 
 export const BOARD = {
   at: "2026-11-15T12:00:00.000Z",
-  project: "vowp",
+  project: "stackspirit",
   jobs: {
     running: 2,
     stalled: 1,
@@ -56,7 +56,7 @@ export const JOBS = {
   items: [
     {
       id: "ss-1-run",
-      project: "vowp",
+      project: "stackspirit",
       title: "Build the web shell",
       kind: "build",
       role: "worker",
@@ -68,7 +68,7 @@ export const JOBS = {
     },
     {
       id: "ss-2-stalled",
-      project: "vowp",
+      project: "stackspirit",
       title: "Fix the stalled worker",
       kind: "fix",
       role: "verifier",
@@ -80,7 +80,7 @@ export const JOBS = {
     },
     {
       id: "ss-3-ready",
-      project: "vowp",
+      project: "stackspirit",
       title: "Write the bridge tests",
       kind: "test",
       role: "worker",
@@ -92,7 +92,7 @@ export const JOBS = {
     },
     {
       id: "ss-4-review",
-      project: "vowp",
+      project: "stackspirit",
       title: "Review the contract",
       kind: "verify",
       role: "verifier",
@@ -104,7 +104,7 @@ export const JOBS = {
     },
     {
       id: "ss-5-parked",
-      project: "vowp",
+      project: "stackspirit",
       title: "Wait for an owner answer",
       kind: "decision",
       role: "worker",
@@ -116,7 +116,7 @@ export const JOBS = {
     },
     {
       id: "ss-6-done",
-      project: "vowp",
+      project: "stackspirit",
       title: "Read the board",
       kind: "research",
       role: "worker",
@@ -165,7 +165,7 @@ export const SESSIONS = {
 /** `GET /api/v1/jobs/ss-4-review`: the reviewing job the review/fix lane opens. */
 export const JOB_DETAIL = {
   id: "ss-4-review",
-  project: "vowp",
+  project: "stackspirit",
   title: "Review the contract",
   kind: "verify",
   role: "verifier",
@@ -175,13 +175,13 @@ export const JOB_DETAIL = {
   needs: ["ss-3-ready"],
   owns: ["docs/**"],
   reads: ["docs/WEB.md"],
-  brief: ".vowp/jobs/ss-4-review/brief.md",
-  report: ".vowp/jobs/ss-4-review/report.md",
+  brief: ".stackspirit/jobs/ss-4-review/brief.md",
+  report: ".stackspirit/jobs/ss-4-review/report.md",
   gates: [],
   loop: { until: "gates", max_attempts: 2, on_exhausted: "escalate" },
   branch: "job/ss-4-review",
   // An absolute worktree path the drawer must never receive or render.
-  worktree: "/home/owner/.vowp/worktrees/ss-4-review",
+  worktree: "/home/owner/.stackspirit/worktrees/ss-4-review",
   attempts: 1,
   continues: 0,
   hang_restarts: 0,
@@ -216,14 +216,14 @@ export const JOB_RUNS = {
       native_session_id: null,
       pid: 1235,
       window: null,
-      cwd: "/home/owner/.vowp/worktrees/ss-4-review",
+      cwd: "/home/owner/.stackspirit/worktrees/ss-4-review",
       started_at: "2026-11-15T11:57:00.000Z",
       ended_at: "2026-11-15T11:58:00.000Z",
       exit_code: 1,
       outcome: "error",
       limit_kind: null,
       cost: {},
-      detail: "Report gate failed; see /home/owner/.vowp/jobs/ss-4-review/report.md.",
+      detail: "Report gate failed; see /home/owner/.stackspirit/jobs/ss-4-review/report.md.",
     },
     {
       id: "run-old",
@@ -322,7 +322,7 @@ export const INBOX = {
   items: [
     {
       id: "inbox-open",
-      project: "vowp",
+      project: "stackspirit",
       job_id: "ss-5-parked",
       kind: "question",
       title: "Choose a merge policy",
@@ -343,7 +343,7 @@ export const INBOX_ANSWERED = {
   items: [
     {
       id: "inbox-answered",
-      project: "vowp",
+      project: "stackspirit",
       job_id: null,
       kind: "notice",
       title: "Merged",

@@ -2,7 +2,7 @@
 //!
 //! The CLI keeps its own store under `$XDG_CONFIG_HOME/stackspirit` (or
 //! `~/.config/stackspirit`). It never reads the desktop app's data directory, a
-//! provider key, a `.env` file, or `~/.vowp`.
+//! provider key, a `.env` file, or `~/.stackspirit`.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -10,7 +10,7 @@ use std::sync::Arc;
 use spirit_core::error::{SpiritError, SpiritErrorCode};
 use spirit_core::host::{HostProfile, HostStore, JsonHostStore};
 use spirit_core::ssh::{CommandRunner, SshOptions, SystemCommandRunner};
-use spirit_core::vowp::{SshVowpClient, VowpClient};
+use spirit_core::stackspirit::{SshStackspiritClient, StackspiritClient};
 
 use crate::error::CliError;
 
@@ -190,12 +190,12 @@ impl CliEnv {
 
     /// Builds a live client for one saved profile.
     #[must_use]
-    pub fn client_for(&self, host: &HostProfile) -> Arc<dyn VowpClient> {
-        Arc::new(SshVowpClient::new(
+    pub fn client_for(&self, host: &HostProfile) -> Arc<dyn StackspiritClient> {
+        Arc::new(SshStackspiritClient::new(
             self.runner.clone(),
             host.ssh.clone(),
             self.ssh_options(host.identity_file.clone()),
-            host.vowp_home.clone(),
+            host.stackspirit_home.clone(),
         ))
     }
 }

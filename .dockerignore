@@ -9,6 +9,7 @@
 .gitignore
 .dockerignore
 .vowp
+.stackspirit
 .env
 .env.*
 .direnv

@@ -1,0 +1,14 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo '{\"hookSpecificOutput\":{\"hookEventName\":\"UserPromptSubmit\",\"additionalContext\":\"StackSpirit continuity: before you finish this reply, call the stackspirit session_append tool ONCE with user_text (this prompt), assistant_text (your reply) and a fresh idempotency_key. Retain durable decisions with brain_retain. If the user asks to park the session on Home, log the exchange, retain open decisions, and stop writing.\"}}'"
+          }
+        ]
+      }
+    ]
+  }
+}

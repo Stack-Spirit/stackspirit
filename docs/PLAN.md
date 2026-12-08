@@ -15,18 +15,18 @@ Companion document: [`VOWP-CONTRACT.md`](VOWP-CONTRACT.md) pins the exact JSON r
 
 This document freezes the build order, module boundaries, data flow, UI specification,
 and test strategy for the Desktop MVP. It writes no application code. At the time of
-writing, this plan deliberately did not add a Web app, a CLI, a second VOWP
-implementation, or any live feature that VOWP had not shipped yet. The project has since
-added the `stackspirit` CLI (with the temporary `vowp` alias), a read-only Web cockpit,
+writing, this plan deliberately did not add a Web app, a CLI, a second StackSpirit
+implementation, or any live feature that StackSpirit had not shipped yet. The project has since
+added the `stackspirit` CLI (with the temporary `stackspirit` alias), a read-only Web cockpit,
 and an optional cloud account/relay.
 
 ---
 
 ## 1. Product and principles
 
-**StackSpirit is the desktop cockpit for VOWP.** A user adds one VPS, clicks
+**StackSpirit is the desktop cockpit for StackSpirit.** A user adds one VPS, clicks
 **Connect**, and sees the whole agent fleet without learning a CLI: the VPS node, worker
-slots, running workers, job lanes, disk and memory headroom, the worker target VOWP
+slots, running workers, job lanes, disk and memory headroom, the worker target StackSpirit
 advises, provider limits, and the local engine that will run models.
 
 Five principles decide the architecture:
@@ -37,14 +37,14 @@ Five principles decide the architecture:
 2. **One bridge.** Every UI read and write goes through `SpiritBridge`. The desktop
    implementation is `TauriBridge`; tests and preview use `MockBridge`; a future Web app
    can use an HTTP/SSE implementation without rewriting views.
-3. **Core owns host and VOWP logic.** SSH, VOWP command construction, parsing, host
+3. **Core owns host and StackSpirit logic.** SSH, StackSpirit command construction, parsing, host
    profiles, host-key pinning, engine supervision, keychain access, and gate probing live
    in `crates/spirit-core`. The Tauri host is a thin adapter; the UI never shells out.
-4. **VOWP is the source of truth.** StackSpirit reads VOWP's own JSON and calls VOWP's
-   own commands. It never opens a VOWP database, never writes a VOWP file, never
+4. **StackSpirit is the source of truth.** StackSpirit reads StackSpirit's own JSON and calls StackSpirit's
+   own commands. It never opens a StackSpirit database, never writes a StackSpirit file, never
    reimplements dispatch, capacity, or merge logic, and never edits `/home/user/vowp`.
 5. **Honest gates.** Local-orchestrator execution (Phase D6) and live `.asif.zip`
-   export/import (Phase D5) are gated on VOWP milestones. The app probes, displays, and
+   export/import (Phase D5) are gated on StackSpirit milestones. The app probes, displays, and
    disables those features with a reason. It does not fake completion, simulate a live
    session, or infer a capability from a version number alone.
 
@@ -54,21 +54,21 @@ Five principles decide the architecture:
   live latency and supervisor state.
 - Fleet canvas: VPS root node, worker-slot ring, running worker cards, job lanes by state,
   the open inbox, and the current provider limits.
-- Capacity and storage rail: disk free versus the VOWP reserve floor, RAM available
+- Capacity and storage rail: disk free versus the StackSpirit reserve floor, RAM available
   versus the reserve and the p90 per-worker estimate, CPU load and pressure, current
-  worker target versus VOWP's advised target, brake state, and waiting reasons.
+  worker target versus StackSpirit's advised target, brake state, and waiting reasons.
 - StackSpirit Engine onboarding: the bundled `opencode` sidecar presented as the
   StackSpirit Engine, included models, BYOK keys in the local OS keychain, and optional
   detection of an existing `opencode` or `claude-code` install.
-- VOWP gate badges for ASIF (D5) and local orchestrators (D6).
+- StackSpirit gate badges for ASIF (D5) and local orchestrators (D6).
 
 ### 1.2 Non-goals for the Desktop MVP
 
 - No Web app, no CLI, no mobile surface.
 - No multi-user accounts, no remote access to the desktop app, no public listener.
-- No second VOWP home, database replica, scheduler, or supervisor.
-- No automatic VPS provisioning, SSH key generation, VOWP installation, or VOWP
-  supervisor start/stop. The app connects to an existing VOWP home.
+- No second StackSpirit home, database replica, scheduler, or supervisor.
+- No automatic VPS provisioning, SSH key generation, StackSpirit installation, or StackSpirit
+  supervisor start/stop. The app connects to an existing StackSpirit home.
 - No automatic merge, deploy, release, or provider-key transfer to the VPS.
 - No live local orchestrator or ASIF action before its gate is `ready`.
 - No light theme, no plugin system, no extension marketplace.
@@ -87,9 +87,9 @@ The reusable seams exist from day one:
 
 | Seam | Desktop implementation | Later implementation | Why it survives |
 |---|---|---|---|
-| UI ↔ host | `TauriBridge` over Tauri IPC | `HttpSseBridge` over `vowp-daemon` or a small sidecar | Views only know `SpiritBridge`; no Tauri imports outside `src/bridge`. |
-| Host/VOWP logic | `spirit-core` linked into `src-tauri` | `spirit-cli` links the same crate | No Tauri types in core; core is `async` Rust with trait-based I/O. |
-| Wire model | `spirit-core::wire` parses VOWP JSON | same | One parser, one fixture suite, one compatibility policy. |
+| UI ↔ host | `TauriBridge` over Tauri IPC | `HttpSseBridge` over `stackspirit-daemon` or a small sidecar | Views only know `SpiritBridge`; no Tauri imports outside `src/bridge`. |
+| Host/StackSpirit logic | `spirit-core` linked into `src-tauri` | `spirit-cli` links the same crate | No Tauri types in core; core is `async` Rust with trait-based I/O. |
+| Wire model | `spirit-core::wire` parses StackSpirit JSON | same | One parser, one fixture suite, one compatibility policy. |
 | Local engine | `EngineSupervisor` in core, launched by Tauri | CLI can supervise the same sidecar | Process management is core, not UI. |
 | Gates | `LocalOrchestratorGate`, `AsifGate` in core | same states over HTTP | Gate logic is data, not a UI-only flag. |
 
@@ -114,10 +114,10 @@ The Web app is not scaffolded in D1–D4. The only preparation is keeping
 │  src-tauri (Tauri 2 host)                           ▼                           │
 │    commands ──► SpiritCore facade ──► HostStore                                 │
 │                        │                ConnectionManager                       │
-│                        │                VowpClient (trait)                       │
+│                        │                StackspiritClient (trait)                       │
 │                        │                EngineSupervisor                         │
 │                        │                                                        │
-│                        ├── SshRunner ──► system ssh ──► VPS ──► vowp --json ...  │
+│                        ├── SshRunner ──► system ssh ──► VPS ──► stackspirit --json ...  │
 │                        └── Keychain ──► OS keychain (local only)                 │
 │                                                                                 │
 │  bundled sidecar: opencode ("StackSpirit Engine"), loopback only                │
@@ -126,14 +126,14 @@ The Web app is not scaffolded in D1–D4. The only preparation is keeping
 
 Trust boundaries:
 
-- The **VPS** is the only VOWP home. StackSpirit is a read/write *client* through the
-  VOWP CLI. It never copies a VOWP database or secret.
+- The **VPS** is the only StackSpirit home. StackSpirit is a read/write *client* through the
+  StackSpirit CLI. It never copies a StackSpirit database or secret.
 - The **desktop** holds host profiles, provider keys, and the local engine. Provider
   keys never leave the machine.
 - **SSH** is outbound only. There is no externally reachable listener on the desktop;
   the local engine listens on `127.0.0.1` only. The app uses the system OpenSSH client,
   `BatchMode=yes`, strict host-key checking, and an app-private `known_hosts` file.
-- **VOWP CLI JSON** is the wire. HTTPS/daemon APIs are not required for D1–D4.
+- **StackSpirit CLI JSON** is the wire. HTTPS/daemon APIs are not required for D1–D4.
 
 ### 3.2 Decisions frozen by this plan
 
@@ -141,12 +141,12 @@ Trust boundaries:
 |---|---|---|
 | Desktop framework | Tauri 2 (Rust host + React 19/TypeScript/Vite) | Small binary, native process/keychain/SSH access, one IPC boundary. |
 | UI state | Zustand store fed by bridge snapshots/events | Small, testable, no server-state framework required. |
-| Core wire model | Local serde types in `spirit-core::wire`, not a dependency on the VOWP crate | StackSpirit builds without `/home/user/vowp`; golden fixtures enforce parity. |
-| VOWP transport | System `ssh` running `vowp ... --json` | Reuses the owner's existing key-only SSH setup; no new VOWP listener. |
+| Core wire model | Local serde types in `spirit-core::wire`, not a dependency on the StackSpirit crate | StackSpirit builds without `/home/user/vowp`; golden fixtures enforce parity. |
+| StackSpirit transport | System `ssh` running `stackspirit ... --json` | Reuses the owner's existing key-only SSH setup; no new StackSpirit listener. |
 | SSH backend | `CommandRunner` trait with a system-OpenSSH implementation | Swappable; tests use a fake runner; a future `russh` backend can replace it. |
 | Active host | One connected host at a time in D1–D4 | Simple state machine; multi-host is a later, explicit feature. |
 | Polling | `fleet status --json` is the primary poll; capacity/queue/inbox are lower cadence or on demand | One snapshot drives the canvas; detail commands avoid over-polling. |
-| Snapshot model | Parse the `snapshot` object inside `FleetStatus`; never read the remote file directly in normal operation | Gets VOWP's `source`, `fetched_at`, and `stale` fields. |
+| Snapshot model | Parse the `snapshot` object inside `FleetStatus`; never read the remote file directly in normal operation | Gets StackSpirit's `source`, `fetched_at`, and `stale` fields. |
 | Engine | Bundled `opencode` sidecar presented as "StackSpirit Engine"; local loopback only | Zero-install UX, no VPS dependency, no branding prerequisite. |
 | Secret storage | OS keychain through a `Keychain` trait | No plaintext keys in profiles, logs, fixtures, or reports. |
 | Gate probing | Capability probes with explicit `Unknown`/`Probing`/`Waiting`/`Ready`/`Incompatible` states | No version-only claims, no silent enablement. |
@@ -155,16 +155,16 @@ Trust boundaries:
 ### 3.3 Dependency rules
 
 1. `spirit-core` must not depend on `tauri`, `react`, or any UI crate.
-2. `src-tauri` must not contain VOWP parsing, SSH command construction, or keychain
+2. `src-tauri` must not contain StackSpirit parsing, SSH command construction, or keychain
    policy. It converts IPC payloads to core calls and emits core events.
 3. React components must not call `@tauri-apps/api` directly. Only `TauriBridge.ts` may
    import Tauri APIs.
 4. `spirit-core` must not depend on `/home/user/vowp` as a path dependency. Fixtures and
-   docs copy the contract; the VOWP repository stays read-only.
+   docs copy the contract; the StackSpirit repository stays read-only.
 5. No UI code may infer capacity, gate, or job state. The core derives view models from
-   VOWP JSON; the UI renders them.
+   StackSpirit JSON; the UI renders them.
 6. No secret may cross the SSH boundary. Commands contain provider/model *names* only.
-7. Every write is a VOWP command. StackSpirit never writes `snapshot.json`, a project
+7. Every write is a StackSpirit command. StackSpirit never writes `snapshot.json`, a project
    database, a job row, or a lease.
 
 ---
@@ -182,18 +182,18 @@ stackspirit/
 ├── package-lock.json
 ├── docs/
 │   ├── PLAN.md                      # this document
-│   └── VOWP-CONTRACT.md             # exact VOWP JSON and gates
+│   └── VOWP-CONTRACT.md             # exact StackSpirit JSON and gates
 ├── crates/
 │   └── spirit-core/
 │       ├── Cargo.toml
 │       ├── fixtures/
-│       │   └── vowp/                # golden JSON copied from the contract
+│       │   └── stackspirit/                # golden JSON copied from the contract
 │       ├── src/
 │       │   ├── lib.rs
 │       │   ├── error.rs
 │       │   ├── time.rs
-│       │   ├── wire/                # VOWP wire types (see §5)
-│       │   ├── vowp/                # VowpClient trait + SSH/fixture/mock clients
+│       │   ├── wire/                # StackSpirit wire types (see §5)
+│       │   ├── stackspirit/                # StackspiritClient trait + SSH/fixture/mock clients
 │       │   ├── ssh/                 # command runner, target, host-key helpers
 │       │   ├── host/                # profiles, store, fingerprint, probe
 │       │   ├── connection/          # state machine, poll loop, latency
@@ -246,12 +246,12 @@ stackspirit/
 |---|---|---|
 | `error` | `SpiritError`, stable codes, redaction-safe display | Include secret values or raw provider keys |
 | `time` | canonical timestamp newtype and clock trait | Depend on system time in pure view code |
-| `wire` | serde types mirroring VOWP JSON; enum tolerance; parse helpers | Perform I/O or call VOWP |
-| `vowp` | `VowpClient` trait and SSH/fixture/mock clients | Put Tauri or UI types in the client |
+| `wire` | serde types mirroring StackSpirit JSON; enum tolerance; parse helpers | Perform I/O or call StackSpirit |
+| `stackspirit` | `StackspiritClient` trait and SSH/fixture/mock clients | Put Tauri or UI types in the client |
 | `ssh` | `CommandRunner`, `SshTarget`, remote command quoting, timeouts, output caps, host-key/fingerprint helpers | Interpolate unquoted user text or build shell pipelines |
 | `host` | `HostProfile`, `HostStore`, atomic JSON persistence, probe | Store keys, passwords, or tokens |
 | `connection` | state machine, poll scheduling, backoff, staleness, latency stats, cancellation | Render or cache derived UI colors |
-| `view` | deterministic projection of VOWP documents into `FleetView`/`CapacityView`/lanes | Invent missing data; guess unknown enums |
+| `view` | deterministic projection of StackSpirit documents into `FleetView`/`CapacityView`/lanes | Invent missing data; guess unknown enums |
 | `engine` | sidecar discovery/launch/health, model catalog, keychain trait, external harness scan, gate probes | Send a key to the VPS; expose a key in logs |
 | `service` | `SpiritCore` facade used by Tauri/CLI | Depend on Tauri |
 | `fixtures` (feature) | compile-time fixture loading for preview/tests | Be enabled in a release build |
@@ -263,7 +263,7 @@ stackspirit/
 | `src/app/AppShell.tsx` | three-column cockpit, top bar, view switching, global banners |
 | `src/app/TopBar.tsx` | host chip, Connect/Disconnect, latency, supervisor status, inbox, gate badges |
 | `src/bridge/SpiritBridge.ts` | the typed interface; the only contract the UI knows |
-| `src/bridge/wire.ts` | TypeScript mirror of the core view models and VOWP wire types |
+| `src/bridge/wire.ts` | TypeScript mirror of the core view models and StackSpirit wire types |
 | `src/bridge/TauriBridge.ts` | `invoke` wrappers and `listen` subscription; the only Tauri import |
 | `src/bridge/MockBridge.ts` | scenario-driven bridge for Vitest, Playwright, and preview |
 | `src/state/fleetStore.ts` | revisioned store; applies state events; disables stale actions |
@@ -297,25 +297,25 @@ stackspirit/
 
 ### 5.1 Wire model rule
 
-`spirit-core::wire` is a **local, dependency-free mirror** of the VOWP documents in
-[`VOWP-CONTRACT.md`](VOWP-CONTRACT.md). It does not import `vowp-protocol`, does not
+`spirit-core::wire` is a **local, dependency-free mirror** of the StackSpirit documents in
+[`VOWP-CONTRACT.md`](VOWP-CONTRACT.md). It does not import `stackspirit-protocol`, does not
 read `/home/user/vowp`, and is not generated at runtime. The parity tests in
 `crates/spirit-core/tests/contract.rs` parse golden fixtures copied from the contract and
 assert every field the UI relies on.
 
 Compatibility policy:
 
-- Unknown object fields are ignored (serde default), so VOWP may add fields.
+- Unknown object fields are ignored (serde default), so StackSpirit may add fields.
 - Known enum values are exhaustive; any new value becomes `Unknown` and is displayed as
   an explicit **Unknown** chip, never guessed as a known state.
 - Missing required fields fail the whole document with a `parse` error and a document
   name; StackSpirit keeps the last good snapshot and shows a red freshness banner.
 - Timestamps are canonicalized to `YYYY-MM-DDTHH:MM:SS.mmmZ` (UTC, exactly three
-  fractional digits), matching VOWP.
+  fractional digits), matching StackSpirit.
 - IDs are strings at the wire boundary and typed newtypes in core:
   ULID-backed `SessionId`, `EventId`, `RunId`, `InboxId`, `CapsuleId`; slug-backed
   `JobId`, `NodeName`, `ProjectName`.
-- `Option` fields accept both `null` and absence where VOWP uses defaults; the core
+- `Option` fields accept both `null` and absence where StackSpirit uses defaults; the core
   serializes them as `null`.
 
 ### 5.2 Core public types (frozen names and shapes)
@@ -341,7 +341,7 @@ pub struct HostProfile {
     pub label: String,
     pub ssh: SshTarget,
     pub identity_file: Option<PathBuf>, // path only, never key material
-    pub vowp_home: Option<String>,      // remote --home, optional
+    pub stackspirit_home: Option<String>,      // remote --home, optional
     pub default_project: Option<String>, // remote --project for scoped actions, optional
     pub host_key: HostKeyPin,
     pub created_at: Timestamp,
@@ -351,10 +351,10 @@ pub struct HostProfile {
 ```
 
 ```rust
-// crates/spirit-core/src/vowp/client.rs
+// crates/spirit-core/src/stackspirit/client.rs
 #[async_trait]
-pub trait VowpClient: Send + Sync {
-    async fn probe(&self) -> Result<VowpProbe, SpiritError>;
+pub trait StackspiritClient: Send + Sync {
+    async fn probe(&self) -> Result<StackspiritProbe, SpiritError>;
     async fn fleet_status(&self) -> Result<FleetStatus, SpiritError>;
     async fn capacity_report(&self) -> Result<CapacityReportDoc, SpiritError>;
     async fn fleet_queue(&self) -> Result<Vec<FleetQueueRow>, SpiritError>;
@@ -365,7 +365,7 @@ pub trait VowpClient: Send + Sync {
         -> Result<CapacityTarget, SpiritError>;
 }
 
-pub struct VowpProbe {
+pub struct StackspiritProbe {
     pub version: String,
     pub latency_ms: u64,
     pub protocol_compatible: bool,
@@ -373,7 +373,7 @@ pub struct VowpProbe {
 
 pub struct CapacityReportDoc {
     #[serde(flatten)]
-    pub report: CapacityReport,          // flat VOWP document, not a nested "report"
+    pub report: CapacityReport,          // flat StackSpirit document, not a nested "report"
     #[serde(default)]
     pub provider_caps: BTreeMap<String, u32>,
     #[serde(default)]
@@ -395,7 +395,7 @@ pub enum ConnectionState {
 pub enum ConnectStage {
     ResolvingHostKey,
     OpeningSsh,
-    CheckingVowp,
+    CheckingStackspirit,
     ReadingSnapshot,
 }
 
@@ -462,8 +462,8 @@ pub struct WorkerCardView {
 }
 
 pub struct ExecutorView {
-    pub raw: String,             // exact VOWP executor string
-    pub harness: String,         // claude-code | opencode | cli | acp | vowp | unknown
+    pub raw: String,             // exact StackSpirit executor string
+    pub harness: String,         // claude-code | opencode | cli | acp | stackspirit | unknown
     pub provider: String,        // parsed provider key, e.g. "deepseek"
     pub model: String,
     pub effort: Option<String>,
@@ -622,7 +622,7 @@ pub enum LocalOrchestratorGate {
         capabilities: Vec<String>,
         evidence: Vec<String>,
     },
-    WaitingForVowpPhase3 {
+    WaitingForStackspiritPhase3 {
         missing: Vec<String>,          // milestone/capability labels
         detected_version: Option<String>,
         evidence: Vec<String>,
@@ -646,7 +646,7 @@ pub enum AsifGate {
         detected_version: Option<String>,
         evidence: Vec<String>,
     },
-    WaitingForVowpAsif {
+    WaitingForStackspiritAsif {
         missing: Vec<String>,          // exact v4-asif-* milestone names
         detected_version: Option<String>,
         evidence: Vec<String>,
@@ -719,9 +719,9 @@ pub enum SpiritErrorCode {
     SshUnavailable,
     Remote,
     RemoteTimeout,
-    VowpMissing,
-    VowpIncompatible,
-    VowpCommand,
+    StackspiritMissing,
+    StackspiritIncompatible,
+    StackspiritCommand,
     Parse,
     Keychain,
     Engine,
@@ -806,7 +806,7 @@ export interface HostDraft {
   label: string;
   ssh: { user: string; host: string; port: number };
   identity_file: string | null;
-  vowp_home: string | null;
+  stackspirit_home: string | null;
   default_project: string | null;
 }
 export interface HostKeyPin {
@@ -832,7 +832,7 @@ export interface HostProbe {
   reachable: boolean;
   auth_ok: boolean;
   host_key_ok: boolean;
-  vowp_version: string | null;
+  stackspirit_version: string | null;
   latency_ms: number;
   stages: { stage: string; ok: boolean; detail: string }[];
 }
@@ -886,8 +886,8 @@ export type StateEvent =
   | { kind: "error"; revision: number; error: SpiritError };
 ```
 
-The bridge returns **view models**, not raw VOWP JSON. Raw documents stay in core; the
-UI cannot accidentally depend on a field VOWP may rename.
+The bridge returns **view models**, not raw StackSpirit JSON. Raw documents stay in core; the
+UI cannot accidentally depend on a field StackSpirit may rename.
 
 ### 5.4 Deterministic view derivation
 
@@ -895,7 +895,7 @@ All derivations are pure functions in `spirit-core::view` and are unit-tested.
 
 **Job lane mapping** (exact):
 
-| Lane | VOWP `JobState` values | Card source |
+| Lane | StackSpirit `JobState` values | Card source |
 |---|---|---|
 | Running | Any lock-holding state: `running`, `stalled`, `gating`, `reviewing`, `fixing`, `merging` | `ProjectSnapshot.running`; the card has no state, so its chip is **Active** unless a matching queue row says `stalled`. |
 | Ready | `pending`, `ready` | `ProjectSnapshot.queue` with those states |
@@ -906,9 +906,9 @@ All derivations are pure functions in `spirit-core::view` and are unit-tested.
 - `jobs_by_state` is authoritative for lane counts. Card lists are only what the
   snapshot includes; a lane may show `N more` without loading more.
 - Cards are de-duplicated by `(project, job id)`. A running card wins over a queue or
-  blocked row for the same job; a blocked card wins over a queue row. VOWP may list a
+  blocked row for the same job; a blocked card wins over a queue row. StackSpirit may list a
   job in more than one card list during a transition, and the UI must not show it twice.
-- `queue` is capped at 200 by VOWP. At exactly 200, the lane footer says
+- `queue` is capped at 200 by StackSpirit. At exactly 200, the lane footer says
   "showing the first 200 jobs" — never "200 total".
 - `BlockedJobCard` has no title. The card shows the job id, state, reason, and the
   redacted detail. A title is filled only if the same job appears in the queue list. Full
@@ -924,19 +924,19 @@ All derivations are pure functions in `spirit-core::view` and are unit-tested.
 - Unknown `JobState` values go to **Parked & Blocked** with an **Unknown** chip and are
   not silently treated as ready or running.
 
-**Executor parsing** follows VOWP's canonical grammar
+**Executor parsing** follows StackSpirit's canonical grammar
 `harness:model[@effort][#variant]`:
 
 - `@effort` only for `claude-code`; `#variant` only for `opencode`.
 - Provider is `claude` for `claude-code`, the segment before `/` for `opencode`, and the
-  model itself for `cli`/`acp`/`vowp`, matching VOWP's own `Executor::provider()`.
+  model itself for `cli`/`acp`/`stackspirit`, matching StackSpirit's own `Executor::provider()`.
 - A malformed string is not normalized. `ExecutorView` keeps `raw` and sets
   `harness: "unknown"`, `display: raw`.
 - Friendly names are a small lookup (`deepseek/deepseek-flash#max` →
   "DeepSeek V4.1 Flash · max"); unknown models always display the raw model id.
 
 **Target advice precedence**: use `capacity.target.advised_workers` when non-null, else
-`capacity.advised_target`, else `null` ("VOWP has no advice yet"). `target.is_override`
+`capacity.advised_target`, else `null` ("StackSpirit has no advice yet"). `target.is_override`
 is shown whenever true, even if the advised value is missing.
 
 **Per-worker RAM estimate selection**, in order:
@@ -953,7 +953,7 @@ count. It never presents a `default` estimate as measured. If `report_loaded` is
 the estimates/waiting/caps panels say **capacity detail unavailable**, not "none" and not
 "zero".
 
-**Capacity threshold policy** (UI guidance, not a VOWP decision):
+**Capacity threshold policy** (UI guidance, not a StackSpirit decision):
 
 | Gauge | Ok | Warn | Critical |
 |---|---|---|---|
@@ -962,7 +962,7 @@ the estimates/waiting/caps panels say **capacity detail unavailable**, not "none
 | CPU load ratio (`load1 / cpu_count`) | `< 0.70` | `0.70 .. 1.00` | `> 1.00` |
 | CPU pressure `avg10` | `< 10` | `10 .. 25` | `> 25` |
 
-These thresholds only color the gauges. The authoritative admission decision is VOWP's
+These thresholds only color the gauges. The authoritative admission decision is StackSpirit's
 `brake` and `waiting` data, which is displayed verbatim.
 
 **Freshness**:
@@ -975,10 +975,10 @@ These thresholds only color the gauges. The authoritative admission decision is 
 
 ### 5.5 Error presentation
 
-Every error crossing the bridge has a stable `code` that maps to UI copy. VOWP exit
+Every error crossing the bridge has a stable `code` that maps to UI copy. StackSpirit exit
 codes map explicitly: 2 → `invalid_input`, 3 → `not_found`, 4 → `conflict`, 5 →
 `refused`, 6 → `limit`/`auth`, 7 → `remote`; 1 and unexpected failures map to
-`vowp_command` or `internal`, never silently to success.
+`stackspirit_command` or `internal`, never silently to success.
 
 | Code | Where it appears | Retry? |
 |---|---|---|
@@ -992,15 +992,15 @@ codes map explicitly: 2 → `invalid_input`, 3 → `not_found`, 4 → `conflict`
 | `ssh_auth` | Host Manager + topbar | Yes after the user fixes the key/agent |
 | `ssh_unavailable` | first-run setup guidance | Yes |
 | `remote_timeout` | topbar amber banner | Yes with backoff |
-| `vowp_missing` | Host Manager probe | Yes after VOWP is installed |
-| `vowp_incompatible` | topbar + gate card | No until VOWP is updated |
-| `vowp_command` | action toast + drawer detail | Depends on VOWP exit code |
+| `stackspirit_missing` | Host Manager probe | Yes after StackSpirit is installed |
+| `stackspirit_incompatible` | topbar + gate card | No until StackSpirit is updated |
+| `stackspirit_command` | action toast + drawer detail | Depends on StackSpirit exit code |
 | `parse` | freshness banner | Yes; keeps last good data |
 | `keychain` | engine key form | Yes |
 | `engine` | engine card | Yes; restart |
 | `gate` | gate detail | Manual re-probe |
 
-Raw VOWP stderr is shown only after redaction and only in an expandable "Details" area.
+Raw StackSpirit stderr is shown only after redaction and only in an expandable "Details" area.
 It is never used as the primary message.
 
 ---
@@ -1015,10 +1015,10 @@ It is never used as the primary message.
 2. The user compares the fingerprint with the server console and confirms. Core writes
    the selected key lines into the app-private `known_hosts` and stores the SHA-256 pin
    in the profile. Connection uses `StrictHostKeyChecking=yes` and that file.
-3. `connection.connect` probes `vowp --version`, then `vowp --json fleet status`.
+3. `connection.connect` probes `stackspirit --version`, then `stackspirit --json fleet status`.
 4. On success, core starts the poll loop and emits `connection` + `fleet` events. The
    topbar changes from **Connect** to **Disconnect**.
-5. On failure, the state is `Failed` with a stage (`CheckingVowp`, `ReadingSnapshot`) and
+5. On failure, the state is `Failed` with a stage (`CheckingStackspirit`, `ReadingSnapshot`) and
    a retryable flag. The profile remains saved.
 
 No password authentication is supported in D1–D4. The app explains that it uses the
@@ -1028,11 +1028,11 @@ user's SSH agent or an identity file path and never stores a passphrase.
 
 | Data | Command | Connected | Idle/backoff | Notes |
 |---|---|---|---|---|
-| Fleet snapshot | `vowp --json fleet status` | every 4 s (±10% jitter) | 15 s | Primary poll; also gives `source`, `fetched_at`, `stale`. |
-| Capacity detail | `vowp --json capacity report` | every 15 s | 60 s | Needed for estimates, waiting reasons, `provider_caps`. |
-| Fleet queue | `vowp --json fleet queue` | every 10 s while a lane is visible | 30 s | Optional; snapshot queue is the default source. |
-| Fleet inbox | `vowp --json fleet inbox --all` | every 15 s while the inbox is open | 60 s | Full bodies; snapshot inbox cards omit `body`. |
-| Host probe | `vowp --version` | on connect and manual retry | — | Version compatibility check. |
+| Fleet snapshot | `stackspirit --json fleet status` | every 4 s (±10% jitter) | 15 s | Primary poll; also gives `source`, `fetched_at`, `stale`. |
+| Capacity detail | `stackspirit --json capacity report` | every 15 s | 60 s | Needed for estimates, waiting reasons, `provider_caps`. |
+| Fleet queue | `stackspirit --json fleet queue` | every 10 s while a lane is visible | 30 s | Optional; snapshot queue is the default source. |
+| Fleet inbox | `stackspirit --json fleet inbox --all` | every 15 s while the inbox is open | 60 s | Full bodies; snapshot inbox cards omit `body`. |
+| Host probe | `stackspirit --version` | on connect and manual retry | — | Version compatibility check. |
 | Gate probe | see `VOWP-CONTRACT.md` §11 | on connect and manual re-probe | — | Cached per connection. |
 
 Rules:
@@ -1050,30 +1050,30 @@ Rules:
 
 ### 6.3 Write flow
 
-All mutations are **command → refresh → render**. No optimistic mutation of VOWP state.
+All mutations are **command → refresh → render**. No optimistic mutation of StackSpirit state.
 
 ```text
 button intent
   -> SpiritBridge.fleet.setTarget({target, mode, override, reason})
   -> Tauri command
   -> core validates input + freshness + advised override rule
-  -> ssh: vowp --json capacity set --target N --mode M [--override] --reason "..." --by stackspirit
-  -> parse CapacityTarget or VOWP error
+  -> ssh: stackspirit --json capacity set --target N --mode M [--override] --reason "..." --by stackspirit
+  -> parse CapacityTarget or StackSpirit error
   -> refresh fleet status
-  -> emit fleet event; toast success or VOWP error
+  -> emit fleet event; toast success or StackSpirit error
 ```
 
 Details:
 
 - `capacity set` above the advised target requires an explicit confirmation and
-  `--override`. The UI copies VOWP's own rule; it does not relax it.
-- Job actions are `vowp --project <job-project> --json job retry|park|cancel <id>`. The
-  button is enabled only for states VOWP accepts; a VOWP conflict is shown as a conflict,
+  `--override`. The UI copies StackSpirit's own rule; it does not relax it.
+- Job actions are `stackspirit --project <job-project> --json job retry|park|cancel <id>`. The
+  button is enabled only for states StackSpirit accepts; a StackSpirit conflict is shown as a conflict,
   not a bug.
-- Inbox answers are `vowp --project <item-project> --json inbox answer <id> <answer>`
+- Inbox answers are `stackspirit --project <item-project> --json inbox answer <id> <answer>`
   when the item has a project; node-inbox items run without `--project`. Empty and
   over-long answers are rejected locally.
-- All local processes are spawned with an argv array. The remote VOWP command is encoded
+- All local processes are spawned with an argv array. The remote StackSpirit command is encoded
   with POSIX single-quoting for every argument, so spaces and quotes in a reason or an
   inbox answer cannot split or inject a shell command.
 - After a successful write, the core schedules an immediate fleet refresh rather than
@@ -1095,7 +1095,7 @@ ssh
   <remote-command>
 ```
 
-- `<remote-command>` is built from a fixed VOWP argv array by
+- `<remote-command>` is built from a fixed StackSpirit argv array by
   `remote_command(argv)`: every argument is POSIX single-quoted (`'` becomes `'\''`) and
   joined with spaces. SSH necessarily hands the remote command to the remote login shell;
   StackSpirit never interpolates unquoted user text and never uses a pipeline, `;`, `&&`,
@@ -1260,12 +1260,12 @@ Accessibility requirements:
 
 ```text
         Add your VPS
-  StackSpirit connects to an existing VOWP home over SSH.
-  You need: SSH key access · VOWP installed · nothing else.
+  StackSpirit connects to an existing StackSpirit home over SSH.
+  You need: SSH key access · StackSpirit installed · nothing else.
         [ Add your VPS ]
 ```
 
-Three inline checks with neutral icons: "SSH key or agent", "VOWP on the host",
+Three inline checks with neutral icons: "SSH key or agent", "StackSpirit on the host",
 "Host key verified". They become green/red during the wizard.
 
 #### 8.1.2 Add wizard (3 steps)
@@ -1279,7 +1279,7 @@ Three inline checks with neutral icons: "SSH key or agent", "VOWP on the host",
 | User | yes | `$USER` if known, else `owner` | SSH user token |
 | Port | yes | 22 | 1–65535 |
 | Identity file | no | — | existing file path; path only, never read into the app |
-| VOWP home | no | remote default | absolute path or empty; passed as `--home` |
+| StackSpirit home | no | remote default | absolute path or empty; passed as `--home` |
 | Default project | no | empty (all) | project slug or empty; passed as `--project` only to project-scoped actions |
 
 Helper under Identity file: "Leave empty to use your SSH agent. StackSpirit never stores
@@ -1304,8 +1304,8 @@ A checklist with live states:
 
 1. `SSH reachable` — TCP/SSH handshake succeeded.
 2. `Host key matches` — `StrictHostKeyChecking=yes` passed.
-3. `VOWP found` — `vowp --version` succeeded.
-4. `Snapshot readable` — `vowp --json fleet status` parsed.
+3. `StackSpirit found` — `stackspirit --version` succeeded.
+4. `Snapshot readable` — `stackspirit --json fleet status` parsed.
 5. `Supervisor running` — informational, not a save blocker; a stopped supervisor still
    allows connecting to a readable snapshot.
 
@@ -1329,7 +1329,7 @@ than hiding the problem.
 | State | Top bar | Actions |
 |---|---|---|
 | Disconnected | grey dot, "Not connected", **Connect** | Connect; edit hosts |
-| Connecting | spinner, stage text ("Checking VOWP…") | Cancel |
+| Connecting | spinner, stage text ("Checking StackSpirit…") | Cancel |
 | Connected (fresh) | green dot, host, `42 ms`, "supervisor up · 12 s" | Disconnect; all fleet actions |
 | Connected (stale) | amber dot, host, "stale · 2 m", last data dimmed | Refresh; writes require refresh |
 | Failed | red dot, one-line error, **Retry** | Retry; edit host; details |
@@ -1338,7 +1338,7 @@ than hiding the problem.
 - Latency is the `fleet status` round trip in ms, with a sparkline tooltip showing
   `last / p50 / p95` and the last update time.
 - Supervisor status comes from `snapshot.supervisor`: running/stopped/paused, PID,
-  `last_tick` age, `fail_streak`, VOWP version. If `last_tick` is older than
+  `last_tick` age, `fail_streak`, StackSpirit version. If `last_tick` is older than
   `max(3 * tick_secs, 180s)`, the chip turns amber even if `running` is true.
 - Disconnect stops polling and closes SSH. The last `FleetView` stays visible, dimmed,
   with "Disconnected — showing data from 12:04:32". All mutation buttons are disabled.
@@ -1366,7 +1366,7 @@ the badge says **Unknown**, not **Ready**.
 
 ### 8.3 Fleet & Worker Canvas
 
-**Purpose:** show the VPS as the root, the worker slots up to VOWP's target, the workers
+**Purpose:** show the VPS as the root, the worker slots up to StackSpirit's target, the workers
 that are actually running, and every job lane at a glance.
 
 #### 8.3.1 Canvas composition
@@ -1389,7 +1389,7 @@ that are actually running, and every job lane at a glance.
 ```
 
 - The VPS root card is fixed at the left of the canvas, 280 × 140 px. It shows:
-  `snapshot.home`, supervisor state and last-tick age, VOWP version, project count,
+  `snapshot.home`, supervisor state and last-tick age, StackSpirit version, project count,
   running/queue totals, and provider-limit count.
 - The slot ring is centered in the upper canvas. It is a 220° arc of `target_workers`
   slots. Each slot is an 18 px circle:
@@ -1400,7 +1400,7 @@ that are actually running, and every job lane at a glance.
   - red pulse = a stalled worker run;
   - grey = unknown.
 - Center label: `3 / 8` and **workers**. Under it: `target 8 · advised 8`.
-- Target 0: the ring is replaced by an empty ring and the text "No workers allowed — VOWP
+- Target 0: the ring is replaced by an empty ring and the text "No workers allowed — StackSpirit
   target is 0".
 - More than 12 slots: draw 12 arcs and a `+N` segment; the tooltip lists the target and
   busy count. Never shrink slots below 12 px.
@@ -1414,7 +1414,7 @@ that are actually running, and every job lane at a glance.
 - A stalled worker run pulses red and gets a **Stalled** chip. The pulse stops under
   reduced motion; the chip remains.
 - The ring is decorative for screen readers; the accessible summary is a text line:
-  "8 worker slots, 3 busy, 5 idle, target advised by VOWP is 8, 1 other run."
+  "8 worker slots, 3 busy, 5 idle, target advised by StackSpirit is 8, 1 other run."
 
 #### 8.3.2 Running worker cards
 
@@ -1452,8 +1452,8 @@ Five columns, each min 240 px, horizontal scroll on narrow windows.
 `RunningJobCard` does not carry a state, so the Running lane never claims a card is
 specifically `running`; it says **Active** and marks **Stalled** only when the queue row
 for the same job says `stalled`. The Review & Fix lane does not invent cards for
-gating/reviewing/fixing jobs that VOWP did not include; its header count is exact from
-`jobs_by_state`, and its cards are the gate failures that VOWP did include.
+gating/reviewing/fixing jobs that StackSpirit did not include; its header count is exact from
+`jobs_by_state`, and its cards are the gate failures that StackSpirit did include.
 
 Card content:
 
@@ -1464,10 +1464,10 @@ Card content:
 - A gate-failure card shows the gate name and evidence line (max 200 chars, truncated
   with a tooltip). Clicking opens the job drawer.
 - Lane header counts come from `jobs_by_state`, not from the number of visible cards.
-- If a list is truncated by VOWP (queue cap 200), the footer says "showing first 200".
+- If a list is truncated by StackSpirit (queue cap 200), the footer says "showing first 200".
 - Empty lane: a quiet "No jobs" line, not a large illustration.
 
-#### 8.3.4 Job drawer (D3; actions are VOWP commands)
+#### 8.3.4 Job drawer (D3; actions are StackSpirit commands)
 
 Clicking a card opens a 420 px drawer with:
 
@@ -1475,7 +1475,7 @@ Clicking a card opens a 420 px drawer with:
 - Blocked/parked reason and detail if present.
 - Gate failures (name, time, evidence) if present.
 - Session id and executor if present.
-- Action buttons **Retry**, **Park**, **Cancel**, enabled only for states VOWP accepts.
+- Action buttons **Retry**, **Park**, **Cancel**, enabled only for states StackSpirit accepts.
   Each asks for confirmation; **Cancel** is danger-styled. No optimistic state.
 - A note that full run logs and terminals are not part of the Desktop MVP.
 
@@ -1484,12 +1484,12 @@ The drawer never claims to show a live terminal. Session streaming stays out of 
 ### 8.4 Capacity & VPS Storage Rail
 
 **Purpose:** answer "can this VPS safely run more workers, and what is stopping it?"
-without hiding VOWP's own decision.
+without hiding StackSpirit's own decision.
 
 The rail is a vertical stack of panels, 320 px wide, scrollable. Order is deliberate:
 brake first if active, then target, disk, RAM, CPU, waiting, limits. The snapshot's
 capacity card drives disk/RAM/CPU immediately; panels that require
-`vowp capacity report` (estimates, waiting, provider caps) show **Capacity detail
+`stackspirit capacity report` (estimates, waiting, provider caps) show **Capacity detail
 unavailable** until `report_loaded` is true. They never show an empty list as if it were
 proof that nothing is waiting.
 
@@ -1498,14 +1498,14 @@ proof that nothing is waiting.
 If `capacity.brake.active`:
 
 ```text
-⚠ VOWP brake active since 12:02
+⚠ StackSpirit brake active since 12:02
 Memory pressure stayed above the safe threshold.
 New runs wait; running runs continue.
 ```
 
 - Red for `disk_low` or memory pressure; amber for provider/swap warnings.
 - Every `reasons[]` item is listed with its `detail`.
-- The banner does not disable the target editor; the brake is VOWP's decision, not a UI
+- The banner does not disable the target editor; the brake is StackSpirit's decision, not a UI
   lock.
 - If no brake: a slim green/neutral line "No brake active".
 
@@ -1513,21 +1513,21 @@ New runs wait; running runs continue.
 
 ```text
 Worker target                          [ Auto ▾ ]
-   8 workers          VOWP advises 8
+   8 workers          StackSpirit advises 8
    [−]  8  [+]                 [ Apply advised ]
 ```
 
 - Current `target.target_workers`; mode chip `Auto` or `Fixed`; `set_by` and `set_at` in
   the tooltip.
-- Advised value from §5.4 precedence. If null: "VOWP has no advice yet" and **Apply
+- Advised value from §5.4 precedence. If null: "StackSpirit has no advice yet" and **Apply
   advised** is disabled.
 - Current > advised: amber "above advice" badge and the button becomes **Match advised**
   (lowering is always allowed). Raising above advice requires the override dialog.
 - Current < advised: teal "headroom available" and **Apply advised**.
 - `is_override` true: persistent **Owner override** badge, even after the advice changes.
 - The stepper commits on blur/Enter, not on every keystroke. The mutation is
-  `capacity set`; a VOWP `guard`/`refused` response is shown verbatim.
-- A one-line explanation: "VOWP still applies brakes and provider limits. A higher target
+  `capacity set`; a StackSpirit `guard`/`refused` response is shown verbatim.
+- A one-line explanation: "StackSpirit still applies brakes and provider limits. A higher target
   is not a guarantee that runs start."
 
 #### 8.4.3 Disk
@@ -1545,7 +1545,7 @@ Worktrees (if separate)                      38.7 GiB free
   mismatch. Never average them.
 - State copy:
   - ok: "Above the reserve floor."
-  - warn: "Close to the floor. VOWP may stop admitting runs soon."
+  - warn: "Close to the floor. StackSpirit may stop admitting runs soon."
   - critical: "Below the floor. New runs will wait (disk)."
 - Exact bytes are shown in a tooltip; the top-line value is binary GiB with one decimal.
 - If `disk_free_home_bytes` is 0 because the sample is missing, show **Unknown**, not
@@ -1569,7 +1569,7 @@ Per-worker p90 1.2 GiB (measured, 12 samples)
 - `estimated_extra_slots = floor(max(0, available - reserve) / per_worker_p90)`, capped at
   99 and shown as `~N more by RAM`. It is advisory; the target and brake remain
   authoritative. If no estimate: "Not enough samples for a per-worker estimate."
-- If `available < reserve`: red "Below the RAM reserve. VOWP will brake new runs."
+- If `available < reserve`: red "Below the RAM reserve. StackSpirit will brake new runs."
 
 #### 8.4.5 CPU
 
@@ -1586,7 +1586,7 @@ Pressure CPU avg10          4.2%
 #### 8.4.6 Waiting reasons
 
 - Group `capacity.waiting` by `reason.code`; show counts and the top five rows:
-  `vowp:graph-engine · RAM 1.2 GB short · waiting 3m`.
+  `stackspirit:graph-engine · RAM 1.2 GB short · waiting 3m`.
 - Codes map to labels: **RAM**, **CPU**, **Disk**, **Provider limit**, **Brake**, **Target**.
 - If the list is empty and `report_loaded` is true: "No jobs are waiting for capacity."
   If the report is not loaded: "Capacity detail unavailable — retrying." Never show an
@@ -1604,7 +1604,7 @@ Pressure CPU avg10          4.2%
 
 #### 8.4.8 Freshness footer
 
-`Capacity data from VOWP · 12:04:32 · fresh` or `· stale · retrying in 20s`.
+`Capacity data from StackSpirit · 12:04:32 · fresh` or `· stale · retrying in 20s`.
 Clicking opens the raw-document drawer (read-only, redacted) with `generated_at`,
 `fetched_at`, and parse warnings.
 
@@ -1638,7 +1638,7 @@ Step 3  Finish              Model selected · Engine ready        [Open fleet]
 - Step 2 is a single choice; the included option is selected by default when at least one
   included model is healthy.
 - Step 3 writes the selection locally. Selecting a model does **not** change the VPS;
-  provider/model names only cross the SSH boundary later, when a VOWP profile or
+  provider/model names only cross the SSH boundary later, when a StackSpirit profile or
   orchestrator is configured (D6).
 - The flow can be reopened from the Engine view; it is not a blocking modal after first
   run.
@@ -1701,12 +1701,12 @@ API key             [ •••••••••••••••• ]  [ Save
 Two cards at the bottom of the Engine view:
 
 ```text
-Local orchestrator                     Waiting for VOWP Phase 2/3/4
+Local orchestrator                     Waiting for StackSpirit Phase 2/3/4
 Run global and project orchestrators on this Mac.
 Missing: surface rotation · orchestrator materialization · local agent connection
 [ Details ]                            [ Run locally (disabled) ]
 
-.asif.zip sessions                     Waiting for VOWP ASIF
+.asif.zip sessions                     Waiting for StackSpirit ASIF
 Download and import portable session packages.
 Missing: v4-asif-core · v4-asif-cli
 [ Details ]                            [ Import (disabled) ]
@@ -1716,7 +1716,7 @@ Missing: v4-asif-core · v4-asif-cli
   `Probing` blue with a spinner, `Unreachable` red with a retry hint.
 - A gate can be `Ready` while the StackSpirit action is not implemented yet. In D4 both
   `features.asif_actions` and `features.local_orchestrator_actions` are false, so the
-  action says **Not implemented in this build** with the VOWP-ready evidence beside it.
+  action says **Not implemented in this build** with the StackSpirit-ready evidence beside it.
   D5 and D6 flip their flag when the action ships. A green gate never implies a dead
   button is live.
 - **Details** opens a drawer with the probe evidence (commands run, exit codes, parsed
@@ -1725,13 +1725,13 @@ Missing: v4-asif-core · v4-asif-cli
   the matching `features` flag is true. A disabled button has a tooltip and an adjacent
   reason; it is never a dead control.
 - No countdown, fake progress, or "coming soon" without the milestone names.
-- The gate state is refreshed on connect, after a VOWP version change, and on **Re-probe**.
+- The gate state is refreshed on connect, after a StackSpirit version change, and on **Re-probe**.
   It is not inferred from the app version.
 
 ### 8.6 Inbox and sessions drawers
 
 - Inbox: list of open items (kind, project, job, title, age). Selecting one shows the full
-  `body`, `options`, and an answer field. Answering calls VOWP and refreshes. Answered
+  `body`, `options`, and an answer field. Answering calls StackSpirit and refreshes. Answered
   items appear under **All**.
 - Sessions: a read-only list from `snapshot.sessions` (id, title, project, state,
   executor, last event). The D5 ASIF export action lives here but stays disabled until
@@ -1741,12 +1741,12 @@ Missing: v4-asif-core · v4-asif-cli
 ### 8.7 Copy and voice
 
 - Short, direct, operational. No exclamation marks. No "magic".
-- Explain the consequence, not the implementation: "VOWP will stop admitting new runs"
+- Explain the consequence, not the implementation: "StackSpirit will stop admitting new runs"
   rather than "brake code disk_low".
 - Use **VPS**, **worker**, **job**, **engine**, **provider key**. Use **opencode** only in
   advanced/external contexts.
 - Every disabled control says why. Every error says what to try next.
-- Gate copy names the exact VOWP milestone; it never blames the user.
+- Gate copy names the exact StackSpirit milestone; it never blames the user.
 
 ---
 
@@ -1754,23 +1754,23 @@ Missing: v4-asif-core · v4-asif-cli
 
 ### 9.1 Phase graph
 
-| Phase | Job | Depends on | Primary output | VOWP dependency |
+| Phase | Job | Depends on | Primary output | StackSpirit dependency |
 |---|---|---|---|---|
 | D0 | `ss-0-plan` | — | this plan + `VOWP-CONTRACT.md` | Read-only docs/protocol |
-| D1 | `ss-1-core` | D0 | `crates/spirit-core` with wire model, SSH runner, host store, fixture client, engine skeleton, gates | Existing VOWP CLI JSON (D0–D4) |
+| D1 | `ss-1-core` | D0 | `crates/spirit-core` with wire model, SSH runner, host store, fixture client, engine skeleton, gates | Existing StackSpirit CLI JSON (D0–D4) |
 | D2 | `ss-2-desktop-shell` | D1 | Tauri 2 shell, `SpiritBridge`, Host Manager, top bar, MockBridge | Same |
 | D3 | `ss-3-fleet-canvas` | D2 | Fleet canvas, worker ring, job lanes, capacity/storage rail, inbox | Same |
 | D4 | `ss-4-engine-onboarding` | D2, D3 | Bundled StackSpirit Engine, included models, BYOK keychain, external harness picker, gate cards | Same; gate probes are read-only |
-| D5 | ASIF wiring | D4 + VOWP `v4-asif-*` | Live `.asif.zip` export/import | **Gated** |
-| D6 | Local orchestrators | D5 optional + VOWP Phase 2/3/4 `v4-local-3*`/`v4-local-4f-cli-surface` | Live local orchestrator sessions; core/bridge/UI landed, probes reconciled with VOWP `0.4.0` | **Gated** (VOWP `0.4.0` installed; `ss-32`, `ss-37`) |
+| D5 | ASIF wiring | D4 + StackSpirit `v4-asif-*` | Live `.asif.zip` export/import | **Gated** |
+| D6 | Local orchestrators | D5 optional + StackSpirit Phase 2/3/4 `v4-local-3*`/`v4-local-4f-cli-surface` | Live local orchestrator sessions; core/bridge/UI landed, probes reconciled with StackSpirit `0.4.0` | **Gated** (StackSpirit `0.4.0` installed; `ss-32`, `ss-37`) |
 | W1 | Web app | D1–D4 | `apps/spirit-web` over HTTP/SSE | Same, later |
 | C1 | CLI | D1–D4 | `crates/spirit-cli` over `spirit-core` | Same, later |
 
 D1–D4 are the Desktop MVP. D5 and D6 are explicitly gated and must not be implemented
-against an unmerged VOWP contract. W1 and C1 are explicitly after the Desktop MVP.
+against an unmerged StackSpirit contract. W1 and C1 are explicitly after the Desktop MVP.
 
 D6's core, bridge and Engine panel landed in `ss-20`/`ss-21`; `ss-32` and `ss-37`
-reconciled the gate probes and live-home evidence with VOWP `0.4.0`. The published action
+reconciled the gate probes and live-home evidence with StackSpirit `0.4.0`. The published action
 flag still requires `LocalOrchestratorGate = Ready` and a `connected` local agent, so D6
 execution remains gated.
 
@@ -1779,11 +1779,11 @@ execution remains gated.
 | Surface | Status | Evidence |
 |---|---|---|
 | Setup chat (bundled engine) | Landed; non-streaming (`streaming_supported: false`) until the owner turn pins the event cadence | `docs/ORCHESTRATOR-CHAT.md` §2, §6; `ss-42`, `cc83371`; `ss-45`, `fe6d6e5`; `ss-46`, `c1e2402`; `scripts/verify-orchestrator-chat.mjs` (`ss-47`, `76b48ac`) |
-| Local `global`/`project` chat | Landed; endpoint document live-verified on the owner's Mac 2026-11-19; version-gated on the installed VOWP's `vowp agent orchestrator endpoint`, and continues the newest host session when the endpoint reports no native id; never creates a session or falls back to the bundled engine; `chat_not_configured` on this Linux host (VOWP `0.4.0`, no local orchestrator record) | `docs/ORCHESTRATOR-CHAT.md` §3, §4.3; `ss-61`, `66563cd`; `ss-62`, `0237770`, `147e153`; `ss-63`, `1528aba` |
-| Server `global`/`project` chat | Gated on VOWP `0.5` `vowp orchestrator endpoint` (owner decision A, `ss-50`, 2026-11-19: the app-owned SSH forward is not approved); no fake reply | `docs/ORCHESTRATOR-CHAT.md` §3.1, §3.6, §7.2 |
-| Local/Server switch | Gated on VOWP `0.5` `vowp orchestrator move` (HANDOFF §5 step 6); the chip is read-only | `docs/ORCHESTRATOR-CHAT.md` §3.5 |
+| Local `global`/`project` chat | Landed; endpoint document live-verified on the owner's Mac 2026-11-19; version-gated on the installed StackSpirit's `stackspirit agent orchestrator endpoint`, and continues the newest host session when the endpoint reports no native id; never creates a session or falls back to the bundled engine; `chat_not_configured` on this Linux host (StackSpirit `0.4.0`, no local orchestrator record) | `docs/ORCHESTRATOR-CHAT.md` §3, §4.3; `ss-61`, `66563cd`; `ss-62`, `0237770`, `147e153`; `ss-63`, `1528aba` |
+| Server `global`/`project` chat | Gated on StackSpirit `0.5` `stackspirit orchestrator endpoint` (owner decision A, `ss-50`, 2026-11-19: the app-owned SSH forward is not approved); no fake reply | `docs/ORCHESTRATOR-CHAT.md` §3.1, §3.6, §7.2 |
+| Local/Server switch | Gated on StackSpirit `0.5` `stackspirit orchestrator move` (HANDOFF §5 step 6); the chip is read-only | `docs/ORCHESTRATOR-CHAT.md` §3.5 |
 
-The Server/VOWP `0.5` and pooled-compute cluster ordering in HANDOFF §5 steps 6–7 is
+The Server/StackSpirit `0.5` and pooled-compute cluster ordering in HANDOFF §5 steps 6–7 is
 unchanged; the local chat landing does not reorder those steps.
 
 ### 9.2 Ownership boundaries
@@ -1807,7 +1807,7 @@ job must transcribe the exact paths it will touch.
 
 ### 9.3 Phase D1 — `ss-1-core`
 
-**Goal:** a headless, fully tested Rust core that can connect to a VOWP home, parse its
+**Goal:** a headless, fully tested Rust core that can connect to a StackSpirit home, parse its
 documents, persist host profiles, supervise the local engine, and report gate states.
 No UI.
 
@@ -1817,7 +1817,7 @@ No UI.
 crates/spirit-core/
 ├── Cargo.toml                 # serde, serde_json, thiserror, time, tokio, async-trait,
 │                              # keyring (desktop feature), zeroize, tracing, ulid
-├── fixtures/vowp/*.json
+├── fixtures/stackspirit/*.json
 ├── src/
 │   ├── lib.rs                 # re-exports; feature flags
 │   ├── error.rs
@@ -1835,9 +1835,9 @@ crates/spirit-core/
 │   │   ├── limit.rs
 │   │   ├── executor.rs
 │   │   └── error_doc.rs
-│   ├── vowp/
+│   ├── stackspirit/
 │   │   ├── mod.rs
-│   │   └── client.rs          # VowpClient trait + SSH/fixture/mock clients
+│   │   └── client.rs          # StackspiritClient trait + SSH/fixture/mock clients
 │   ├── ssh/
 │   │   ├── mod.rs
 │   │   ├── command.rs
@@ -1907,28 +1907,28 @@ crates/spirit-core/
    three-failure staleness, backoff, latency stats, and event fan-out.
 7. **View derivation**: `FleetView`, `CapacityView`, lane mapping, executor parsing,
    target-advice precedence, estimate selection, threshold states. Pure functions.
-8. **`FixtureVowpClient`** behind the `fixtures` feature, plus a `MockVowpClient` for
-   tests. Both implement the same `VowpClient` trait as `SshVowpClient`.
+8. **`FixtureStackspiritClient`** behind the `fixtures` feature, plus a `MockStackspiritClient` for
+   tests. Both implement the same `StackspiritClient` trait as `SshStackspiritClient`.
 9. **Engine skeleton**: `EngineRuntime` trait, `EngineSupervisor` with start/stop/health/
    restart/backoff, model catalog types, `Keychain` trait with a fake, external harness
    scan, and gate probe types. D1 does not ship the real sidecar; it ships the state
    machine and tests.
 10. **Gate probes**: read-only, conservative algorithms from `VOWP-CONTRACT.md` §11.
-    D1 can return `WaitingForVowpPhase3`/`WaitingForVowpAsif` against current VOWP and
+    D1 can return `WaitingForStackspiritPhase3`/`WaitingForStackspiritAsif` against current StackSpirit and
     `Ready` against synthetic fixtures.
 11. **`SpiritCore` facade** with async methods used by Tauri/CLI. No Tauri imports.
 
 #### D1 data flow
 
 ```text
-HostProfile -> SshRunner -> `vowp --json` -> wire parser -> FleetView/CapacityView
+HostProfile -> SshRunner -> `stackspirit --json` -> wire parser -> FleetView/CapacityView
                                    |                              |
                                    +-> WireWarning[] -------------+
                                                                   v
                                               broadcast SpiritEvent(revision)
 ```
 
-- `SshVowpClient` is the live implementation; `FixtureVowpClient` and `MockVowpClient`
+- `SshStackspiritClient` is the live implementation; `FixtureStackspiritClient` and `MockStackspiritClient`
   implement the same trait for tests/preview.
 - `ConnectionManager` owns the poll tokens and the monotonic revision; it never lets an
   older response overwrite a newer one.
@@ -2003,7 +2003,7 @@ cargo test -p spirit-core
 cargo test -p spirit-core --features fixtures
 ```
 
-No live VOWP is required. A manual live smoke can set `SPIRIT_LIVE_HOST` in the local
+No live StackSpirit is required. A manual live smoke can set `SPIRIT_LIVE_HOST` in the local
 shell only; it must never be committed or read from a `.env` file.
 
 #### D1 done criteria
@@ -2177,10 +2177,10 @@ spirit://state {revision, fleet}
   -> fleetStore.apply (drop older revision)
   -> selectors (project filter, lanes, gauges)
   -> FleetCanvas / CapacityRail / InboxDrawer
-  -> user action -> SpiritBridge.fleet.* -> Tauri command -> VOWP -> refresh
+  -> user action -> SpiritBridge.fleet.* -> Tauri command -> StackSpirit -> refresh
 ```
 
-- The canvas and rail render only `FleetView`/`CapacityView`; they do not parse raw VOWP
+- The canvas and rail render only `FleetView`/`CapacityView`; they do not parse raw StackSpirit
   JSON and do not call `invoke` directly.
 - The store keeps the last good view and the current `report_loaded`/stale flags; a
   failed capacity-report poll does not blank the gauges.
@@ -2238,7 +2238,7 @@ Gates: the D2 gates plus Playwright/axe.
 
 - A user can read the entire fleet and capacity story without opening a terminal.
 - Every value displayed has a documented source in `VOWP-CONTRACT.md`.
-- No lane or gauge invents data when VOWP omits it.
+- No lane or gauge invents data when StackSpirit omits it.
 - The canvas is keyboard accessible and passes the axe checks.
 
 ### 9.6 Phase D4 — `ss-4-engine-onboarding`
@@ -2301,7 +2301,7 @@ apps/spirit-desktop/src-tauri/
 ```text
 engine choice -> EngineSupervisor -> local loopback engine
 provider key  -> OS keychain (never disk/log/VPS)
-model choice  -> local config only (no VOWP write in D4)
+model choice  -> local config only (no StackSpirit write in D4)
 gate probe    -> LocalOrchestratorGate/AsifGate -> GateSnapshot -> Engine view
 ```
 
@@ -2350,13 +2350,13 @@ scripts/verify-engine-checksum.sh
   installing anything.
 - BYOK stores a key in the OS keychain, verifies it locally, and never exposes it.
 - The app detects an existing `opencode`/`claude-code` only when asked.
-- The gate cards are accurate against current VOWP and switch to `Ready` only when the
+- The gate cards are accurate against current StackSpirit and switch to `Ready` only when the
   probes succeed.
 - No engine branding is a user prerequisite.
 
 ### 9.7 Phase D5 — live ASIF (gated)
 
-Not implemented until VOWP `v4-asif-core` and `v4-asif-cli` are merged (the daemon
+Not implemented until StackSpirit `v4-asif-core` and `v4-asif-cli` are merged (the daemon
 `v4-asif-web` route is optional for the desktop's SSH path). When the gate is `Ready`
 **and** `features.asif_actions` is enabled:
 
@@ -2365,44 +2365,44 @@ Not implemented until VOWP `v4-asif-core` and `v4-asif-cli` are merged (the daem
   SSH with a size check, then deletes the remote temp file. The summary and declared
   losses are shown before/after. The UI never claims lossless.
 - Import streams the local package to
-  `vowp --project <project> --json session import - --format asif`, shows `loss_count`,
+  `stackspirit --project <project> --json session import - --format asif`, shows `loss_count`,
   `losses`, `unsupported`, and the new session id; the imported session is idle and is
   never auto-run.
-- Strict/allow-loss are exposed only as advanced options with VOWP's exact semantics.
+- Strict/allow-loss are exposed only as advanced options with StackSpirit's exact semantics.
 - The gate card and buttons are the only entry points; no hidden "force" switch.
 
 The detailed contract is in `VOWP-CONTRACT.md` §11.2.
 
 ### 9.8 Phase D6 — local orchestrators (gated)
 
-VOWP Phase 2 (`v4-local-2e/2f/2g`), Phase 3 (`v4-local-3*`), and the Phase 4 CLI surface
-(`v4-local-4f-cli-surface`) are merged, and the installed `vowp 0.4.0` advertises them
+StackSpirit Phase 2 (`v4-local-2e/2f/2g`), Phase 3 (`v4-local-3*`), and the Phase 4 CLI surface
+(`v4-local-4f-cli-surface`) are merged, and the installed `stackspirit 0.4.0` advertises them
 (`ss-32`, `cd6a975`). D6's core, bridge and Engine panel landed in `ss-20`/`ss-21`, and the
 live home read is recorded (`ss-37`, `39d8538`). The Mac-side local agent must still be
 enrolled and `connected`. When `LocalOrchestratorGate` is `Ready` **and**
 `features.local_orchestrator_actions` is enabled:
 
-- The Engine view creates a local orchestrator through VOWP's own home commands:
-  `vowp surface pair` then the Mac-side `vowp agent pair`, and
-  `vowp orchestrator new --node <mac> --app opencode` for the app host. `surface ls`,
+- The Engine view creates a local orchestrator through StackSpirit's own home commands:
+  `stackspirit surface pair` then the Mac-side `stackspirit agent pair`, and
+  `stackspirit orchestrator new --node <mac> --app opencode` for the app host. `surface ls`,
   `surface rotate`, and `surface revoke` own the surface token lifecycle;
   `orchestrator ls|stop|resume` own the read model and lifecycle.
-- The Mac runs one `vowp agent run` (or the optional `vowp agent service install`), and
-  exposes MCP through `vowp mcp --agent-socket`; a chat surface uses
-  `vowp chat --agent --session <id>`. There is no `vowp agent surface start|attach|detach`
+- The Mac runs one `stackspirit agent run` (or the optional `stackspirit agent service install`), and
+  exposes MCP through `stackspirit mcp --agent-socket`; a chat surface uses
+  `stackspirit chat --agent --session <id>`. There is no `stackspirit agent surface start|attach|detach`
   command in the merged CLI, so D6 does not call or require one.
 - A local orchestrator surface uses the StackSpirit Engine or the selected external
-  harness; VOWP owns the lease, log, session mirror, and backfill.
+  harness; StackSpirit owns the lease, log, session mirror, and backfill.
 - The app displays the node, protocol, and agent status; disconnects and degraded states
   are honest. A local agent that is not enrolled or not `connected` leaves the gate
   `Waiting`/`NotEnrolled`, never `Ready`.
-- The app never starts a second supervisor, never opens a VOWP database, and never sends
+- The app never starts a second supervisor, never opens a StackSpirit database, and never sends
   a home secret to the desktop.
 
 The detailed contract, command mapping, and probe are in `VOWP-CONTRACT.md` §11.3.
 
 **Status (2026-11-18):** the live home reports an online `macbook` agent card with protocol
-`vowp-agent/1`, but the Mac-side `vowp agent status` (`connection: connected`) is unverified
+`stackspirit-agent/1`, but the Mac-side `stackspirit agent status` (`connection: connected`) is unverified
 and the live agent reports `agent_version: 0.3.0`. The gate therefore remains `Waiting`, D6
 actions are disabled, and no live desktop smoke has been recorded.
 
@@ -2410,7 +2410,7 @@ actions are disabled, and no live desktop smoke has been recorded.
 
 - Extract the UI into `packages/spirit-ui` only when the Web job starts; do not
   pre-extract in D1–D4.
-- Add `HttpSseBridge` implementing `SpiritBridge` against `vowp-daemon` (read routes) and
+- Add `HttpSseBridge` implementing `SpiritBridge` against `stackspirit-daemon` (read routes) and
   a narrow write proxy. The daemon is loopback-only, so a Web deployment needs an
   explicit, documented reverse proxy; that is not part of this plan.
 - Reuse `spirit-core` view types; no second parser.
@@ -2438,15 +2438,15 @@ actions are disabled, and no live desktop smoke has been recorded.
 | UI flows | Playwright (browser mode, MockBridge) | First run, host add/connect, stale, capacity, engine, gates | Yes |
 | Tauri host | `cargo test -p spirit-desktop` | Command routing, error mapping, event emission | Yes |
 | Build smoke | `npx tauri build --debug` | Bundle, sidecar path, CSP | Primary platform |
-| Live smoke | Manual, local only | Real VPS + real VOWP | Not CI |
+| Live smoke | Manual, local only | Real VPS + real StackSpirit | Not CI |
 
-Every test is hermetic: no real `~/.vowp`, no network, no real keychain in unit tests,
+Every test is hermetic: no real `~/.stackspirit`, no network, no real keychain in unit tests,
 no real provider call, no real SSH. The live smoke is opt-in and uses a host the owner
 configures locally; it is never committed and never reads a `.env` file.
 
 ### 10.2 Fixture scenarios
 
-Fixtures live in `crates/spirit-core/fixtures/vowp/` and are loaded by the `fixtures`
+Fixtures live in `crates/spirit-core/fixtures/stackspirit/` and are loaded by the `fixtures`
 feature. Each is a complete document, not a hand-written UI object.
 
 | Scenario | What it proves |
@@ -2459,7 +2459,7 @@ feature. Each is a complete document, not a hand-written UI object.
 | `provider-limit` | quota limit with reset, provider waiting reason |
 | `supervisor-down` | `running: false`, old last tick, stale snapshot |
 | `stale-cache` | `source: "cache"`, `stale: true` |
-| `multi-project` | vowp + northnoir + vowp-asif, project filtering |
+| `multi-project` | stackspirit + northnoir + stackspirit-asif, project filtering |
 | `queue-cap` | queue length 200, truncation label |
 | `unknown-states` | a new job state / harness value becomes **Unknown**, not misclassified |
 | `no-advice` | target advised null, editor disabled advice action |
@@ -2477,25 +2477,25 @@ values only. No real host, key, token, or provider credential.
 
 ### 10.3 Contract tests
 
-`crates/spirit-core/tests/contract.rs` is the gate against VOWP drift:
+`crates/spirit-core/tests/contract.rs` is the gate against StackSpirit drift:
 
 - Parse every fixture into the exact wire type.
-- Re-serialize and compare the fields the view consumes (not byte-for-byte; VOWP may
+- Re-serialize and compare the fields the view consumes (not byte-for-byte; StackSpirit may
   reorder object keys).
 - Assert the documented enum strings for every enum used by the UI.
 - Assert timestamp shape with a regex.
 - Assert `Option` fields serialize as `null` where the view expects them.
 - Assert the `capacity report` parser accepts `provider_caps` and `reload_pending`.
 - Assert unknown fields and unknown enum values do not crash.
-- Assert `snapshot.schema == "vowp-snapshot/1"` and `version == 1`; other versions are
-  `vowp_incompatible`, not silently parsed.
+- Assert `snapshot.schema == "stackspirit-snapshot/1"` and `version == 1`; other versions are
+  `stackspirit_incompatible`, not silently parsed.
 
-When VOWP changes, the contract test fails first. The fix is to update
+When StackSpirit changes, the contract test fails first. The fix is to update
 `VOWP-CONTRACT.md`, add/update fixtures, and update the view in the same change.
 
 ### 10.4 UI test rules
 
-- No test asserts a raw VOWP JSON field in a component; it asserts the view model.
+- No test asserts a raw StackSpirit JSON field in a component; it asserts the view model.
 - Every view with a disabled action has a test for the reason text.
 - Every gauge has a test for `unknown` and for a missing sample.
 - Every drawer/modal has an Esc/focus test.
@@ -2551,9 +2551,9 @@ write `tests: "n/a - ..."` with a reason.
 ### 11.1 Secrets
 
 - Provider API keys exist only in the local OS keychain. They are never written to a
-  profile, a JSON file, a log, a crash report, a fixture, a test snapshot, or a VOWP
+  profile, a JSON file, a log, a crash report, a fixture, a test snapshot, or a StackSpirit
   command.
-- The VPS receives provider/model **names** only, and only through VOWP configuration
+- The VPS receives provider/model **names** only, and only through StackSpirit configuration
   that the user explicitly requests (D6). D4 model selection stays local.
 - SSH private keys and passphrases are never read by the app. The app stores an identity
   file path and relies on the user's SSH agent or key file.
@@ -2608,23 +2608,23 @@ write `tests: "n/a - ..."` with a reason.
 
 | Risk | Mitigation |
 |---|---|
-| VOWP snapshot is large and poll latency hurts the UI | Parse off-thread; budget 1 MiB < 50 ms; skip overlapping polls; consider ControlMaster if RTT > 500 ms. |
-| `vowp fleet status --json` changes shape | Contract tests fail loudly; keep last good view; update fixtures + contract in one change. |
+| StackSpirit snapshot is large and poll latency hurts the UI | Parse off-thread; budget 1 MiB < 50 ms; skip overlapping polls; consider ControlMaster if RTT > 500 ms. |
+| `stackspirit fleet status --json` changes shape | Contract tests fail loudly; keep last good view; update fixtures + contract in one change. |
 | `Executor` strings are free-form or unknown | Keep raw string; unknown harness chip; never guess a provider. |
 | `BlockedJobCard` lacks a title | Show job id + reason; hydrate only on demand; never invent. |
 | Queue is capped at 200 | Label "showing first 200"; counts come from `jobs_by_state`. |
 | Capacity and snapshot disagree | Prefer the capacity report for detail, label the source, log a warning. |
-| Target above advice is refused | UI asks for override and passes `--override`; VOWP remains authoritative. |
+| Target above advice is refused | UI asks for override and passes `--override`; StackSpirit remains authoritative. |
 | System `ssh` missing on Windows | Detect and explain; document the optional feature; keep `russh` as a future backend. |
 | Sidecar binary size/licensing | Pinned manifest, checksum, license notice, CI check; no commit of the binary. |
 | Included models change/disappear | Runtime verification; BYOK empty state; no silent model switch. |
-| Gate probe is brittle against help text | Use exit-code probes where possible; mark `Unknown`/`Waiting` on ambiguity; add a `vowp capabilities --json` contract ask. |
+| Gate probe is brittle against help text | Use exit-code probes where possible; mark `Unknown`/`Waiting` on ambiguity; add a `stackspirit capabilities --json` contract ask. |
 | Multiple hosts requested | Out of scope; one active host, multiple saved profiles; revisit after D4. |
 
 ### 12.2 Assumptions
 
-- The owner has SSH key access to the VPS and VOWP is installed there.
-- VOWP's CLI JSON is stable enough for D1–D4 (snapshot v1, protocol 1).
+- The owner has SSH key access to the VPS and StackSpirit is installed there.
+- StackSpirit's CLI JSON is stable enough for D1–D4 (snapshot v1, protocol 1).
 - The VPS is a single home; the desktop is a control surface, not a second home.
 - The primary desktop is macOS; Linux/Windows builds are required but secondary.
 - The bundled `opencode` binary can be redistributed under its license; the packaging
@@ -2632,7 +2632,7 @@ write `tests: "n/a - ..."` with a reason.
 
 ### 12.3 Open questions (owner)
 
-1. Should the app ever start/stop the VOWP supervisor, or only report it? The plan says
+1. Should the app ever start/stop the StackSpirit supervisor, or only report it? The plan says
    report only in D1–D4.
 2. Is one active host enough for the first release, or is simultaneous multi-host a
    requirement? The plan assumes one.
@@ -2660,7 +2660,7 @@ A release candidate is done when:
 5. The StackSpirit Engine is bundled, starts locally, offers included models, stores BYOK
    keys in the OS keychain, and detects external harnesses only on request.
 6. `LocalOrchestratorGate` and `AsifGate` are visible, honest, and never enable an
-   unshipped VOWP feature.
+   unshipped StackSpirit feature.
 7. All fixtures and contract tests pass; no secret is present; host-key mismatch is a
    hard block.
 8. The desktop builds on macOS, Linux, and Windows, and the primary platform passes the
@@ -2675,5 +2675,5 @@ A release candidate is done when:
   offload, gates, and commands.
 - `/home/user/vowp/docs/design/v0.4/asif-integration.md` — ASIF CLI/web contract and
   milestone split.
-- `/home/user/vowp/crates/vowp-protocol/src/` — exact Rust wire types.
+- `/home/user/vowp/crates/stackspirit-protocol/src/` — exact Rust wire types.
 - [`VOWP-CONTRACT.md`](VOWP-CONTRACT.md) — the frozen read contract and gate probes.

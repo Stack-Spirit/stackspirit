@@ -44,7 +44,7 @@ const MACHINE: CloudMachine = {
   id: "mch_online",
   name: "contabo-1",
   status: "online",
-  project: "vowp",
+  project: "stackspirit",
   last_seen_at: "2026-11-26T10:00:00.000Z",
   provisioning: null,
 };
@@ -119,7 +119,7 @@ class FakeClient implements WebAuthClient {
         name: MACHINE.name,
         key_id: "ed25519:test-machine-key",
         public_key: "test-machine-key",
-        project: "vowp",
+        project: "stackspirit",
       },
     };
   }

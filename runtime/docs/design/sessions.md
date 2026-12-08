@@ -1,10 +1,10 @@
 # sessions.md — universal sessions: log, capsule, switch, surfaces, export/import
 
 Status: current for v0.2; the v0.3 pull and v0.4 ASIF text in §6 extends it. File- and
-protocol-level rules. Consumed by `vowp-store` (files,
-`SessionLog`, reindex: `crates/vowp-store.md`), `vowp-core::session` (capsule writer, switch,
-remote execution, export/import, `SessionOps` impl), `vowp-core::surface` (leases, takeover, app
-hosts, mirror), `vowp-cli` (`session`, `chat`, `mcp`: `cli.md`). Types are in `types.md` (§5 events,
+protocol-level rules. Consumed by `stackspirit-store` (files,
+`SessionLog`, reindex: `crates/stackspirit-store.md`), `stackspirit-core::session` (capsule writer, switch,
+remote execution, export/import, `SessionOps` impl), `stackspirit-core::surface` (leases, takeover, app
+hosts, mirror), `stackspirit-cli` (`session`, `chat`, `mcp`: `cli.md`). Types are in `types.md` (§5 events,
 §6 capsule, §9 sessions) and §16 (v0.2 surface types). The normative v0.2 behaviour is
 [`v0.2/home-and-surfaces.md`](v0.2/home-and-surfaces.md) §7.
 
@@ -45,11 +45,11 @@ redacts it there; the home keeps the canonical session log. The home is the only
    immutable; corrections are new events. `ts` = harness-reported time when the adapter provides one,
    else the node clock.
 3. **fsync.** The log is flushed per append and fsynced by `sync()` which the session layer calls at: `turn.ended`, `session.executor` (detach), `switch`, `capsule`, `session.created`, and fatal `error`. A crash therefore
-   loses at most the in-flight turn's tail; a torn last line is truncated on the next open (vowp-store.md §4.1 rule 5).
+   loses at most the in-flight turn's tail; a torn last line is truncated on the next open (stackspirit-store.md §4.1 rule 5).
 4. **Blobs.** `tool.result.output` strictly larger than **8192 bytes** is written to `blobs/<sha256>` and replaced by `output_ref{sha256,bytes,preview(512 chars)}`. `file.change.diff_ref` and attachments always use blobs. Blob content is raw bytes, sha256 lowercase hex.
 5. **raw & replayable.** `raw` keeps the harness's original JSON for display (adapters cap it at 16 KiB and replace larger values by a `{"truncated":true,…}` marker, adapters.md §7; the store drops any `raw` still > 64 KiB as a safety net). `replayable=false` for `assistant.reasoning`; reasoning is never fed into a capsule prompt or a seed.
 6. **Session ids** are ULIDs created on this node. Harness-side ids live in `session.executor` events (`native_session_id`), `adapters.json` and `session_natives`, never overwritten: a new harness run adds a new mapping.
-7. **The DB is an index.** `sessions`, `session_events`, `session_natives` (and cached `capsules`) are rebuilt by `vowp reindex` / `reindex()` (algorithm: vowp-store.md §4.3). Deleting `vowp.db` never loses session content. A session directory copied to another node opens there (`vowp reindex` on that node registers it, `node` of the session row becomes the local node name).
+7. **The DB is an index.** `sessions`, `session_events`, `session_natives` (and cached `capsules`) are rebuilt by `vowp reindex` / `reindex()` (algorithm: stackspirit-store.md §4.3). Deleting `vowp.db` never loses session content. A session directory copied to another node opens there (`vowp reindex` on that node registers it, `node` of the session row becomes the local node name).
 8. **Event ordering in a turn** (adapters + session layer produce this order): `turn.started` → `user.message` (the prompt) → {`assistant.reasoning`, `tool.call`, `tool.result`, `file.change`, `plan`, `assistant.message`}* → `cost` → [`limit` | `error`] → `turn.ended`. Order of the framing events (owned by core, never by adapters): `session.executor{attach}` → `turn.started` → `user.message` → …; `session.executor{detach}` follows the run's `turn.ended`.
 
 ## 2. Session states
@@ -70,7 +70,7 @@ redacts it there; the home keeps the canonical session log. The home is the only
 
 ## 3. Capsule writer
 
-Implemented in `vowp-core::session::capsule`. Signature: `CapsuleWriter::write(&self, session: &SessionId, trigger: CapsuleTrigger) -> Result<Capsule, CoreError>`.
+Implemented in `stackspirit-core::session::capsule`. Signature: `CapsuleWriter::write(&self, session: &SessionId, trigger: CapsuleTrigger) -> Result<Capsule, CoreError>`.
 
 **When:** explicit `switch`, `limit` event, context pressure, `vowp session capsule <id>` (manual), job end (`job_end`), export. Debounce: at most one capsule per session per **120 s**
 unless the trigger is `Switch`, `Manual`, `Export` or `Limit` (those never debounce; a debounced call returns the latest existing capsule).
@@ -116,6 +116,47 @@ Rules:
 3. On second failure: keep the previous capsule untouched, append an `error` event (`kind: Parse`, message `capsule invalid after repair: …`) to the **summarised** session, return `Err(CoreError::CapsuleInvalid)`.
 4. On success: `write_capsule_file` (atomic) → `Store::insert_capsule` → append `capsule` event (`CapsuleEvent`) to the session and `sync()` → ledger row (`kind=state`, summary "capsule written", cost of the capsule run recorded as its own `cost` ledger row).
 5. Limit/credits on the capsule executor itself: try the next rung of the keeper profile; if none works, treat as failure per step 3.
+
+### 3.1 Rolling compaction (`CapsuleTrigger::Compact`)
+
+Status: implemented; owner verification pending. Code: `stackspirit-core::session::compaction`.
+Surfaces: `stackspirit [--json] session compact <session> [--keep-turns N]` and the MCP tool
+`session_compact` (optional bound `session`, optional `keep_turns`).
+
+Rolling compaction is separate from the model-written capsule above. It is deterministic and makes **no
+model call**:
+
+1. Turns are `user.message`, `assistant.message` and `note` events from `log.jsonl`. The last
+   `keep_turns` turns (default 12, at most 1000; `0` is allowed) stay verbatim.
+2. Every older turn is folded into one **cumulative rolling capsule** with `trigger: compact`. It is
+   built from the previous compact capsule when one exists, so a new compaction supersedes the old one
+   (`superseded_capsule_id`) instead of stacking. The intent comes from the previous capsule, else the
+   session title, else the first user message. Folded turns become one-line `done` digests (240 chars
+   each); past 200 lines the oldest lines collapse into an `[elided N older folded turn(s)…]` marker. A
+   `Rolling compaction:` gotcha records the folded count, the last folded seq (`at_seq`) and the kept
+   count.
+3. Turn text passes the vault redactor and the token-shape scrubber before it is digested or handed to
+   a hook; the finished capsule is scrubbed again.
+4. The capsule is persisted through the normal capsule path (capsule file, index row, `capsule` event),
+   then `sessions.compacted_at` is set and `last_capsule_id` updated.
+5. If no turn newer than the previous compact capsule's `at_seq` falls outside the kept tail, the call
+   is a no-op and writes nothing.
+
+**`PreCompact` seam.** Before the capsule is written, `compact_session_rolling` offers a `PreCompactEvent`
+(session, the redacted folded turns clipped to 4000 chars, `keep_turns`, folded seq range and the
+superseded capsule) to an optional `PreCompactHook`. An error from the hook aborts the compaction. The CLI
+and MCP surfaces pass no hook today; the seam exists so Phase 3 can retain folded turns (Hindsight
+`Retain`) without rewriting compaction.
+
+**`compacted_at` meaning changed.** It used to mean closed-session compaction had deleted `log.jsonl`. It
+now also records that a rolling summary exists, and the raw log is preserved. Only a missing `log.jsonl`
+means the log is gone: the CLI's compacted-session refusal for `session tail`, `session show --events`
+and the directory export check the log file, not `compacted_at`. Closed-session compaction by `stackspirit gc
+--apply` is unchanged and still deletes the log.
+
+**Lease.** The CLI checks the live lease; the MCP tool checks the bound session's lease and refuses a
+different session. `session_context` and `session_resume` return the latest capsule as the summary of
+earlier turns plus the recent tail.
 
 ## 4. Seeding a target harness
 
@@ -201,7 +242,7 @@ an error and leaves the previous executor attached under the abort rules above.
 }
 ```
 
-Rust (in `vowp-core::session::bundle`): `pub struct Bundle { format: String, protocol_version: u32, exported_at: Timestamp, source_node: NodeName, session: Session, capsule: Capsule, tail: Vec<EventEnvelope>, lineage: Vec<Switch>, blobs_inline: BTreeMap<String, String>, checksum: String }`.
+Rust (in `stackspirit-core::session::bundle`): `pub struct Bundle { format: String, protocol_version: u32, exported_at: Timestamp, source_node: NodeName, session: Session, capsule: Capsule, tail: Vec<EventEnvelope>, lineage: Vec<Switch>, blobs_inline: BTreeMap<String, String>, checksum: String }`.
 
 ### 6.2 Export algorithm
 
@@ -338,7 +379,7 @@ and the empty-local same-id/full success paths are unchanged.
    local session reports the row's `last_seq` with no last event. The remote head comes from the
    bundle tail (seq, event type, timestamp) or, for a full pull, from the source's read-only
    `session show --json --events 1` because a `vowp-session-dir-v1` manifest carries no log
-   position. `vowp-store::session_log::SessionLogReader::head` supplies the local log position.
+   position. `stackspirit-store::session_log::SessionLogReader::head` supplies the local log position.
 3. Human output writes a `local:` and a `remote:` line plus the note
    `choose which side advances; no merge performed`, and exits 4 (conflict). `--json` writes one
    stable document: `{"error":{"kind":"conflict","code":"session_divergence","message","hint",
@@ -421,8 +462,8 @@ Records an interactive Claude Code session into the canonical store without runn
    `--follow` follows the same way. `--once`, and a non-TTY run without `--follow`, make one
    incremental pass so scripts and tests do not hang. The importer never writes to Claude's
    transcript tree.
-5. Coverage lives in `crates/vowp-cli/tests/session.rs` (growing fixture, partial final line,
-   follow loop, legacy marker and one-session rule) and `crates/vowp-core/src/session/importer.rs`
+5. Coverage lives in `crates/stackspirit-cli/tests/session.rs` (growing fixture, partial final line,
+   follow loop, legacy marker and one-session rule) and `crates/stackspirit-core/src/session/importer.rs`
    (complete-line and truncation cursor behaviour).
 
 ## 8. Surfaces, leases and takeover
@@ -489,7 +530,7 @@ home and the home remains the only writer.
    requirement.
 
 Wire types: `RemoteEvent`, `RemoteLine`, `IngestAck`, `TurnGrant` (types.md §16.2). The
-`vowp-adapters` `proc` scope and `run_usage` measurement are in `capacity`/`types.md` §16.1.
+`stackspirit-adapters` `proc` scope and `run_usage` measurement are in `capacity`/`types.md` §16.1.
 
 ### 9.1 Local chat over the agent gateway
 
@@ -553,7 +594,7 @@ project-local configuration.
 `vowp mcp --session <id> --surface <id> --token-file <path>` is a stdio MCP server using plain
 threads. Read tools: `fleet_status`, `fleet_queue`, `inbox_list`, `capacity_report`,
 `session_tail`. Write tools: `inbox_answer`, `job_add`, `job_pause`, `job_retry`, `capacity_set`,
-`tunnel_open`, `tunnel_close`, `secret_request`, `session_handoff`, `session_resume`.
+`tunnel_open`, `tunnel_close`, `secret_request`, `session_handoff`, `session_resume`, `session_compact` (see §3.1).
 
 Every write reads the token file on each call, checks the lease and records the actor
 `session:<id>/surface:<surface-id>`. Read tools work in follow mode; write tools refuse after a
@@ -571,7 +612,7 @@ home.
 
 ## 12. Named tests (consumers)
 
-The tests live in `crates/vowp-store.md` §6 (log, blob, reindex) and `crates/vowp-core.md` §3 (session module); those files are the **only** place test names are defined. The table maps each requirement of this document to the exact test name that must prove it:
+The tests live in `crates/stackspirit-store.md` §6 (log, blob, reindex) and `crates/stackspirit-core.md` §3 (session module); those files are the **only** place test names are defined. The table maps each requirement of this document to the exact test name that must prove it:
 
 | Requirement (this document) | Exact test name | Crate |
 |---|---|---|
@@ -601,7 +642,7 @@ The tests live in `crates/vowp-store.md` §6 (log, blob, reindex) and `crates/vo
 | §6.8 ASIF strict export/import refuses `Blocking`/`Integrity` and writes nothing | `asif_export_strict_refuses_blocking_loss_and_removes_output`, `asif_import_strict_removes_staging_and_reports_the_loss` | core |
 | §6.8 ASIF CLI round trip exports, imports and re-exports | `session_export_asif_then_import_round_trip` | cli |
 | §6.8 ASIF download/import routes and pages | `asif_download_returns_zip_attachment_headers_and_exact_bytes`, `asif_import_creates_one_idle_session_with_201_and_location`, `sessions_page_detail_has_the_asif_download_link`, `import_page_posts_raw_zip_with_bearer_and_clears_on_401` | daemon |
-| §1 log, blob and reindex rules | the `log_*`, `blob_*`, `reindex_*` tests of vowp-store.md §6 | store |
+| §1 log, blob and reindex rules | the `log_*`, `blob_*`, `reindex_*` tests of stackspirit-store.md §6 | store |
 | §8 lease acquire, heartbeat, stale sweep, exact holder | `lease_acquire_is_one_holder`, `heartbeat_keeps_lease_live`, `stale_lease_free_after_sixty_seconds` | core |
 | §8 takeover cuts off the old surface within 2 s | `takeover_cuts_old_surface_within_two_seconds`, `lease_revoked_is_pushed_within_2s` | core |
 | §8 takeover drains, writes a capsule and leaves follow mode | `takeover_drains_and_writes_capsule`, `follow_mode_prints_new_events_and_refuses_writes` | core |

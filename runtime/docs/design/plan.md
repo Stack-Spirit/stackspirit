@@ -172,13 +172,13 @@ kind: build            # plan | spec | build | test | verify | fix | merge | doc
 role: worker           # planner | keeper | worker | verifier
 profile: worker        # model ladder (section 10)
 needs: [protocol]      # must be done first
-owns: ["crates/vowp-graph/**"]            # the only paths this job may change (lock)
-reads: ["crates/vowp-protocol/**", "docs/design/**"]
+owns: ["crates/stackspirit-graph/**"]            # the only paths this job may change (lock)
+reads: ["crates/stackspirit-protocol/**", "docs/design/**"]
 brief: .vowp/jobs/graph-engine/brief.md
 report: .vowp/jobs/graph-engine/report.md
 gates:
   - report: { fields: [status, branch, commits, tests] }
-  - cmd: { run: "cargo test -p vowp-graph", expect_exit: 0 }
+  - cmd: { run: "cargo test -p stackspirit-graph", expect_exit: 0 }
   - cmd: { run: "cargo clippy --workspace --all-targets -- -D warnings", expect_exit: 0 }
   - owns_respected: true            # diff touches only `owns`
   - review: { by: verifier }        # spawns a verify job
@@ -280,8 +280,8 @@ job: graph-engine
 status: done            # done | partial | blocked
 branch: job/graph-engine
 commits: [abc1234, def5678]
-tests: { command: "cargo test -p vowp-graph", passed: 42, failed: 0 }
-files_changed: [crates/vowp-graph/src/scheduler.rs, …]
+tests: { command: "cargo test -p stackspirit-graph", passed: 42, failed: 0 }
+files_changed: [crates/stackspirit-graph/src/scheduler.rs, …]
 open_items: []
 questions_for_owner: []
 ---
@@ -292,10 +292,10 @@ questions_for_owner: []
 ```yaml
 ---
 job: graph-engine
-owns: ["crates/vowp-graph/**"]
+owns: ["crates/stackspirit-graph/**"]
 must_not_touch: ["everything else"]
 needs_done: [protocol]
-gates: [report, "cargo test -p vowp-graph", "cargo clippy --workspace --all-targets -- -D warnings", owns_respected, review]
+gates: [report, "cargo test -p stackspirit-graph", "cargo clippy --workspace --all-targets -- -D warnings", owns_respected, review]
 done_when: "report has status: done and every gate passes"
 ---
 ```
@@ -386,14 +386,14 @@ Shipped under `framework/` (`templates/`, `skills/`, `opencode/`) and installed 
 ```
 vowp/
 ├─ crates/
-│  ├─ vowp-protocol/  events, capsule, job, gate, profile, config types (serde) + JSON Schema export
-│  ├─ vowp-store/     SQLite schema + migrations, JSONL logs, blobs, reindex
-│  ├─ vowp-graph/     DAG + loop edges, state machine, ownership locks, scheduler (pure functions)
-│  ├─ vowp-tmux/      safe window manager (private-socket tests)
-│  ├─ vowp-adapters/  claude-code, opencode, cli (generic)
-│  ├─ vowp-core/      supervisor loops, schedules, gates, merge queue, failover/switch, capsule writer,
+│  ├─ stackspirit-protocol/  events, capsule, job, gate, profile, config types (serde) + JSON Schema export
+│  ├─ stackspirit-store/     SQLite schema + migrations, JSONL logs, blobs, reindex
+│  ├─ stackspirit-graph/     DAG + loop edges, state machine, ownership locks, scheduler (pure functions)
+│  ├─ stackspirit-tmux/      safe window manager (private-socket tests)
+│  ├─ stackspirit-adapters/  claude-code, opencode, cli (generic)
+│  ├─ stackspirit-core/      supervisor loops, schedules, gates, merge queue, failover/switch, capsule writer,
 │  │                  ledger, inbox, checkpoints, promote/rollback
-│  └─ vowp-cli/       the `vowp` binary
+│  └─ stackspirit-cli/       the `vowp` binary
 ├─ framework/        AGENTS.md, CLAUDE.md, brief/report templates, skills, opencode.jsonc (embedded in the binary)
 ├─ docs/             concepts, quickstarts, guides, reference, design
 ├─ examples/hello-vowp/   a tiny project with a 3-job graph you can run in 5 minutes

@@ -1,6 +1,6 @@
 //! Compile-time golden fixture loader, enabled only by the `fixtures` feature.
 //!
-//! Fixtures are complete documents copied from `docs/VOWP-CONTRACT.md`; they contain
+//! Fixtures are complete documents copied from `docs/STACKSPIRIT-CONTRACT.md`; they contain
 //! documentation addresses and fake values only. This module must never be enabled in a
 //! release build.
 
@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::engine::gate::GateSnapshot;
 use crate::engine::{CatalogEntry, ExternalHarness, ModelCatalog};
 use crate::error::SpiritError;
-use crate::vowp::{MockVowpClient, VowpClient, VowpProbe};
+use crate::stackspirit::{MockStackspiritClient, StackspiritClient, StackspiritProbe};
 use crate::wire::{
     CapacityReportDoc, FleetQueueRow, FleetStatus, InboxItem, parse_capacity_report,
     parse_fleet_inbox, parse_fleet_queue, parse_fleet_status,
@@ -36,7 +36,7 @@ pub enum Scenario {
     StaleCache,
     /// Three projects for filtering.
     MultiProject,
-    /// A 200-row queue at the VOWP cap.
+    /// A 200-row queue at the StackSpirit cap.
     QueueCap,
     /// Unknown state, limit kind and executor harness.
     UnknownStates,
@@ -203,7 +203,7 @@ impl Scenario {
 
 macro_rules! fixture {
     ($name:ident, $file:literal) => {
-        const $name: &str = include_str!(concat!("../fixtures/vowp/", $file));
+        const $name: &str = include_str!(concat!("../fixtures/stackspirit/", $file));
     };
 }
 
@@ -337,23 +337,23 @@ pub fn external_harnesses() -> Result<Vec<ExternalHarness>, SpiritError> {
     Ok(fixture.harnesses)
 }
 
-/// A `VowpClient` over the golden fixtures. Mutations succeed and return the fixture
+/// A `StackspiritClient` over the golden fixtures. Mutations succeed and return the fixture
 /// target; no network or filesystem is touched.
 #[derive(Debug, Clone)]
-pub struct FixtureVowpClient {
+pub struct FixtureStackspiritClient {
     scenario: Scenario,
-    inner: MockVowpClient,
+    inner: MockStackspiritClient,
 }
 
-impl FixtureVowpClient {
+impl FixtureStackspiritClient {
     /// Builds a client for a scenario.
     pub fn new(scenario: Scenario) -> Result<Self, SpiritError> {
         let status = fleet_status(scenario)?;
         let capacity = capacity_report(scenario)?;
         let queue = fleet_queue(scenario)?;
         let inbox = fleet_inbox()?;
-        let inner = MockVowpClient::new(status, capacity)
-            .with_probe(VowpProbe {
+        let inner = MockStackspiritClient::new(status, capacity)
+            .with_probe(StackspiritProbe {
                 version: "0.4.0-fixture".to_owned(),
                 latency_ms: 42,
                 protocol_compatible: true,
@@ -371,8 +371,8 @@ impl FixtureVowpClient {
 }
 
 #[async_trait::async_trait]
-impl VowpClient for FixtureVowpClient {
-    async fn probe(&self) -> Result<VowpProbe, SpiritError> {
+impl StackspiritClient for FixtureStackspiritClient {
+    async fn probe(&self) -> Result<StackspiritProbe, SpiritError> {
         self.inner.probe().await
     }
 

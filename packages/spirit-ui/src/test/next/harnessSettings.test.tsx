@@ -61,7 +61,7 @@ function host(): HostProfile {
     label: "Studio VPS",
     ssh: { user: "owner", host: "203.0.113.90", port: 22 },
     identity_file: null,
-    vowp_home: null,
+    stackspirit_home: null,
     default_project: null,
     host_key: {
       algorithm: "ssh-ed25519",
@@ -134,6 +134,8 @@ function started(target: HarnessTarget): HarnessConnectStarted {
   return {
     harness_id: "opencode",
     target,
+    terminal_id: null,
+    command: null,
     auth_started: true,
     browser_opened: true,
     forward_port: target === "home_vps" ? 54545 : null,
@@ -304,6 +306,12 @@ describe("Settings → Advanced → Harnesses", () => {
   it("mounts the panel and passes the connected Home VPS through to the bridge", async () => {
     const user = userEvent.setup();
     const { bridge, probe, connectStart } = desktopBridge();
+    probe.mockImplementation(async ({ target }) => {
+      const base = report(target);
+      return target === "home_vps"
+        ? { ...base, probe: { ...base.probe, readiness: "auth_required" } }
+        : base;
+    });
     install(bridge, snapshot("connected", HOST_ID), [host()]);
     render(<SettingsView theme="system" onTheme={() => undefined} />);
 
@@ -316,13 +324,13 @@ describe("Settings → Advanced → Harnesses", () => {
         "Ready",
       );
       expect(within(opencode).getByTestId("harness-opencode-home")).toHaveTextContent(
-        "Ready",
+        "Sign-in needed",
       );
     });
     expect(probe).toHaveBeenCalledWith({ id: "opencode", target: "local" });
     expect(probe).toHaveBeenCalledWith({ id: "opencode", target: "home_vps" });
 
-    await user.click(within(opencode).getByRole("button", { name: "Connect on Studio VPS" }));
+    await user.click(within(opencode).getByRole("button", { name: "Sign in on Studio VPS" }));
     expect(connectStart).toHaveBeenCalledWith({ id: "opencode", target: "home_vps" });
     expect(await screen.findByTestId("harness-connect-result")).toHaveTextContent(
       "Temporary loopback forward on 127.0.0.1:54545",
@@ -344,10 +352,8 @@ describe("Settings → Advanced → Harnesses", () => {
     expect(
       within(panel).getByRole("button", { name: "Connect a Home VPS" }),
     ).toBeInTheDocument();
-    expect(within(opencode).getByText("Desktop only")).toBeInTheDocument();
-    expect(
-      within(opencode).getByRole("button", { name: "Connect on this Mac" }),
-    ).toBeDisabled();
+    expect(within(panel).getByText("Desktop only")).toBeInTheDocument();
+    expect(within(opencode).queryByRole("button", { name: "Sign in" })).toBeNull();
 
     await waitFor(() =>
       expect(within(opencode).getByTestId("harness-opencode-local")).toHaveTextContent(
@@ -355,9 +361,7 @@ describe("Settings → Advanced → Harnesses", () => {
       ),
     );
     expect(screen.queryByTestId("harness-connect-result")).not.toBeInTheDocument();
-    expect(within(opencode).getByTestId("harness-opencode-home")).toHaveTextContent(
-      "Not connected.",
-    );
+    expect(within(opencode).queryByTestId("harness-opencode-home")).toBeNull();
   });
 
   it("has no WCAG 2.2 AA axe violations in the mounted panel", async () => {

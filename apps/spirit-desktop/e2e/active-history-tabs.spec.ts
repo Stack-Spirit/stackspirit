@@ -23,9 +23,9 @@ for (const theme of ["light", "dark"] as const) {
     await page.goto(`/?scenario=busy&theme=${theme}`);
     await page.getByTestId("sidebar-connect").click();
     const sidebar = page.getByRole("navigation", { name: "Sessions" });
-    await sidebar.getByRole("button", { name: /^vowp/ }).click();
+    await sidebar.getByRole("button", { name: /^stackspirit/ }).click();
     await sidebar.getByRole("button", { name: /^Workers/ }).click();
-    await expect(page.getByRole("heading", { name: "vowp · Workers", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "stackspirit · Workers", level: 1 })).toBeVisible();
 
     const jobs = page.getByRole("region", { name: "Jobs" });
     // Active tab: live work with model/provider badges and wait reasons.

@@ -4,7 +4,7 @@ import os
 import sys
 from pathlib import Path
 
-NAMES = ("stackspirit", "vowp", "stackspirit-daemon", "vowp-daemon")
+NAMES = ("stackspirit", "stackspirit-daemon")
 
 
 def bin_dir() -> Path:
@@ -23,7 +23,7 @@ def run(name: str) -> None:
     if not binary.is_file():
         sys.stderr.write(f"stackspirit: the {name} binary is not installed at {binary}\n")
         raise SystemExit(1)
-    # argv[0] is the command name so `vowp` keeps its identity.
+    # argv[0] is the command name so the binary keeps its identity.
     os.execv(str(binary), [name, *sys.argv[1:]])
 
 
@@ -31,13 +31,5 @@ def main_stackspirit() -> None:
     run("stackspirit")
 
 
-def main_vowp() -> None:
-    run("vowp")
-
-
 def main_stackspirit_daemon() -> None:
     run("stackspirit-daemon")
-
-
-def main_vowp_daemon() -> None:
-    run("vowp-daemon")

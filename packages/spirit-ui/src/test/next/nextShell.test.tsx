@@ -40,7 +40,7 @@ function savedHost(): HostProfile {
     label: "staging-vps",
     ssh: { user: "owner", host: "203.0.113.10", port: 2222 },
     identity_file: "/home/owner/.ssh/id_ed25519",
-    vowp_home: null,
+    stackspirit_home: null,
     default_project: null,
     host_key: {
       algorithm: "ssh-ed25519",
@@ -78,7 +78,7 @@ describe("NextShell", () => {
     const { bridge } = await renderNext("empty");
     await user.click(screen.getByRole("button", { name: /Set up with AI/ }));
 
-    expect(screen.getByTestId("session-location")).toHaveTextContent("Local");
+    expect(screen.getByTestId("session-location")).toHaveTextContent("StackSpirit Desktop · this Mac");
     expect(screen.getByRole("heading", { name: "StackSpirit", level: 2 })).toBeInTheDocument();
     // No password wall: the secure card waits for an explicit Connect server.
     expect(screen.queryByRole("form", { name: "Secure server details" })).not.toBeInTheDocument();
@@ -125,7 +125,7 @@ describe("NextShell", () => {
     expect(useFleetStore.getState().connection.state).toBe("disconnected");
     expect(connect).not.toHaveBeenCalled();
     await waitFor(() =>
-      expect(screen.getByTestId("session-location")).toHaveTextContent("Local · this Mac"),
+      expect(screen.getByTestId("session-location")).toHaveTextContent("StackSpirit Desktop · this Mac"),
     );
 
     const card = screen.getByTestId("saved-server-card");
@@ -195,7 +195,7 @@ describe("NextShell", () => {
     const user = userEvent.setup();
     await renderNext("empty");
     await user.click(screen.getByRole("button", { name: /Set up with AI/ }));
-    expect(screen.getByTestId("session-location")).toHaveTextContent("Local");
+    expect(screen.getByTestId("session-location")).toHaveTextContent("StackSpirit Desktop · this Mac");
     expect(screen.queryByRole("form", { name: "Secure server details" })).not.toBeInTheDocument();
 
     await user.click(screen.getByTestId("composer-connect-server"));
@@ -262,7 +262,7 @@ describe("NextShell", () => {
 
     expect(await screen.findByRole("heading", { name: "Global orchestrator", level: 1 })).toBeInTheDocument();
     await waitFor(() =>
-      expect(screen.getByTestId("session-location")).toHaveTextContent("Local · this Mac"),
+      expect(screen.getByTestId("session-location")).toHaveTextContent("StackSpirit Desktop · this Mac"),
     );
     expect(screen.getByTestId("health-card")).toHaveTextContent("staging-vps");
   });
@@ -273,7 +273,7 @@ describe("NextShell", () => {
       const originalStart = base.chat.start;
       base.chat.start = async (input) => ({
         ...(await originalStart(input)),
-        // Simulate VOWP reporting a local orchestrator for a global session.
+        // Simulate StackSpirit reporting a local orchestrator for a global session.
         location: "local",
       });
     }
@@ -284,7 +284,7 @@ describe("NextShell", () => {
     await waitFor(() => expect(useFleetStore.getState().connection.state).toBe("connected"));
 
     await waitFor(() =>
-      expect(screen.getByTestId("session-location")).toHaveTextContent("Local · this Mac"),
+      expect(screen.getByTestId("session-location")).toHaveTextContent("StackSpirit Desktop · this Mac"),
     );
     expect(screen.queryByRole("button", { name: /Run on this Mac/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Run on server/ })).not.toBeInTheDocument();
@@ -343,7 +343,7 @@ describe("NextShell", () => {
   it("offers a one-click Start for a project with no local orchestrator, never Connect a provider", async () => {
     const { user } = await renderConnected("chat-project-not-configured");
     const sidebar = screen.getByRole("navigation", { name: "Sessions" });
-    await user.click(within(sidebar).getByRole("button", { name: /^vowp/ }));
+    await user.click(within(sidebar).getByRole("button", { name: /^stackspirit/ }));
     await user.click(within(sidebar).getByRole("button", { name: /^Orchestrator/ }));
 
     const card = await screen.findByTestId("start-orchestrator");
@@ -351,7 +351,7 @@ describe("NextShell", () => {
     expect(screen.queryByText("A capability gate is not ready")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Connect a provider" })).not.toBeInTheDocument();
 
-    await user.click(within(card).getByRole("button", { name: "Create & Start vowp orchestrator" }));
+    await user.click(within(card).getByRole("button", { name: "Create & Start stackspirit orchestrator" }));
     await waitFor(() => expect(screen.queryByTestId("start-orchestrator")).not.toBeInTheDocument());
     await waitFor(() =>
       expect(screen.getByRole("textbox", { name: "Message" })).toBeEnabled(),
@@ -393,16 +393,16 @@ describe("NextShell", () => {
   it("shows a project's workers as a full page and opens a job in the panel", async () => {
     const { user } = await renderConnected();
     const sidebar = screen.getByRole("navigation", { name: "Sessions" });
-    await user.click(within(sidebar).getByRole("button", { name: /^vowp/ }));
+    await user.click(within(sidebar).getByRole("button", { name: /^stackspirit/ }));
     await user.click(within(sidebar).getByRole("button", { name: /^Workers/ }));
 
-    expect(screen.getByRole("heading", { name: "vowp · Workers", level: 1 })).toBeInTheDocument();
-    expect(screen.getByRole("group", { name: "vowp structure" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "stackspirit · Workers", level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "stackspirit structure" })).toBeInTheDocument();
 
     const rows = screen.getByRole("region", { name: "Jobs" });
     const row = within(rows).getByRole("button", { name: /^ss-2-desktop-shell/ });
     await user.click(row);
-    expect(row).toHaveAttribute("aria-pressed", "true");
+    expect(row).toHaveAttribute("aria-current", "true");
     const panel = screen.getByTestId("details-panel");
     expect(panel).toHaveAttribute("aria-hidden", "false");
     expect(within(panel).getByRole("heading", { name: "Job" })).toBeInTheDocument();
@@ -412,7 +412,7 @@ describe("NextShell", () => {
   it("lets a project collapse while you are inside it", async () => {
     const { user } = await renderConnected();
     const sidebar = screen.getByRole("navigation", { name: "Sessions" });
-    const project = within(sidebar).getByRole("button", { name: /^vowp/ });
+    const project = within(sidebar).getByRole("button", { name: /^stackspirit/ });
     await user.click(project);
     await user.click(within(sidebar).getByRole("button", { name: "Orchestrator" }));
     expect(project).toHaveAttribute("aria-expanded", "true");
@@ -420,7 +420,7 @@ describe("NextShell", () => {
     await user.click(project);
     expect(project).toHaveAttribute("aria-expanded", "false");
     expect(within(sidebar).queryByRole("button", { name: "Orchestrator" })).not.toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "vowp", level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "stackspirit", level: 1 })).toBeInTheDocument();
   });
 
   it("shows one load number and the active workers on the server card", async () => {
@@ -614,7 +614,7 @@ describe("NextShell", () => {
   it("rejects a project name that already exists", async () => {
     const { user } = await renderConnected();
     const dialog = await openAddProject(user);
-    await user.type(within(dialog).getByLabelText("Repository URL"), "https://github.com/acme/vowp.git");
+    await user.type(within(dialog).getByLabelText("Repository URL"), "https://github.com/acme/stackspirit.git");
     expect(within(dialog).getByText(/already exists/)).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Create project" })).toBeDisabled();
   });

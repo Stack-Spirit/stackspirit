@@ -133,7 +133,7 @@ describe("DagMap", () => {
           running("ss-1"),
           running("ss-3-verify-0", { kind: "verify" }),
           queued("ss-3-fix-1", ["ss-3-verify-0"], { kind: "fix" }),
-          queued("ss-2", [], { kind: "build" }),
+          queued("ss-2", [], { kind: "build", state: "ready" }),
         ]}
         onSelectJob={vi.fn()}
       />,
@@ -146,6 +146,8 @@ describe("DagMap", () => {
     expect(within(node("ss-3-fix-1")).getByText("Fix")).toBeTruthy();
     expect(within(node("ss-3-fix-1")).getByText("Queued")).toBeTruthy();
     expect(node("ss-3-fix-1").dataset.state).toBe("queued");
+    expect(within(node("ss-2")).getByText("Ready")).toBeTruthy();
+    expect(within(node("ss-2")).queryByText("Waiting")).toBeNull();
     expect(node("ss-3-verify-0").dataset.kind).toBe("review");
   });
 

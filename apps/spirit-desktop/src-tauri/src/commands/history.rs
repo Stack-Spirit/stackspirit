@@ -1,7 +1,7 @@
 //! On-demand project history: `job ls --all` and the safe 1-day `gc` pass.
 //!
 //! These are explicit user actions; nothing here runs on connect or render. The
-//! commands own no VOWP rule: validation, argv and parsing live in `spirit-core`.
+//! commands own no StackSpirit rule: validation, argv and parsing live in `spirit-core`.
 //!
 //! History is a **read** that must stay usable while the desktop still has a live
 //! client but the fleet poll has gone stale. `SpiritCore::project_history` refuses
@@ -12,8 +12,8 @@
 //! and a disconnect/failed connect, so this never targets the wrong host.
 
 use spirit_core::error::{SpiritError, SpiritErrorCode};
-use spirit_core::vowp::history::validate_history_project;
-use spirit_core::vowp::{GcReportView, HistoryJobView, VowpClient};
+use spirit_core::stackspirit::history::validate_history_project;
+use spirit_core::stackspirit::{GcReportView, HistoryJobView, StackspiritClient};
 use tauri::State;
 
 use crate::error::CommandResult;
@@ -21,7 +21,7 @@ use crate::state::AppState;
 
 /// Loads the historic jobs of one project (`job ls --all --json`).
 pub(crate) async fn load_history(
-    client: &dyn VowpClient,
+    client: &dyn StackspiritClient,
     project: &str,
 ) -> CommandResult<Vec<HistoryJobView>> {
     validate_history_project(project)?;
@@ -30,7 +30,7 @@ pub(crate) async fn load_history(
 
 /// Previews the 1-day clean-up; nothing is deleted.
 pub(crate) async fn preview_gc(
-    client: &dyn VowpClient,
+    client: &dyn StackspiritClient,
     project: &str,
 ) -> CommandResult<GcReportView> {
     validate_history_project(project)?;
@@ -40,7 +40,7 @@ pub(crate) async fn preview_gc(
 /// Applies the 1-day clean-up. `confirmed` is re-checked here and in the UI so a
 /// caller can never delete without the owner having seen the preview.
 pub(crate) async fn apply_gc(
-    client: &dyn VowpClient,
+    client: &dyn StackspiritClient,
     project: &str,
     confirmed: bool,
 ) -> CommandResult<GcReportView> {
@@ -89,7 +89,7 @@ pub async fn project_gc_apply(
 mod tests {
     use super::*;
     use spirit_core::fixtures::{Scenario, capacity_report, fleet_status};
-    use spirit_core::vowp::{GcClassView, MockVowpClient};
+    use spirit_core::stackspirit::{GcClassView, MockStackspiritClient};
 
     fn job(job_id: &str, state: &str) -> HistoryJobView {
         HistoryJobView {
@@ -123,8 +123,8 @@ mod tests {
         }
     }
 
-    fn mock() -> MockVowpClient {
-        MockVowpClient::new(
+    fn mock() -> MockStackspiritClient {
+        MockStackspiritClient::new(
             fleet_status(Scenario::Idle).expect("fleet status"),
             capacity_report(Scenario::Idle).expect("capacity"),
         )
@@ -179,7 +179,7 @@ mod tests {
     async fn a_backend_error_reaches_the_command_caller() {
         // No gc report seeded: the mock returns a typed not_found, which the command
         // must surface instead of returning an empty "success".
-        let mock = MockVowpClient::new(
+        let mock = MockStackspiritClient::new(
             fleet_status(Scenario::Idle).expect("fleet status"),
             capacity_report(Scenario::Idle).expect("capacity"),
         );

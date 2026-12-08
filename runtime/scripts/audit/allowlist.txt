@@ -16,9 +16,9 @@ ipv4|*|127.0.0.1|Loopback address, public by definition and used in the security
 # 0.0.0.0 is the wildcard bind address, not a host or an owner address.
 ipv4|*|0.0.0.0|Wildcard bind address in a test fixture and the v0.2 design example.
 # RFC 5737 TEST-NET-1 is reserved for documentation and cannot name a real host.
-ipv4|crates/vowp-cli/src/cmd/up.rs|192.0.2.1|RFC 5737 TEST-NET-1 address in a negative web-window test.
-ipv4|crates/vowp-agent/tests/transport.rs|192.0.2.10|RFC 5737 TEST-NET-1 address in a non-loopback bind refusal test.
-ipv4|crates/vowp-protocol/tests/config.rs|192.0.2.10|RFC 5737 TEST-NET-1 address in a non-loopback listen validation test.
+ipv4|crates/stackspirit-cli/src/cmd/up.rs|192.0.2.1|RFC 5737 TEST-NET-1 address in a negative web-window test.
+ipv4|crates/stackspirit-agent/tests/transport.rs|192.0.2.10|RFC 5737 TEST-NET-1 address in a non-loopback bind refusal test.
+ipv4|crates/stackspirit-protocol/tests/config.rs|192.0.2.10|RFC 5737 TEST-NET-1 address in a non-loopback listen validation test.
 
 # Conventional placeholder homes used by tests and documentation. These are
 # not accounts on any machine.
@@ -50,14 +50,14 @@ ssh_target|*|ssh_target": "vowp@example.invalid"|Reserved .invalid placeholder i
 ssh_target|*|ssh_target": "vowp@home.example"|The reserved .example TLD in the v0.2 design example.
 # Rust control-config fixtures write the field as `ssh_target: "..."`, without the
 # JSON key quotes, so the exact matched text needs its own narrow entries.
-ssh_target|crates/vowp-cli/tests/agent.rs|ssh_target: "fake.example"|Reserved .example placeholder in a control-config fixture.
+ssh_target|crates/stackspirit-cli/tests/agent.rs|ssh_target: "fake.example"|Reserved .example placeholder in a control-config fixture.
 ssh_target|scripts/audit/allowlist.txt|ssh_target: "fake.example"|Text of an allowlist entry, not a real SSH target.
 
 # False positives from the hostname rule: Rust method names and a test path
 # that end in `.local`, not DNS names.
-private_host|crates/vowp-cli/tests/init.rs|store.local|Rust method `store.local_node()`, not a hostname.
-private_host|crates/vowp-store/tests/migrate.rs|store.local|Rust method `store.local_node()`, not a hostname.
-private_host|crates/vowp-core/tests/gates_secret.rs|env.local|Filename `.env.local` in a secret-path test, not a hostname.
+private_host|crates/stackspirit-cli/tests/init.rs|store.local|Rust method `store.local_node()`, not a hostname.
+private_host|crates/stackspirit-store/tests/migrate.rs|store.local|Rust method `store.local_node()`, not a hostname.
+private_host|crates/stackspirit-core/tests/gates_secret.rs|env.local|Filename `.env.local` in a secret-path test, not a hostname.
 
 # The allowlist file itself contains the two values above as data. These entries
 # keep the scanner quiet about its own control file; they match only that path.

@@ -27,7 +27,7 @@ Exported by `stackspirit schema Session` and generated from the protocol types i
       "type": "string"
     },
     "ProjectName": {
-      "description": "Project name slug, for example `vowp`.\n\n`_node` is the reserved project that owns project-less session runs.",
+      "description": "Project name slug, for example `stackspirit`.\n\n`_node` is the reserved project that owns project-less session runs.",
       "type": "string"
     },
     "SessionId": {
@@ -35,7 +35,7 @@ Exported by `stackspirit schema Session` and generated from the protocol types i
       "type": "string"
     },
     "SessionRole": {
-      "description": "The role a session serves. User sessions exist for `vowp session new`.\n\nDefined in the event module because [`SessionCreated`] needs it; the session domain\nrows use the same role vocabulary.",
+      "description": "The role a session serves. User sessions exist for `stackspirit session new`.\n\nDefined in the event module because [`SessionCreated`] needs it; the session domain\nrows use the same role vocabulary.",
       "oneOf": [
         {
           "const": "planner",

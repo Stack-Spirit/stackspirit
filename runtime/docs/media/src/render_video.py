@@ -1,4 +1,4 @@
-"""Render the VOWP explainer video (and a short GIF of one scene) with ffmpeg.
+"""Render the StackSpirit explainer video (and a short GIF of one scene) with ffmpeg.
 
 usage: python3 -I render_video.py OUT.mp4 [--fps 30] [--scale 3] [--gif SCENE OUT.gif]
                                           [--scenes MODULE]   (default: scenes)

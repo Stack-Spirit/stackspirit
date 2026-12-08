@@ -1,6 +1,6 @@
 # S1 — capacity measurement spike
 
-Job: `v2-s1-capacity-spike` (VOWP-V2-PLAN §13.3, Wave 0)
+Job: `v2-s1-capacity-spike` (StackSpirit-V2-PLAN §13.3, Wave 0)
 Date: 2026-11-10
 Host: the VPS build node, as the `dev` build user
 Tools: `scripts/spikes/capacity/**`
@@ -82,7 +82,7 @@ per-phase peaks need child cgroups (as the spike tool does) or separate scopes.
 
 ## Method
 
-One job is shaped like a VOWP worker run: a harness process holds a resident
+One job is shaped like a StackSpirit worker run: a harness process holds a resident
 set while `cargo test --workspace` runs underneath it. The harness is
 `fake_harness.py`, a deterministic stand-in that allocates 192 MiB, burns about
 0.4 s CPU, and idles until the build finishes. It never calls a model, the
@@ -97,7 +97,7 @@ Each measurement run creates a `systemd-run --user --scope` and splits it into
 child cgroups:
 
 ```text
-vowp-cap-<label>.scope
+stackspirit-cap-<label>.scope
 ├── main       observer, /proc sampler (excluded from job CPU)
 ├── harness    fake_harness.py
 └── build      cargo/rustc/test binaries, or the cargo shim
@@ -174,14 +174,14 @@ shared load/disk pressure:
 The **host-only `/proc` walk sees 239 MiB and misses > 90 % of the build**,
 because Docker placed the container in `system.slice/docker-<id>.scope`. The
 cgroup method only recovers it because the spike explicitly follows the shim's
-`vowp.shimpid=<pid>` label and reads the container cgroup. Plain
+`stackspirit.shimpid=<pid>` label and reads the container cgroup. Plain
 `systemd-run --scope` around `cargo` would not see it either. This is a
 build-environment artifact, not a stock-VPS requirement, but it is a warning
 for E1: if command gates ever run in a container, the container cgroup must be
 part of the job scope (or the job must use `--cgroup-parent`).
 
 The second failure is also the disk evidence: the build had completed, then
-three `vowp-cli` session tests failed with
+three `stackspirit-cli` session tests failed with
 `No space left on device (os error 28)` and `sqlite: disk I/O error`. A0 hit the
 same condition in its merge check. Capacity admission that ignores disk will
 let the node reach this state.
@@ -196,7 +196,7 @@ let the node reach this state.
   `XDG_RUNTIME_DIR` and `DBUS_SESSION_BUS_ADDRESS`. The probe ran with
   `XDG_RUNTIME_DIR=/run/user/1001` and
   `DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1001/bus` from the login
-  session, and `Linger=yes` keeps the manager alive. VOWP's supervisor is a
+  session, and `Linger=yes` keeps the manager alive. StackSpirit's supervisor is a
   systemd user unit and has the same environment; a bare cron/SSH path must set
   them (or go through `systemctl --user`).
 - **Store** per run: peak RAM (`memory.peak`), `anon`/`file`/`kernel` at peak
@@ -244,9 +244,9 @@ CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_INCREMENTAL=0 \
   --out /tmp/opencode/cap-results/shim
 ```
 
-The scripts create a private `TMUX_TMPDIR`, a temporary `VOWP_HOME`, and unset
+The scripts create a private `TMUX_TMPDIR`, a temporary `STACKSPIRIT_HOME`, and unset
 `TMUX`/`TMUX_PANE`. They never start tmux, a real harness, or a network client,
-and they never touch `~/.vowp`.
+and they never touch `~/.stackspirit`.
 
 ## Verification on this node
 

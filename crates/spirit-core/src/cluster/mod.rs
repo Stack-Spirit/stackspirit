@@ -1,15 +1,15 @@
 //! Pooled-compute and failover cluster core.
 //!
 //! A cluster is one **Home** server plus one or more **Worker/Backup** servers. Home
-//! stays the single source of truth; workers are enrolled as outbound VOWP agent nodes
+//! stays the single source of truth; workers are enrolled as outbound StackSpirit agent nodes
 //! so ready jobs can run on Home and on every online worker at the same time. The model
 //! here is deliberately headless: every remote action goes through the verified
 //! [`SshRemote`] runner, every mutation is argv-only, and a pairing code is only ever
 //! written to a child's stdin.
 //!
-//! The exact VOWP commands are documented in `docs/CLUSTER.md`. In particular, VOWP's
+//! The exact StackSpirit commands are documented in `docs/CLUSTER.md`. In particular, StackSpirit's
 //! effective TOML key is `[offload] default` (the handoff calls the same setting
-//! `default_placement`); this module writes `default = "any"` because VOWP rejects an
+//! `default_placement`); this module writes `default = "any"` because StackSpirit rejects an
 //! unknown key inside `[offload]`.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -102,9 +102,13 @@ impl ClusterAgentState {
         }
     }
 
-    /// Maps one VOWP node status and presence pair to the cluster state.
+    /// Maps one StackSpirit node status and presence pair to the cluster state.
     #[must_use]
-    pub fn from_vowp(status: &NodeStatus, presence: &NodePresence, registered: bool) -> Self {
+    pub fn from_stackspirit(
+        status: &NodeStatus,
+        presence: &NodePresence,
+        registered: bool,
+    ) -> Self {
         if !registered && matches!(status, NodeStatus::Unknown(_)) {
             return Self::Missing;
         }
@@ -132,7 +136,7 @@ impl ClusterAgentState {
 pub struct ClusterWorker {
     /// Saved host profile.
     pub host: HostProfileId,
-    /// VOWP node name enrolled on Home.
+    /// StackSpirit node name enrolled on Home.
     pub node_name: String,
     /// Pooled-compute or backup role.
     #[serde(default)]
@@ -144,9 +148,9 @@ pub struct ClusterWorker {
 
 /// How often Home writes a backup and how many copies the owner expects to keep.
 ///
-/// VOWP's own rotation keeps 7 daily and 4 weekly copies; `keep` is the owner's
+/// StackSpirit's own rotation keeps 7 daily and 4 weekly copies; `keep` is the owner's
 /// expectation used by the UI and by promotion's freshness check documentation. It is
-/// not passed to a VOWP command because `vowp backup` has no retention flag.
+/// not passed to a StackSpirit command because `stackspirit backup` has no retention flag.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BackupPolicy {
     /// Interval between backup runs.
@@ -188,7 +192,7 @@ impl BackupPolicy {
         Ok(())
     }
 
-    /// Returns the VOWP schedule spec, for example `every 30m` or `every 1d`.
+    /// Returns the StackSpirit schedule spec, for example `every 30m` or `every 1d`.
     pub fn schedule_spec(&self) -> Result<String, SpiritError> {
         self.validate()?;
         let secs = self.every.as_secs();
@@ -294,7 +298,7 @@ impl fmt::Debug for ClusterProject {
     }
 }
 
-/// One project mapping to add through `vowp agent paths add` on a worker.
+/// One project mapping to add through `stackspirit agent paths add` on a worker.
 #[derive(Clone, PartialEq, Eq, Deserialize)]
 pub struct ClusterWorkerProject {
     /// Worker host the mapping belongs to.
@@ -328,8 +332,8 @@ impl fmt::Debug for ClusterWorkerProject {
 
 /// Everything [`ClusterService::form`] needs beyond the saved cluster shape.
 ///
-/// `home_project` names the VOWP project whose `vowp.toml` receives `[offload]`.
-/// `backup_target` is the destination passed to `vowp backup --to`; it is required
+/// `home_project` names the StackSpirit project whose `stackspirit.toml` receives `[offload]`.
+/// `backup_target` is the destination passed to `stackspirit backup --to`; it is required
 /// because StackSpirit never invents a server path or rsync target.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ClusterFormRequest {
@@ -339,7 +343,7 @@ pub struct ClusterFormRequest {
     pub home_project: ClusterProject,
     /// Project path maps added on workers.
     pub worker_projects: Vec<ClusterWorkerProject>,
-    /// Backup destination such as `backup@example:/srv/vowp-backups`.
+    /// Backup destination such as `backup@example:/srv/stackspirit-backups`.
     pub backup_target: Option<String>,
 }
 
@@ -395,7 +399,7 @@ pub struct ClusterFormed {
     pub config: ClusterConfig,
     /// The registered schedule name.
     pub backup_schedule: String,
-    /// The backup destination passed to VOWP.
+    /// The backup destination passed to StackSpirit.
     pub backup_target: String,
     /// True when the Home project config was rewritten.
     pub offload_config_changed: bool,
@@ -419,9 +423,9 @@ pub enum ClusterHostRole {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ClusterTotalsSource {
-    /// VOWP 0.5 reported the additive `cluster` card.
-    VowpCluster,
-    /// VOWP did not report it, so the totals were computed from Home plus the visible workers.
+    /// StackSpirit 0.5 reported the additive `cluster` card.
+    StackspiritCluster,
+    /// StackSpirit did not report it, so the totals were computed from Home plus the visible workers.
     Computed,
 }
 
@@ -434,15 +438,15 @@ pub struct ClusterHostHealth {
     pub label: String,
     /// Role in the cluster.
     pub role: ClusterHostRole,
-    /// VOWP node name, when known.
+    /// StackSpirit node name, when known.
     pub node_name: Option<String>,
     /// Enrollment and connection state.
     pub agent_state: ClusterAgentState,
-    /// VOWP node status, or `unknown` when the Home has no record.
+    /// StackSpirit node status, or `unknown` when the Home has no record.
     pub status: NodeStatus,
-    /// VOWP computed presence.
+    /// StackSpirit computed presence.
     pub presence: NodePresence,
-    /// Whether `vowp node ls` returned a row for this node.
+    /// Whether `stackspirit node ls` returned a row for this node.
     pub registered: bool,
     /// Busy worker slots (or Home running runs).
     pub slots_busy: u32,
@@ -467,11 +471,11 @@ pub struct ClusterHealth {
     pub home_target_workers: u32,
     /// Maximum slots contributed by online workers.
     pub worker_slots: u32,
-    /// Home target plus worker slots, from VOWP's cluster card when present.
+    /// Home target plus worker slots, from StackSpirit's cluster card when present.
     pub pooled_target_workers: u32,
-    /// Home running runs plus worker busy slots, from VOWP's cluster card when present.
+    /// Home running runs plus worker busy slots, from StackSpirit's cluster card when present.
     pub busy_workers: u32,
-    /// Whether VOWP reported the additive `cluster` card.
+    /// Whether StackSpirit reported the additive `cluster` card.
     pub cluster_totals_present: bool,
     /// Where the pooled totals came from.
     pub totals_source: ClusterTotalsSource,
@@ -483,7 +487,7 @@ pub struct ClusterHealth {
     pub checked_at: Timestamp,
 }
 
-/// The additive VOWP 0.5 `cluster` card.
+/// The additive StackSpirit 0.5 `cluster` card.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ClusterCapacityTotals {
     /// Online, active agent worker nodes (Home is not counted).
@@ -520,7 +524,7 @@ pub struct PromoteRequest {
     pub backup_dir: String,
     /// Known backup timestamp. When absent, the service reads the directory mtime.
     pub backup_at: Option<Timestamp>,
-    /// Fresh home directory on the target. Defaults to the target profile's `vowp_home`.
+    /// Fresh home directory on the target. Defaults to the target profile's `stackspirit_home`.
     pub new_home: Option<String>,
     /// Must equal [`PROMOTE_CONFIRMATION_TOKEN`].
     pub confirmation: String,
@@ -544,7 +548,7 @@ impl fmt::Debug for PromoteRequest {
 pub struct PromoteOutcome {
     /// Host profile that now serves the Home.
     pub new_home: HostProfileId,
-    /// VOWP node name restored from the backup.
+    /// StackSpirit node name restored from the backup.
     pub node_name: String,
     /// Fresh home directory on the new Home.
     pub home_dir: String,
@@ -600,10 +604,10 @@ impl ClusterService {
     /// Forms a cluster: enrolls every worker, enables pooled compute on Home and
     /// registers the scheduled backup.
     ///
-    /// No mutation starts until every worker passes a read-only VOWP preflight, the
+    /// No mutation starts until every worker passes a read-only StackSpirit preflight, the
     /// Home project config has been read, and every input has been validated. A
     /// pairing code is created on Home and written only to the worker's
-    /// `vowp agent enroll --code-file -` stdin; it never appears in argv, `Debug`, an
+    /// `stackspirit agent enroll --code-file -` stdin; it never appears in argv, `Debug`, an
     /// error or a log.
     pub async fn form(&self, request: &ClusterFormRequest) -> Result<ClusterFormed, SpiritError> {
         request.validate()?;
@@ -621,9 +625,9 @@ impl ClusterService {
         if home.ssh.port != 22 {
             return Err(SpiritError::invalid_input(
                 "home.ssh.port",
-                "vowp agent enroll --target carries no SSH port; use port 22 or an SSH alias",
+                "stackspirit agent enroll --target carries no SSH port; use port 22 or an SSH alias",
             )
-            .with_hint("VOWP joins the Home with `ssh <target>`; a non-default port needs an SSH config alias on every worker."));
+            .with_hint("StackSpirit joins the Home with `ssh <target>`; a non-default port needs an SSH config alias on every worker."));
         }
         let mut worker_profiles = Vec::with_capacity(request.config.workers.len());
         for worker in &request.config.workers {
@@ -676,7 +680,8 @@ impl ClusterService {
             .await?;
             parse_agent_enrollment(&enroll_output.stdout, &worker.node_name)?;
 
-            let install_argv = plain_vowp_argv(&["--json", "agent", "service", "install", "--now"]);
+            let install_argv =
+                plain_stackspirit_argv(&["--json", "agent", "service", "install", "--now"]);
             run_checked(
                 &worker_remote,
                 &install_argv,
@@ -738,9 +743,9 @@ impl ClusterService {
         })
     }
 
-    /// Reads the four VOWP documents that describe cluster health.
+    /// Reads the four StackSpirit documents that describe cluster health.
     ///
-    /// `vowp 0.5` adds the `cluster` card to `fleet status` and `capacity report`.
+    /// `stackspirit 0.5` adds the `cluster` card to `fleet status` and `capacity report`.
     /// When it is absent, the pooled totals are computed from Home plus the visible
     /// worker rows and [`ClusterHealth::warnings`] says so explicitly.
     pub async fn health(&self, config: &ClusterConfig) -> Result<ClusterHealth, SpiritError> {
@@ -750,7 +755,7 @@ impl ClusterService {
 
         let fleet_output = run_checked(
             &home_remote,
-            &vowp_argv(&home, &["--json", "fleet", "status"]),
+            &stackspirit_argv(&home, &["--json", "fleet", "status"]),
             READ_TIMEOUT,
             "fleet status",
         )
@@ -759,7 +764,7 @@ impl ClusterService {
 
         let nodes_output = run_checked(
             &home_remote,
-            &vowp_argv(&home, &["--json", "node", "ls"]),
+            &stackspirit_argv(&home, &["--json", "node", "ls"]),
             READ_TIMEOUT,
             "node ls",
         )
@@ -769,7 +774,7 @@ impl ClusterService {
 
         let capacity_output = run_checked(
             &home_remote,
-            &vowp_argv(&home, &["--json", "capacity", "report"]),
+            &stackspirit_argv(&home, &["--json", "capacity", "report"]),
             READ_TIMEOUT,
             "capacity report",
         )
@@ -778,7 +783,7 @@ impl ClusterService {
 
         let offload_output = run_checked(
             &home_remote,
-            &vowp_argv(&home, &["--json", "offload", "status"]),
+            &stackspirit_argv(&home, &["--json", "offload", "status"]),
             READ_TIMEOUT,
             "offload status",
         )
@@ -840,11 +845,11 @@ impl ClusterService {
         let new_home = request
             .new_home
             .clone()
-            .or_else(|| target.vowp_home.clone())
+            .or_else(|| target.stackspirit_home.clone())
             .ok_or_else(|| {
                 SpiritError::invalid_input(
                     "promote.new_home",
-                    "is required when the target profile has no vowp_home",
+                    "is required when the target profile has no stackspirit_home",
                 )
             })?;
         validate_remote_path(&new_home, "promote.new_home")?;
@@ -873,9 +878,9 @@ impl ClusterService {
         let home_remote = self.remote_for(&home);
         run_checked(
             &home_remote,
-            &vowp_argv(&home, &["down", "--drain"]),
+            &stackspirit_argv(&home, &["down", "--drain"]),
             DRAIN_TIMEOUT,
-            "vowp down --drain",
+            "stackspirit down --drain",
         )
         .await?;
 
@@ -897,15 +902,15 @@ impl ClusterService {
 
         run_checked(
             &target_remote,
-            &vowp_home_argv(&new_home, &["up"]),
+            &stackspirit_home_argv(&new_home, &["up"]),
             UP_TIMEOUT,
-            "vowp up",
+            "stackspirit up",
         )
         .await?;
 
         let status_output = run_checked(
             &target_remote,
-            &vowp_home_argv(&new_home, &["--json", "fleet", "status"]),
+            &stackspirit_home_argv(&new_home, &["--json", "fleet", "status"]),
             READ_TIMEOUT,
             "fleet status after promotion",
         )
@@ -939,7 +944,7 @@ impl ClusterService {
             "--version".to_owned(),
         ];
         let output = remote.run_with_timeout(&argv, PREFLIGHT_TIMEOUT).await?;
-        check_cluster_output(output, &format!("{label} VOWP preflight"))?;
+        check_cluster_output(output, &format!("{label} StackSpirit preflight"))?;
         Ok(())
     }
 }
@@ -1027,15 +1032,15 @@ struct OffloadNodeRow {
     last_error: Option<String>,
 }
 
-fn plain_vowp_argv(rest: &[&str]) -> Vec<String> {
+fn plain_stackspirit_argv(rest: &[&str]) -> Vec<String> {
     let mut argv = vec![crate::ssh::command::ENGINE_BINARY.to_owned()];
     argv.extend(rest.iter().map(|value| (*value).to_owned()));
     argv
 }
 
-fn vowp_argv(home: &HostProfile, rest: &[&str]) -> Vec<String> {
+fn stackspirit_argv(home: &HostProfile, rest: &[&str]) -> Vec<String> {
     let mut argv = vec![crate::ssh::command::ENGINE_BINARY.to_owned()];
-    if let Some(path) = &home.vowp_home {
+    if let Some(path) = &home.stackspirit_home {
         argv.push("--home".to_owned());
         argv.push(path.clone());
     }
@@ -1043,7 +1048,7 @@ fn vowp_argv(home: &HostProfile, rest: &[&str]) -> Vec<String> {
     argv
 }
 
-fn vowp_home_argv(home_dir: &str, rest: &[&str]) -> Vec<String> {
+fn stackspirit_home_argv(home_dir: &str, rest: &[&str]) -> Vec<String> {
     let mut argv = vec![
         crate::ssh::command::ENGINE_BINARY.to_owned(),
         "--home".to_owned(),
@@ -1054,7 +1059,7 @@ fn vowp_home_argv(home_dir: &str, rest: &[&str]) -> Vec<String> {
 }
 
 fn node_enroll_argv(home: &HostProfile, node_name: &str) -> Vec<String> {
-    vowp_argv(home, &["--json", "node", "enroll", node_name])
+    stackspirit_argv(home, &["--json", "node", "enroll", node_name])
 }
 
 fn agent_enroll_argv(home: &HostProfile) -> Vec<String> {
@@ -1101,7 +1106,7 @@ fn schedule_backup_argv(
 ) -> Result<Vec<String>, SpiritError> {
     let spec = policy.schedule_spec()?;
     let mut argv = vec![crate::ssh::command::ENGINE_BINARY.to_owned()];
-    if let Some(path) = &home.vowp_home {
+    if let Some(path) = &home.stackspirit_home {
         argv.push("--home".to_owned());
         argv.push(path.clone());
     }
@@ -1118,7 +1123,7 @@ fn schedule_backup_argv(
         "--".to_owned(),
         crate::ssh::command::engine_binary_for(&home.ssh.destination()).to_owned(),
     ]);
-    if let Some(path) = &home.vowp_home {
+    if let Some(path) = &home.stackspirit_home {
         argv.push("--home".to_owned());
         argv.push(path.clone());
     }
@@ -1134,14 +1139,14 @@ fn parse_node_enrollment(stdout: &[u8], expected_node: &str) -> Result<SecretStr
     let NodeEnrollOutput { node, code, .. } =
         serde_json::from_slice(stdout).map_err(|err| SpiritError::parse("node enroll", err))?;
     if node != expected_node {
-        return Err(SpiritError::vowp_incompatible(
+        return Err(SpiritError::stackspirit_incompatible(
             "node enroll",
-            "VOWP enrolled a different node name",
+            "StackSpirit enrolled a different node name",
         ));
     }
     if code.is_empty() || code.trim() != code || code.chars().any(char::is_control) {
         return Err(SpiritError::new(
-            SpiritErrorCode::VowpIncompatible,
+            SpiritErrorCode::StackspiritIncompatible,
             "node enroll returned an unusable one-time code",
         ));
     }
@@ -1152,14 +1157,14 @@ fn parse_agent_enrollment(stdout: &[u8], expected_node: &str) -> Result<(), Spir
     let AgentEnrollOutput { node, protocol, .. } =
         serde_json::from_slice(stdout).map_err(|err| SpiritError::parse("agent enroll", err))?;
     if node != expected_node {
-        return Err(SpiritError::vowp_incompatible(
+        return Err(SpiritError::stackspirit_incompatible(
             "agent enroll",
             "the worker enrolled under a different node name",
         ));
     }
     if let Some(protocol) = protocol {
-        if !protocol.starts_with("vowp-agent/") {
-            return Err(SpiritError::vowp_incompatible(
+        if !protocol.starts_with("stackspirit-agent/") {
+            return Err(SpiritError::stackspirit_incompatible(
                 "agent enroll",
                 format!("unexpected agent protocol {protocol:?}"),
             ));
@@ -1225,12 +1230,14 @@ fn build_health(
     let mut warnings = Vec::new();
     if fleet.stale {
         warnings.push(
-            "VOWP fleet status is stale; refresh before acting on these health numbers".to_owned(),
+            "StackSpirit fleet status is stale; refresh before acting on these health numbers"
+                .to_owned(),
         );
     }
     if fleet.source_is_cache() {
         warnings.push(
-            "VOWP fleet status came from the cache; the live Home was not re-read".to_owned(),
+            "StackSpirit fleet status came from the cache; the live Home was not re-read"
+                .to_owned(),
         );
     }
     let mut hosts = vec![ClusterHostHealth {
@@ -1286,7 +1293,7 @@ fn build_health(
             },
             |row| row.presence.clone(),
         ));
-        let agent_state = ClusterAgentState::from_vowp(&status, &presence, registered);
+        let agent_state = ClusterAgentState::from_stackspirit(&status, &presence, registered);
         let online = status == NodeStatus::Active && presence == NodePresence::Online;
         let slots_busy = row.and_then(|row| row.slots_busy).unwrap_or(0);
         let slots_max = row.and_then(|row| row.slots_max).unwrap_or(0);
@@ -1298,13 +1305,13 @@ fn build_health(
 
         if worker.node_name == home_node {
             warnings.push(format!(
-                "worker {} uses the Home node name; VOWP cannot keep two node records with that name",
+                "worker {} uses the Home node name; StackSpirit cannot keep two node records with that name",
                 worker.node_name
             ));
         }
         if !registered {
             warnings.push(format!(
-                "worker {} is configured but `vowp node ls` has no record for it",
+                "worker {} is configured but `stackspirit node ls` has no record for it",
                 worker.node_name
             ));
         }
@@ -1349,11 +1356,11 @@ fn build_health(
             cluster.target_workers.saturating_sub(home_target),
             cluster.target_workers,
             cluster.busy_workers,
-            ClusterTotalsSource::VowpCluster,
+            ClusterTotalsSource::StackspiritCluster,
         )
     } else {
         warnings.push(
-                "VOWP did not report pooled cluster totals; the pooled numbers are computed from Home and the visible worker nodes"
+                "StackSpirit did not report pooled cluster totals; the pooled numbers are computed from Home and the visible worker nodes"
                     .to_owned(),
             );
         (
@@ -1395,7 +1402,7 @@ fn ensure_backup_fresh(
                 policy.max_age().as_secs()
             ),
         )
-        .with_hint("Run or copy a newer `vowp backup` before promoting it."));
+        .with_hint("Run or copy a newer `stackspirit backup` before promoting it."));
     }
     Ok(())
 }
@@ -1418,19 +1425,15 @@ fn project_config_path(root: &str, file: &str) -> Result<String, SpiritError> {
     Ok(path)
 }
 
-/// Reads the Home project config, preferring `stackspirit.toml` and falling back to the
-/// legacy `vowp.toml`. Returns the path that was read so a write goes back to the same file.
+/// Reads the Home project config (`stackspirit.toml`). Returns the path that was read so a
+/// write goes back to the same file.
 async fn read_project_config(
     remote: &SshRemote,
     root: &str,
 ) -> Result<(String, String), SpiritError> {
-    let preferred = project_config_path(root, crate::ssh::command::ENGINE_CONFIG_FILE)?;
-    if let Ok(text) = read_remote_text(remote, &preferred).await {
-        return Ok((preferred, text));
-    }
-    let legacy = project_config_path(root, crate::ssh::command::LEGACY_ENGINE_CONFIG_FILE)?;
-    let text = read_remote_text(remote, &legacy).await?;
-    Ok((legacy, text))
+    let path = project_config_path(root, crate::ssh::command::ENGINE_CONFIG_FILE)?;
+    let text = read_remote_text(remote, &path).await?;
+    Ok((path, text))
 }
 
 fn validate_remote_path(path: &str, field: &str) -> Result<(), SpiritError> {
@@ -1481,10 +1484,10 @@ fn validate_backup_target(target: &str) -> Result<(), SpiritError> {
     Ok(())
 }
 
-/// Enables pooled compute in one `vowp.toml` text.
+/// Enables pooled compute in one `stackspirit.toml` text.
 ///
 /// Only the three `[offload]` keys StackSpirit owns are changed; every other line is
-/// preserved byte-for-byte (including unrelated `[offload.*]` tables). VOWP's real key
+/// preserved byte-for-byte (including unrelated `[offload.*]` tables). StackSpirit's real key
 /// is `default`, not the handoff's conceptual `default_placement`.
 pub fn enable_pooled_compute(config: &str) -> Result<(String, bool), SpiritError> {
     const KEYS: [(&str, &str); 3] = [
@@ -1645,13 +1648,13 @@ fn check_cluster_output(output: CommandOutput, label: &str) -> Result<CommandOut
         );
     }
     let code = if output.status == 127 {
-        SpiritErrorCode::VowpMissing
+        SpiritErrorCode::StackspiritMissing
     } else {
         code_for_exit(output.status)
     };
     let error = SpiritError::new(code, format!("{label} exited {}", output.status));
-    if code == SpiritErrorCode::VowpMissing {
-        Err(error.with_hint("Install VOWP on the host, then re-probe."))
+    if code == SpiritErrorCode::StackspiritMissing {
+        Err(error.with_hint("Install StackSpirit on the host, then re-probe."))
     } else if matches!(
         code,
         SpiritErrorCode::InvalidInput
@@ -1667,7 +1670,7 @@ fn check_cluster_output(output: CommandOutput, label: &str) -> Result<CommandOut
 
 /// Normalizes any unrecognized enum value to `unknown` in the health document.
 ///
-/// VOWP enums are normally known snake_case values. A compromised or incompatible Home
+/// StackSpirit enums are normally known snake_case values. A compromised or incompatible Home
 /// could put an absolute path or a token in an unknown value, so the health read model
 /// never echoes a raw unknown value; it shows `unknown` instead.
 fn sanitize_node_status(status: NodeStatus) -> NodeStatus {
@@ -1693,7 +1696,7 @@ fn safe_cluster_text(input: &str) -> String {
             if word.contains("known_hosts")
                 || word.contains("id_rsa")
                 || word.contains("id_ed25519")
-                || word.contains(".vowp-agent")
+                || word.contains(".stackspirit-agent")
             {
                 "[path]"
             } else {

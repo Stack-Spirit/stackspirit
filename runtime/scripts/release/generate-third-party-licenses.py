@@ -379,7 +379,7 @@ def build_bundle(rows: list[dict]) -> str:
     lines = [
         "# Third-party licences",
         "",
-        "VOWP release binaries include the Rust crates listed below. This notice",
+        "StackSpirit release binaries include the Rust crates listed below. This notice",
         "bundle is generated from `cargo metadata --format-version 1 --locked` by",
         "`scripts/release/generate-third-party-licenses.py`; do not edit it by hand.",
         "The release workflow checks it is current and copies it into every archive as",

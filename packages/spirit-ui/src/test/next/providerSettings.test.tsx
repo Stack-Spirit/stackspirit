@@ -2,6 +2,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { openModelList } from "./seat";
 import { MockBridge } from "../../bridge/MockBridge";
 import type { ModelChoice } from "../../bridge/wire";
 import { defaultModelLabel } from "../../next/SettingsPage";
@@ -24,8 +25,7 @@ async function openProviderPanel(scenario: "empty" | "stopped" = "empty") {
   await waitFor(() => expect(useFleetStore.getState().hostsLoaded).toBe(true));
   const user = userEvent.setup();
   await user.click(screen.getByRole("button", { name: /Set up with AI/ }));
-  await user.click(await screen.findByTestId("composer-model"));
-  await user.click(screen.getByTestId("composer-model-row"));
+  await openModelList(user);
   await user.click(screen.getByTestId("composer-connect-provider"));
   const dialog = await screen.findByRole("dialog", { name: "Engine & Models" });
   return { bridge, user, dialog, ...rendered };
@@ -275,15 +275,17 @@ describe("Composer → Engine & Models", () => {
         screen.queryByRole("dialog", { name: "Engine & Models" }),
       ).not.toBeInTheDocument(),
     );
-    await user.click(screen.getByTestId("composer-model"));
-    await user.click(screen.getByTestId("composer-model-row"));
+    await openModelList(user);
     const section = screen.getByRole("group", { name: "OpenRouter" });
     expect(section).toHaveTextContent("Connected");
     await user.type(
       screen.getByTestId("composer-model-search"),
       "openrouter claude",
     );
-    const options = screen.getAllByRole("option");
+    // The Harness and Effort selects are native selects; only the picker's own rows count.
+    const options = screen
+      .getAllByRole("option")
+      .filter((option) => !option.closest("select"));
     expect(options.length).toBe(2);
     expect(options[0]).toHaveTextContent("anthropic/claude-sonnet-4");
   });

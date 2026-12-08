@@ -59,7 +59,23 @@ export type ChatCard =
  * `created_at` and `origin` are optional only so an app-owned card can be seeded
  * without transport metadata. Every message that comes from `bridge.chat` has both.
  */
+/** A provider and model pair named on a turn error or a model switch. */
+export interface ChatTurnModelView {
+  provider: string;
+  id: string;
+}
+
+/** A typed assistant-turn failure (for example `provider.quota`); never raw provider text. */
+export interface ChatTurnErrorView {
+  kind: string;
+  model?: ChatTurnModelView;
+}
+
 export interface ChatMessageView extends Omit<ChatMessage, "created_at" | "origin"> {
+  /** Set when the assistant turn finished with an error; rendered as an error card. */
+  error?: ChatTurnErrorView;
+  /** Set on a `model-switched` history item: the model the session switched to. */
+  model_switch?: ChatTurnModelView;
   /** Canonical RFC 3339 UTC string with millis, when the transport supplied one. */
   created_at?: Timestamp;
   /** Who produced the message; app-owned cards default to `app` when rendered. */
@@ -100,6 +116,10 @@ interface ConversationState {
   permissionBusy: Partial<Record<SessionId, string | null>>;
   /** The last failed permission reply per session. It never changes the turn state. */
   permissionError: Partial<Record<SessionId, SpiritErrorDto | null>>;
+  /** True while a compaction for the session is in flight; a second trigger is ignored. */
+  compactBusy: Partial<Record<SessionId, boolean>>;
+  /** The last failed compaction per session, typed; cleared when the next one starts. */
+  compactError: Partial<Record<SessionId, SpiritErrorDto | null>>;
   /** Per-session operation guard; prevents StrictMode double opens. */
   opening: Partial<Record<SessionId, OpeningPromise | undefined>>;
   /** The last applied event revision, for gap detection. */
@@ -117,7 +137,7 @@ interface ConversationState {
   restart: (session: SessionId) => Promise<void>;
   /**
    * One-click Start for a project orchestrator with no local record: the bridge attaches
-   * VOWP's endpoint or starts a project session on the bundled engine.
+   * StackSpirit's endpoint or starts a project session on the bundled engine.
    */
   provision: (session: SessionId) => Promise<void>;
   /** Accept one user turn through `bridge.chat`; assistant text arrives as events. */
@@ -131,6 +151,13 @@ interface ConversationState {
   /** Switch the setup assistant's model inline; an orchestrator-owned session rejects. */
   setModel: (session: SessionId, modelId: string) => Promise<void>;
   /**
+   * Compact the session's context through `bridge.chat.compact` and replace the view with
+   * the refreshed one (context ring and stats). A no-op when the bridge cannot compact or a
+   * compaction is already running; a failure is recorded in `compactError` (typed) and
+   * never touches the message list.
+   */
+  compact: (session: SessionId) => Promise<void>;
+  /**
    * Answers one pending permission card. The returned view replaces the session view, so
    * the card disappears immediately; a failure keeps the card and records the error.
    */
@@ -141,7 +168,13 @@ interface ConversationState {
   ) => Promise<void>;
   /** Page older messages into the transcript using the opaque cursor. */
   loadEarlier: (session: SessionId) => Promise<void>;
-  /** Preview-only project creation demo; a real bridge shows the VOWP gate. */
+  /**
+   * Re-reads the newest merged log page and appends turns the transcript does not hold yet
+   * (cross-surface turns written to the Home by another surface). Never rewrites a turn
+   * already shown and never moves the earlier-history cursor.
+   */
+  refreshLog: (session: SessionId) => Promise<void>;
+  /** Preview-only project creation demo; a real bridge shows the StackSpirit gate. */
   requestProject: (request: ProjectRequest) => void;
   /**
    * Shows the app-owned new-server secure card in the setup chat because the owner
@@ -162,6 +195,7 @@ let counter = 0;
 /** Preview message ids a real bridge tried to render; their deltas are ignored too. */
 const hiddenPreviewIds = new Set<string>();
 const backfilling = new Set<SessionId>();
+const refreshing = new Set<SessionId>();
 
 function createInitialState(): Pick<
   ConversationState,
@@ -172,6 +206,8 @@ function createInitialState(): Pick<
   | "loadingEarlier"
   | "permissionBusy"
   | "permissionError"
+  | "compactBusy"
+  | "compactError"
   | "opening"
   | "lastRevision"
 > {
@@ -183,6 +219,8 @@ function createInitialState(): Pick<
     loadingEarlier: {},
     permissionBusy: {},
     permissionError: {},
+    compactBusy: {},
+    compactError: {},
     opening: {},
     lastRevision: 0,
   };
@@ -222,12 +260,15 @@ function normalizeText(text: string[]): string[] {
 function turnElapsedMs(list: ChatMessageView[], index: number): number | undefined {
   for (let i = index - 1; i >= 0; i--) {
     const candidate = list[i];
+    if (candidate?.role === "assistant" && candidate.origin === "model") return undefined;
     if (candidate?.role !== "user") continue;
     const started = candidate.created_at ? Date.parse(candidate.created_at) : NaN;
     if (Number.isNaN(started)) return undefined;
     const replyAt = list[index]?.created_at ? Date.parse(list[index]!.created_at!) : NaN;
     const end = Number.isNaN(replyAt) ? Date.now() : replyAt;
-    return Math.max(1000, end - started);
+    const elapsed = end - started;
+    if (elapsed < 0 || elapsed > 60 * 60 * 1000) return undefined;
+    return Math.max(1000, elapsed);
   }
   return undefined;
 }
@@ -332,7 +373,7 @@ function sameTurn(left: ChatMessageView, right: ChatMessageView): boolean {
   return (
     Number.isFinite(leftAt) &&
     Number.isFinite(rightAt) &&
-    Math.abs(leftAt - rightAt) <= 5_000
+    Math.abs(leftAt - rightAt) <= 30_000
   );
 }
 
@@ -389,6 +430,56 @@ export function upsertMessage(
   return [...list, message];
 }
 
+function messageOrderMs(message: ChatMessageView): number | null {
+  if (!message.created_at) return null;
+  const parsed = Date.parse(message.created_at);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+/**
+ * Stably sorts messages chronologically by `created_at` while keeping undated messages
+ * anchored to their nearest dated neighbour. Prevents a late-arriving Home or native
+ * log fetch from appending older turns below newer ones.
+ */
+function sortChronologically(list: ChatMessageView[]): ChatMessageView[] {
+  if (list.length <= 1) return list;
+  const times = list.map(messageOrderMs);
+  let ordered = true;
+  let last: number | null = null;
+  for (const time of times) {
+    if (time !== null) {
+      if (last !== null && time < last) {
+        ordered = false;
+        break;
+      }
+      last = time;
+    }
+  }
+  if (ordered) return list;
+  const keyed = list.map((message, index) => {
+    let sortTime = times[index];
+    if (sortTime === null) {
+      for (let i = index - 1; i >= 0; i--) {
+        if (times[i] !== null) {
+          sortTime = times[i];
+          break;
+        }
+      }
+    }
+    if (sortTime === null) {
+      for (let i = index + 1; i < times.length; i++) {
+        if (times[i] !== null) {
+          sortTime = times[i];
+          break;
+        }
+      }
+    }
+    return { message, index, sortTime: sortTime ?? Number.MAX_SAFE_INTEGER };
+  });
+  keyed.sort((a, b) => (a.sortTime !== b.sortTime ? a.sortTime - b.sortTime : a.index - b.index));
+  return keyed.map((item) => item.message);
+}
+
 function mergePage(
   session: SessionId,
   page: ChatLogPage,
@@ -405,7 +496,17 @@ function mergePage(
       const ids = new Set(current.map((message) => message.id));
       next = [...incoming.filter((message) => !ids.has(message.id)), ...current];
     } else {
+      // Legacy index-based `mirror_<n>` ids shift when the tail window moves; drop any
+      // superseded legacy entries before merging the fresh page.
+      const incomingHasMirrors = incoming.some((message) => message.id.startsWith("mirror_"));
+      if (incomingHasMirrors) {
+        const incomingIds = new Set(incoming.map((message) => message.id));
+        next = next.filter(
+          (message) => !/^mirror_\d+$/.test(message.id) || incomingIds.has(message.id),
+        );
+      }
       for (const message of incoming) next = upsertMessage(next, message);
+      next = sortChronologically(next);
     }
     return {
       messages: { ...state.messages, [session]: next },
@@ -469,7 +570,9 @@ function applyChatEvent(bridge: SpiritBridge, event: ChatEvent): void {
       }
       const message = normalizeMessage(event.message);
       useConversations.setState((current) => {
-        const merged = upsertMessage(current.messages[session] ?? [], message).slice();
+        const merged = sortChronologically(
+          upsertMessage(current.messages[session] ?? [], message),
+        ).slice();
         const at = merged.findIndex((candidate) => candidate.id === message.id);
         const settled = merged[at];
         if (settled && settled.role === "assistant" && !settled.streaming && settled.completed_ms == null) {
@@ -530,7 +633,11 @@ function applyChatEvent(bridge: SpiritBridge, event: ChatEvent): void {
             };
             const empty = message.text.every((paragraph) => paragraph.trim() === "");
             next =
-              empty && !message.card && !message.tools?.length
+              empty &&
+              !message.card &&
+              !message.tools?.length &&
+              !message.error &&
+              !message.model_switch
                 ? list.filter((_, candidate) => candidate !== index)
                 : list.map((candidate, candidateIndex) =>
                     candidateIndex === index ? message : candidate,
@@ -654,9 +761,10 @@ async function doOpen(
   });
 
   try {
+    const provisionTarget = project ?? (session === "global" ? "global" : null);
     const view =
-      provision && project && chat.provisionOrchestrator
-        ? await chat.provisionOrchestrator(project)
+      provision && provisionTarget && chat.provisionOrchestrator
+        ? await chat.provisionOrchestrator(provisionTarget)
         : await chat.start({ session, project, location: desired, resume });
     setView(session, { ...view });
     // A fresh setup conversation (`resume: false`) replaces the rendered transcript; the
@@ -760,6 +868,37 @@ export const useConversations = create<ConversationState>((set, get) => ({
     }
     if (!view || view.state !== "ready") return;
 
+    // Show the user's bubble and the live working row at once, before the bridge
+    // round-trip resolves, so a slow orchestrator never looks frozen. The placeholder is
+    // replaced by the receipt (or a native event) and removed on failure.
+    const placeholderId = nextLocalId("user");
+    const dropPlaceholder = () =>
+      useConversations.setState((state) => ({
+        messages: {
+          ...state.messages,
+          [session]: (state.messages[session] ?? []).filter(
+            (candidate) => !(candidate.id === placeholderId && candidate.optimistic === true),
+          ),
+        },
+      }));
+    useConversations.setState((state) => ({
+      messages: {
+        ...state.messages,
+        [session]: [
+          ...(state.messages[session] ?? []),
+          {
+            id: placeholderId,
+            role: "user",
+            origin: "user",
+            text: [trimmed],
+            created_at: nowIso(),
+            optimistic: true,
+          },
+        ],
+      },
+    }));
+    patchView(session, { state: "streaming", error: null, last_event_at: nowIso() });
+
     try {
       const receipt = await chat.send({
         session,
@@ -767,6 +906,7 @@ export const useConversations = create<ConversationState>((set, get) => ({
         ...(options?.variant ? { variant: options.variant } : {}),
         ...(options?.attachments?.length ? { attachments: options.attachments } : {}),
       });
+      dropPlaceholder();
       if (!bridge.preview && receipt.message.origin === "preview") return;
       const message: ChatMessageView = {
         ...normalizeMessage(receipt.message),
@@ -780,6 +920,7 @@ export const useConversations = create<ConversationState>((set, get) => ({
       }));
     } catch (caught) {
       const error = toSpiritError(caught);
+      dropPlaceholder();
       // A second send is rejected because the first turn is still streaming; keep the
       // streaming view (the composer is already disabled) instead of an error state.
       if (error.code === "conflict" && /chat_busy/.test(error.message)) return;
@@ -829,11 +970,30 @@ export const useConversations = create<ConversationState>((set, get) => ({
     }
   },
 
+  compact: async (session) => {
+    const chat = currentBridge()?.chat;
+    if (!chat?.compact || get().compactBusy[session]) return;
+    set((state) => ({
+      compactBusy: { ...state.compactBusy, [session]: true },
+      compactError: { ...state.compactError, [session]: null },
+    }));
+    try {
+      setView(session, await chat.compact(session));
+    } catch (caught) {
+      set((state) => ({
+        compactError: { ...state.compactError, [session]: toSpiritError(caught) },
+      }));
+    } finally {
+      set((state) => ({ compactBusy: { ...state.compactBusy, [session]: false } }));
+    }
+  },
+
   setModel: async (session, modelId) => {
     const bridge = currentBridge();
     const chat = bridge?.chat;
     if (!chat?.setModel) return;
     try {
+      const previous = get().views[session]?.model ?? null;
       const view = await chat.setModel(session, modelId);
       // Choosing another model is a recovery step: a setup session that failed its
       // last turn becomes usable again without a separate Reconnect click. A retry in
@@ -843,6 +1003,27 @@ export const useConversations = create<ConversationState>((set, get) => ({
         state: view.state === "error" ? "ready" : view.state,
         error: null,
       });
+      // An orchestrator records the change as a `model-switched` item; show it at once.
+      if (session !== "setup" && session !== "local" && view.model && view.model.id !== previous?.id) {
+        const provider = view.model.provider;
+        const id = view.model.id.startsWith(`${provider}/`)
+          ? view.model.id.slice(provider.length + 1)
+          : view.model.id;
+        const note: ChatMessageView = {
+          id: `switch:${nowIso()}`,
+          role: "assistant",
+          text: [],
+          origin: "app",
+          created_at: nowIso(),
+          model_switch: { provider, id },
+        };
+        useConversations.setState((state) => ({
+          messages: {
+            ...state.messages,
+            [session]: [...(state.messages[session] ?? []), note],
+          },
+        }));
+      }
     } catch (caught) {
       patchView(session, {
         state: "error",
@@ -874,6 +1055,32 @@ export const useConversations = create<ConversationState>((set, get) => ({
     }
   },
 
+  refreshLog: async (session) => {
+    const chat = currentBridge()?.chat;
+    if (!chat || refreshing.has(session)) return;
+    refreshing.add(session);
+    try {
+      const page = await chat.log(session);
+      const previewAllowed = currentBridge()?.preview ?? false;
+      const incoming = page.messages
+        .map(normalizeMessage)
+        .filter((message) => previewAllowed || message.origin !== "preview");
+      useConversations.setState((state) => {
+        const current = state.messages[session] ?? [];
+        const known = new Set(current.map((message) => message.id));
+        let next = current;
+        for (const message of incoming) {
+          if (!known.has(message.id)) next = upsertMessage(next, message);
+        }
+        return next === current ? state : { messages: { ...state.messages, [session]: next } };
+      });
+    } catch {
+      // Best effort: the visible transcript stays as it was.
+    } finally {
+      refreshing.delete(session);
+    }
+  },
+
   loadEarlier: async (session) => {
     const bridge = currentBridge();
     const chat = bridge?.chat;
@@ -897,7 +1104,7 @@ export const useConversations = create<ConversationState>((set, get) => ({
   requestProject: (request) => {
     const bridge = currentBridge();
     const session: SessionId = "global";
-    // Project creation remains preview until VOWP 0.5's one-step bootstrap. A real
+    // Project creation remains preview until StackSpirit 0.5's one-step bootstrap. A real
     // bridge never gets a canned project reply.
     if (!bridge?.preview) {
       patchView(session, {
@@ -1036,5 +1243,6 @@ export function resetConversations(): void {
   activeBridge = null;
   hiddenPreviewIds.clear();
   backfilling.clear();
+  refreshing.clear();
   useConversations.setState({ ...createInitialState(), location: {} });
 }

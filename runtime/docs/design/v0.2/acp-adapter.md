@@ -33,14 +33,14 @@ event type exists.
 
 ## Existing crates it builds on
 
-- `vowp-protocol::Adapter`, `AdapterRun`, `AdapterCapabilities`, `StartInput`, `RunSummary`,
+- `stackspirit-protocol::Adapter`, `AdapterRun`, `AdapterCapabilities`, `StartInput`, `RunSummary`,
   `AdapterError`, `HarnessEvent` and every `EventBody` payload.
-- `vowp-adapters::proc` and `stream` — child-process spawning, bounded readers and process-group
+- `stackspirit-adapters::proc` and `stream` — child-process spawning, bounded readers and process-group
   signals.
-- `vowp-adapters::classify` — limit/auth/credit/rate/context classification and redaction.
-- `vowp-core::session::service::run_turn` — the caller; it already treats an adapter as a stream of
+- `stackspirit-adapters::classify` — limit/auth/credit/rate/context classification and redaction.
+- `stackspirit-core::session::service::run_turn` — the caller; it already treats an adapter as a stream of
   `HarnessEvent`s and does not care which harness produced them.
-- `vowp-protocol::HarnessKind` — now `claude-code`, `opencode`, `cli`, `acp`, `vowp`. The additive
+- `stackspirit-protocol::HarnessKind` — now `claude-code`, `opencode`, `cli`, `acp`, `vowp`. The additive
   `acp` variant is implemented; the executor string is `acp:<model>`.
 
 ## Mapping sketch
@@ -80,14 +80,14 @@ text, not native tool history.
 
 ## First slice — implemented
 
-`crates/vowp-adapters/src/acp/` drives a fake ACP server (JSON-RPC 2.0 over stdio) through
+`crates/stackspirit-adapters/src/acp/` drives a fake ACP server (JSON-RPC 2.0 over stdio) through
 `initialize`, `session/new` and one `session/prompt`, mapping the streamed updates to
 `tool.call`, `tool.result`, `file.change`, `plan`, one `assistant.message`, `cost` (tokens only)
 and `turn.ended`. Core still appends `session.executor`, `turn.started` and `user.message`.
 
 The tests cover the existing adapter contract (a clean turn and a refused permission), an
 exited-without-result server, malformed JSON, an unknown method, a JSON-RPC quota error and
-`stop()` killing the process group. `HarnessKind::Acp` is registered in `vowp-core` and probed by
+`stop()` killing the process group. `HarnessKind::Acp` is registered in `stackspirit-core` and probed by
 `vowp doctor` when `[harnesses.acp]` or an ACP profile rung is configured.
 
 **Still planned:** a real ACP server, authentication, native resume, a permission UI or live

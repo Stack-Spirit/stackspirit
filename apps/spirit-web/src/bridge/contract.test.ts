@@ -164,7 +164,7 @@ describe("browser security boundary", () => {
         problems.push(`${file}: Authorization outside the account client`);
       }
       if (/Bearer\s+[A-Za-z0-9._~-]{12,}/i.test(text)) problems.push(`${file}: bearer value`);
-      if (/VOWP_API_TOKEN\s*=/.test(text)) problems.push(`${file}: token assignment`);
+      if (/STACKSPIRIT_API_TOKEN\s*=/.test(text)) problems.push(`${file}: token assignment`);
       if (/localStorage/.test(text)) problems.push(`${file}: localStorage`);
     }
     expect(problems).toEqual([]);

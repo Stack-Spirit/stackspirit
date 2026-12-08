@@ -180,8 +180,8 @@ export function AddHostWizard({ onClose, onSaved, title = "Add your VPS" }: AddH
           }}
         >
           <p className="muted">
-            StackSpirit connects to an existing VOWP home over SSH. You need SSH key
-            access and VOWP installed; nothing else.
+            StackSpirit connects to an existing StackSpirit home over SSH. You need SSH key
+            access and StackSpirit installed; nothing else.
           </p>
           <HostDraftFields draft={draft} errors={errors} onChange={setDraft} />
           <ul className="inline-checks" aria-label="Prerequisites">
@@ -189,7 +189,7 @@ export function AddHostWizard({ onClose, onSaved, title = "Add your VPS" }: AddH
               <span aria-hidden="true">○</span> SSH key or agent
             </li>
             <li>
-              <span aria-hidden="true">○</span> VOWP on the host
+              <span aria-hidden="true">○</span> StackSpirit on the host
             </li>
             <li>
               <span aria-hidden="true">○</span> Host key verified

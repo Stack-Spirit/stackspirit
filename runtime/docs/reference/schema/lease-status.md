@@ -58,8 +58,8 @@ Exported by `stackspirit schema LeaseStatus` and generated from the protocol typ
           "type": "string"
         },
         {
-          "const": "running",
-          "description": "A turn or run is in progress.",
+          "const": "working",
+          "description": "A turn or run is in progress (the model is running).",
           "type": "string"
         },
         {
@@ -74,12 +74,12 @@ Exported by `stackspirit schema LeaseStatus` and generated from the protocol typ
       "oneOf": [
         {
           "const": "chat",
-          "description": "The `vowp chat` fallback.",
+          "description": "The `stackspirit chat` fallback.",
           "type": "string"
         },
         {
           "const": "opencode",
-          "description": "An opencode app or server.",
+          "description": "An opencode app or server of an unrecorded mode (the legacy value; display `OpenCode`).",
           "type": "string"
         },
         {
@@ -89,7 +89,7 @@ Exported by `stackspirit schema LeaseStatus` and generated from the protocol typ
         },
         {
           "const": "mcp",
-          "description": "A `vowp mcp` server.",
+          "description": "A `stackspirit mcp` server.",
           "type": "string"
         },
         {
@@ -104,12 +104,47 @@ Exported by `stackspirit schema LeaseStatus` and generated from the protocol typ
         },
         {
           "const": "agent",
-          "description": "A v0.4 local surface attached through a `vowp agent`.",
+          "description": "A v0.4 local surface attached through a `stackspirit agent`.",
           "type": "string"
         },
         {
           "const": "desktop_ui",
           "description": "A desktop UI that talks to an orchestrator's app engine itself.\n\nWire spelling `desktop_ui`; the store and the CLI spell it `desktop-ui`.",
+          "type": "string"
+        },
+        {
+          "const": "desktop",
+          "description": "The StackSpirit Desktop app holding a session after Take over.",
+          "type": "string"
+        },
+        {
+          "const": "opencode_desktop",
+          "description": "The OpenCode desktop app.",
+          "type": "string"
+        },
+        {
+          "const": "opencode_cli",
+          "description": "The OpenCode CLI or TUI (`opencode run`, `opencode --session`).",
+          "type": "string"
+        },
+        {
+          "const": "opencode_web",
+          "description": "The OpenCode web app.",
+          "type": "string"
+        },
+        {
+          "const": "antigravity",
+          "description": "Google Antigravity, an external MCP desktop client.",
+          "type": "string"
+        },
+        {
+          "const": "claude_desktop",
+          "description": "Claude Desktop, an external MCP desktop client.",
+          "type": "string"
+        },
+        {
+          "const": "cursor",
+          "description": "Cursor, an external MCP desktop client.",
           "type": "string"
         }
       ]
@@ -120,7 +155,7 @@ Exported by `stackspirit schema LeaseStatus` and generated from the protocol typ
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "Output of `vowp session lease`.",
+  "description": "Output of `stackspirit session lease`.",
   "properties": {
     "acquired_at": {
       "anyOf": [

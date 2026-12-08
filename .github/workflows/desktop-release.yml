@@ -165,6 +165,9 @@ jobs:
       - name: Install Node dependencies
         run: npm ci
 
+      - name: Build and verify the MCP App bundle
+        run: node scripts/build-mcp-app.mjs
+
       - name: Fetch the pinned StackSpirit Engine sidecar
         run: node scripts/fetch-engine.mjs --target "$TARGET"
 

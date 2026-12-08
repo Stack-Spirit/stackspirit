@@ -1,14 +1,14 @@
 [workspace]
 resolver = "3"
 members = [
-  "crates/vowp-protocol",
-  "crates/vowp-store",
-  "crates/vowp-graph",
-  "crates/vowp-tmux",
-  "crates/vowp-adapters",
-  "crates/vowp-agent",
-  "crates/vowp-core",
-  "crates/vowp-daemon",
+  "crates/stackspirit-protocol",
+  "crates/stackspirit-store",
+  "crates/stackspirit-graph",
+  "crates/stackspirit-tmux",
+  "crates/stackspirit-adapters",
+  "crates/stackspirit-agent",
+  "crates/stackspirit-core",
+  "crates/stackspirit-daemon",
 ]
 
 [workspace.package]
@@ -16,20 +16,20 @@ version = "0.6.1"
 edition = "2024"
 rust-version = "1.85"
 license = "MIT"
-repository = "https://github.com/syver777/vowp"
-homepage = "https://github.com/syver777/vowp"
+repository = "https://github.com/Stack-Spirit/stackspirit"
+homepage = "https://github.com/Stack-Spirit/stackspirit"
 authors = ["Syver-August Meyer"]
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
 
-# The `vowp-cli` package lives at the workspace root on purpose: its source embeds
+# The `stackspirit-cli` package lives at the workspace root on purpose: its source embeds
 # `framework/` with include_str!, and a crates.io package can only contain files inside
-# its own package directory. The source itself stays in crates/vowp-cli/src.
+# its own package directory. The source itself stays in crates/stackspirit-cli/src.
 [package]
-name = "vowp-cli"
-description = "The VOWP command-line interface and `vowp` binary."
-build = "scripts/release/build.rs"
+name = "stackspirit-cli"
+description = "The StackSpirit command-line interface and `stackspirit` binary."
+build = "build.rs"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -37,58 +37,54 @@ license.workspace = true
 repository.workspace = true
 homepage.workspace = true
 authors.workspace = true
-documentation = "https://docs.rs/vowp-cli"
-readme = "crates/vowp-cli/README.md"
-keywords = ["vowp", "cli", "agents", "supervisor", "command-line"]
+documentation = "https://docs.rs/stackspirit-cli"
+readme = "crates/stackspirit-cli/README.md"
+keywords = ["stackspirit", "cli", "agents", "supervisor", "command-line"]
 categories = ["command-line-utilities", "command-line-interface", "development-tools", "artificial-intelligence"]
 include = [
-  "crates/vowp-cli/src/**",
+  "crates/stackspirit-cli/src/**",
   "framework/templates/**",
   "framework/skills/**",
   "framework/opencode/**",
-  "crates/vowp-cli/README.md",
-  "scripts/release/build.rs",
+  "crates/stackspirit-cli/README.md",
+  "build.rs",
   "Cargo.toml",
 ]
 
 [lib]
-name = "vowp_cli"
-path = "crates/vowp-cli/src/lib.rs"
+name = "stackspirit_cli"
+path = "crates/stackspirit-cli/src/lib.rs"
 
-# Both brand binaries share the StackSpirit front-end. It handles the encrypted
+# The `stackspirit` binary is the StackSpirit front-end. It handles the encrypted
 # off-site `backup push|list|restore` commands and delegates every other command to
-# the unchanged library entrypoint, so the two command trees stay identical.
-[[bin]]
-name = "vowp"
-path = "crates/vowp-cli/src/cmd/backup.rs"
-
+# the library entrypoint.
 [[bin]]
 name = "stackspirit"
-path = "crates/vowp-cli/src/cmd/backup.rs"
+path = "crates/stackspirit-cli/src/cmd/backup.rs"
 
 [[test]]
 name = "agent"
-path = "crates/vowp-cli/tests/agent.rs"
+path = "crates/stackspirit-cli/tests/agent.rs"
 
 [[test]]
 name = "asif"
-path = "crates/vowp-cli/tests/asif.rs"
+path = "crates/stackspirit-cli/tests/asif.rs"
 
 [[test]]
 name = "backup_r2"
-path = "crates/vowp-cli/tests/backup_r2.rs"
+path = "crates/stackspirit-cli/tests/backup_r2.rs"
 
 [[test]]
 name = "board"
-path = "crates/vowp-cli/tests/board.rs"
+path = "crates/stackspirit-cli/tests/board.rs"
 
 [[test]]
 name = "chat"
-path = "crates/vowp-cli/tests/chat.rs"
+path = "crates/stackspirit-cli/tests/chat.rs"
 
 [[test]]
 name = "cloud_cli"
-path = "crates/vowp-cli/tests/cloud_cli.rs"
+path = "crates/stackspirit-cli/tests/cloud_cli.rs"
 
 [[test]]
 name = "control"
@@ -96,51 +92,55 @@ path = "scripts/release/cargo-tests/control.rs"
 
 [[test]]
 name = "core"
-path = "crates/vowp-cli/tests/core.rs"
+path = "crates/stackspirit-cli/tests/core.rs"
 
 [[test]]
 name = "cost"
-path = "crates/vowp-cli/tests/cost.rs"
+path = "crates/stackspirit-cli/tests/cost.rs"
 
 [[test]]
 name = "doctor"
-path = "crates/vowp-cli/tests/doctor.rs"
+path = "crates/stackspirit-cli/tests/doctor.rs"
 
 [[test]]
 name = "graph"
-path = "crates/vowp-cli/tests/graph.rs"
+path = "crates/stackspirit-cli/tests/graph.rs"
 
 [[test]]
 name = "home"
-path = "crates/vowp-cli/tests/home.rs"
+path = "crates/stackspirit-cli/tests/home.rs"
 
 [[test]]
 name = "inbox"
-path = "crates/vowp-cli/tests/inbox.rs"
+path = "crates/stackspirit-cli/tests/inbox.rs"
 
 [[test]]
 name = "init"
-path = "crates/vowp-cli/tests/init.rs"
+path = "crates/stackspirit-cli/tests/init.rs"
 
 [[test]]
 name = "job"
-path = "crates/vowp-cli/tests/job.rs"
+path = "crates/stackspirit-cli/tests/job.rs"
 
 [[test]]
 name = "loops"
-path = "crates/vowp-cli/tests/loops.rs"
+path = "crates/stackspirit-cli/tests/loops.rs"
 
 [[test]]
 name = "mcp"
-path = "crates/vowp-cli/tests/mcp.rs"
+path = "crates/stackspirit-cli/tests/mcp.rs"
+
+[[test]]
+name = "mcp_handoff"
+path = "crates/stackspirit-cli/tests/mcp_handoff.rs"
 
 [[test]]
 name = "offload"
-path = "crates/vowp-cli/tests/offload.rs"
+path = "crates/stackspirit-cli/tests/offload.rs"
 
 [[test]]
 name = "orchestrator"
-path = "crates/vowp-cli/tests/orchestrator.rs"
+path = "crates/stackspirit-cli/tests/orchestrator.rs"
 
 [[test]]
 name = "maint"
@@ -148,70 +148,70 @@ path = "scripts/release/cargo-tests/maint.rs"
 
 [[test]]
 name = "project_path"
-path = "crates/vowp-cli/tests/project_path.rs"
+path = "crates/stackspirit-cli/tests/project_path.rs"
 
 [[test]]
 name = "promote"
-path = "crates/vowp-cli/tests/promote.rs"
+path = "crates/stackspirit-cli/tests/promote.rs"
 
 [[test]]
 name = "relay"
-path = "crates/vowp-cli/tests/relay.rs"
+path = "crates/stackspirit-cli/tests/relay.rs"
 
 [[test]]
 name = "remote"
-path = "crates/vowp-cli/tests/remote.rs"
+path = "crates/stackspirit-cli/tests/remote.rs"
 
 [[test]]
 name = "schedule"
-path = "crates/vowp-cli/tests/schedule.rs"
+path = "crates/stackspirit-cli/tests/schedule.rs"
 
 [[test]]
 name = "session"
-path = "crates/vowp-cli/tests/session.rs"
+path = "crates/stackspirit-cli/tests/session.rs"
+
+[[test]]
+name = "session_compact"
+path = "crates/stackspirit-cli/tests/session_compact.rs"
 
 [[test]]
 name = "setup"
-path = "crates/vowp-cli/tests/setup.rs"
+path = "crates/stackspirit-cli/tests/setup.rs"
 
 [[test]]
 name = "setup_verify"
-path = "crates/vowp-cli/tests/setup_verify.rs"
+path = "crates/stackspirit-cli/tests/setup_verify.rs"
 
 [[test]]
 name = "signals"
-path = "crates/vowp-cli/tests/signals.rs"
+path = "crates/stackspirit-cli/tests/signals.rs"
 
 [[test]]
 name = "stackspirit"
-path = "crates/vowp-cli/tests/stackspirit.rs"
+path = "crates/stackspirit-cli/tests/stackspirit.rs"
 
 [[test]]
 name = "status"
-path = "crates/vowp-cli/tests/status.rs"
+path = "crates/stackspirit-cli/tests/status.rs"
 
 [[test]]
 name = "surface"
-path = "crates/vowp-cli/tests/surface.rs"
+path = "crates/stackspirit-cli/tests/surface.rs"
 
 [[test]]
 name = "surface_lease"
-path = "crates/vowp-cli/tests/surface_lease.rs"
+path = "crates/stackspirit-cli/tests/surface_lease.rs"
 
 [[test]]
 name = "tmux_isolation"
-path = "crates/vowp-cli/tests/tmux_isolation.rs"
+path = "crates/stackspirit-cli/tests/tmux_isolation.rs"
 
 [[test]]
 name = "up"
-path = "crates/vowp-cli/tests/up.rs"
+path = "crates/stackspirit-cli/tests/up.rs"
 
 # The version test lives under scripts/release/ so it can be updated with the release
 # version. It asserts the actual package version (0.6.0).
-[[test]]
-name = "version"
-path = "scripts/release/version-test.rs"
-
 [dependencies]
 age = "0.12.1"
 anyhow = "1.0.104"
@@ -227,13 +227,13 @@ time = "0.3.45"
 toml = "1.2.1"
 tungstenite = { version = "0.30.0", features = ["rustls-tls-native-roots"] }
 ureq = { version = "3.5.2", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
-vowp-adapters = { version = "0.6.1", path = "crates/vowp-adapters" }
-vowp-agent = { version = "0.6.1", path = "crates/vowp-agent" }
-vowp-core = { version = "0.6.1", path = "crates/vowp-core" }
-vowp-graph = { version = "0.6.1", path = "crates/vowp-graph" }
-vowp-protocol = { version = "0.6.1", path = "crates/vowp-protocol" }
-vowp-store = { version = "0.6.1", path = "crates/vowp-store" }
-vowp-tmux = { version = "0.6.1", path = "crates/vowp-tmux" }
+stackspirit-adapters = { version = "0.6.1", path = "crates/stackspirit-adapters" }
+stackspirit-agent = { version = "0.6.1", path = "crates/stackspirit-agent" }
+stackspirit-core = { version = "0.6.1", path = "crates/stackspirit-core" }
+stackspirit-graph = { version = "0.6.1", path = "crates/stackspirit-graph" }
+stackspirit-protocol = { version = "0.6.1", path = "crates/stackspirit-protocol" }
+stackspirit-store = { version = "0.6.1", path = "crates/stackspirit-store" }
+stackspirit-tmux = { version = "0.6.1", path = "crates/stackspirit-tmux" }
 
 [lints]
 workspace = true

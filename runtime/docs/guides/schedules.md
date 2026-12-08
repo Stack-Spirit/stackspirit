@@ -3,7 +3,7 @@
 A schedule fires an action on a cron expression or a fixed interval: create a job from a template,
 trigger a loop (for example the planner), or run a command. Schedules are rows in the database, so
 `stackspirit schedule ls` shows their last and next run, and you can pause one without editing
-`vowp.toml`.
+`stackspirit.toml`.
 
 > **Status: current.** The schedule engine, `stackspirit doctor` validation and the `stackspirit schedule` commands
 > are implemented. Schedules are per project; with several projects on the home, select a checkout,
@@ -31,7 +31,7 @@ Options:
 | Flag | Meaning |
 |---|---|
 | `--name <name>` | Stable schedule name; unique per project. |
-| `--tz <UTC\|+HH:MM>` | Evaluation timezone. VOWP supports `UTC` and fixed offsets only. |
+| `--tz <UTC\|+HH:MM>` | Evaluation timezone. StackSpirit supports `UTC` and fixed offsets only. |
 | `--missed run_once\|skip` | What to do when a run was missed while the machine was down. |
 | `--template-file <path>` | `NewJob` JSON for `job-template`. |
 
@@ -51,7 +51,7 @@ stackspirit schedule rm daily-backup
 `ls` prints `NAME SPEC ACTION STATE LAST NEXT STATUS`; `--all` adds every project's rows on the home.
 A paused schedule keeps its row and next-run calculation but does not fire. `rm` deletes it.
 
-## Or declare schedules in `vowp.toml`
+## Or declare schedules in `stackspirit.toml`
 
 The same schedules can be committed with the project:
 
@@ -66,7 +66,7 @@ action = { kind = "loop", loop_name = "l4-planner" }
 [[schedules]]
 name = "daily-backup"
 cron = "0 1 * * *"
-action = { kind = "command", argv = ["vowp", "backup"], timeout_secs = 600 }
+action = { kind = "command", argv = ["stackspirit", "backup"], timeout_secs = 600 }
 ```
 
 Validation follows the same rules: exactly one of `cron` or `every`, a 5-field cron, an interval of at
@@ -74,7 +74,7 @@ least 60 seconds, `tz` as `UTC` or `±HH:MM`, and unique names. The full cron pa
 `stackspirit schedule add` and at supervisor startup; a string that has five fields but is not a
 valid expression is a configuration error there.
 
-`vowp init` writes `schedules = []`, so it installs **no** schedules. Entries declared in `vowp.toml` are
+`stackspirit init` writes `schedules = []`, so it installs **no** schedules. Entries declared in `stackspirit.toml` are
 created active when the supervisor loads them; pause one with `stackspirit schedule pause`. The
 planner heartbeat is not a schedule; it is L4's own 30-minute heartbeat.
 
@@ -101,7 +101,7 @@ all missed occurrences collapse into the one run.
 [[schedules]]
 name = "daily-backup"
 cron = "0 1 * * *"
-action = { kind = "command", argv = ["vowp", "backup"], timeout_secs = 600 }
+action = { kind = "command", argv = ["stackspirit", "backup"], timeout_secs = 600 }
 ```
 
 **Weekday planner heartbeat.** L4 already has a heartbeat, but an explicit morning trigger is useful

@@ -52,7 +52,7 @@ commands are marked **proposed**; they do not exist yet.
 
 ### 1.1 One lease row per session
 
-The store table is `leases` in `crates/vowp-store/src/schema/global.sql`:
+The store table is `leases` in `crates/stackspirit-store/src/schema/global.sql`:
 
 ```sql
 CREATE TABLE leases (
@@ -69,18 +69,18 @@ CREATE TABLE leases (
 ```
 
 `session_id` is the primary key, so a session has at most one lease. `Store::take_lease` in
-`crates/vowp-store/src/repo_surfaces.rs` replaces it with one `INSERT ... ON CONFLICT(session_id) DO
+`crates/stackspirit-store/src/repo_surfaces.rs` replaces it with one `INSERT ... ON CONFLICT(session_id) DO
 UPDATE` inside a `BEGIN IMMEDIATE` transaction. The protocol type is `Lease` in
-`crates/vowp-protocol/src/surface.rs`; its `token` field carries the stored hash when read back
+`crates/stackspirit-protocol/src/surface.rs`; its `token` field carries the stored hash when read back
 (`lease_from_row`), and the plaintext appears only in a one-time grant. `hash_lease_token` is the
 SHA-256 helper.
 
 A lease is live while its heartbeat is younger than `STALE_AFTER` (60 seconds) and heartbeats every
 `HEARTBEAT_INTERVAL` (5 seconds); both constants and `is_live`/`is_stale` live in
-`crates/vowp-core/src/surface/lease.rs`. `sweep_leases` deletes leases older than 60 seconds and is
-called from `fleet::node_tick` in `crates/vowp-core/src/fleet/mod.rs`.
+`crates/stackspirit-core/src/surface/lease.rs`. `sweep_leases` deletes leases older than 60 seconds and is
+called from `fleet::node_tick` in `crates/stackspirit-core/src/fleet/mod.rs`.
 
-Takeover is one path: `takeover_inner` in `crates/vowp-core/src/surface/takeover.rs` writes the new
+Takeover is one path: `takeover_inner` in `crates/stackspirit-core/src/surface/takeover.rs` writes the new
 `Lease`, drains the old turn for `TAKEOVER_DRAIN_SECS` (5 seconds), calls `SessionService::switch` with
 `SwitchReason::Takeover` when the session already has an executor, writes the capsule and then appends
 the `note` event. A stale lease can be replaced without asking; a live lease needs
@@ -94,12 +94,12 @@ writer compares its token with the row on every line/heartbeat (`revocation_ack_
 
 | Path | Code | Lease shape |
 |---|---|---|
-| `vowp session lease --acquire` | `crates/vowp-cli/src/cmd/lease.rs` | `LeaseGuard::acquire`, one-shot token |
-| `vowp chat` | `crates/vowp-cli/src/chat/mod.rs` and `LeaseGuard` | live guard with heartbeat thread |
-| home orchestrator host | `crates/vowp-core/src/surface/orchestrator.rs` (`create`, `resume`, `keep_alive`) | `LeaseGuard` then a detached `__keepalive` process |
-| paired local surface | `crates/vowp-core/src/agent/gateway.rs` (`SurfaceAttach`, `LeaseAcquire`) and `acquire_agent_lease` | `LeaseGrant`/`LeaseRevoked` over `vowp-agent/1` |
-| offloaded worker run | `crates/vowp-core/src/agent/dispatch.rs` (`issue_run_lease`) | `SurfaceKind::Agent`, `surface_id: None`, holder `agent`, `RUN_LEASE_TTL` 600 s |
-| remote executor turn | `crates/vowp-core/src/session/remote.rs` (`begin_turn`, `ingest`) | token carried in `TurnGrant`/`RemoteLine::Hello` |
+| `vowp session lease --acquire` | `crates/stackspirit-cli/src/cmd/lease.rs` | `LeaseGuard::acquire`, one-shot token |
+| `vowp chat` | `crates/stackspirit-cli/src/chat/mod.rs` and `LeaseGuard` | live guard with heartbeat thread |
+| home orchestrator host | `crates/stackspirit-core/src/surface/orchestrator.rs` (`create`, `resume`, `keep_alive`) | `LeaseGuard` then a detached `__keepalive` process |
+| paired local surface | `crates/stackspirit-core/src/agent/gateway.rs` (`SurfaceAttach`, `LeaseAcquire`) and `acquire_agent_lease` | `LeaseGrant`/`LeaseRevoked` over `vowp-agent/1` |
+| offloaded worker run | `crates/stackspirit-core/src/agent/dispatch.rs` (`issue_run_lease`) | `SurfaceKind::Agent`, `surface_id: None`, holder `agent`, `RUN_LEASE_TTL` 600 s |
+| remote executor turn | `crates/stackspirit-core/src/session/remote.rs` (`begin_turn`, `ingest`) | token carried in `TurnGrant`/`RemoteLine::Hello` |
 
 The lease is per **session**, not per run. A run fence (`RunLost`, assignment epoch) is a separate
 mechanism; `docs/design/v0.4/local-orchestrator.md` §4.4 states this explicitly.
@@ -125,7 +125,7 @@ They do not require a live heartbeat when the stored token still matches. `check
 
 ### 1.3 `SurfaceKind` today
 
-`SurfaceKind` in `crates/vowp-protocol/src/surface.rs` has seven variants:
+`SurfaceKind` in `crates/stackspirit-protocol/src/surface.rs` has seven variants:
 
 | Wire | Store | Meaning |
 |---|---|---|
@@ -144,7 +144,7 @@ surface row) or indistinguishable from the opencode app host.
 
 ### 1.4 What `active_surface` means today
 
-`SessionSurfaceCard` in `crates/vowp-protocol/src/snapshot.rs` has:
+`SessionSurfaceCard` in `crates/stackspirit-protocol/src/snapshot.rs` has:
 
 ```rust
 pub active_surface: Option<SurfaceRef>,
@@ -154,7 +154,7 @@ with the doc comment "The surface that holds the lease, when one is live." `Surf
 lease reference with a **non-optional** `surface_id`, kind, holder, node, `acquired_at` and
 `heartbeat_at`.
 
-The implementation does not fill it. `session_cards` in `crates/vowp-core/src/fleet/mod.rs` maps every
+The implementation does not fill it. `session_cards` in `crates/stackspirit-core/src/fleet/mod.rs` maps every
 session with `active_surface: None`. `docs/concepts/home-and-surfaces.md` says the field is reserved
 and always `null` in this build. `docs/design/v0.2/home-and-surfaces.md` §5.3 already intended it to
 come from a lease whose heartbeat is younger than 60 seconds, but that part was not implemented.
@@ -166,9 +166,9 @@ Two consequences:
 - A job run lease has `surface_id: None`, so it cannot be represented by `SurfaceRef` even if the
   snapshot builder were filled in.
 
-`vowp fleet status` (`crates/vowp-cli/src/cmd/fleet.rs`, `print_status`) prints the supervisor, project
+`vowp fleet status` (`crates/stackspirit-cli/src/cmd/fleet.rs`, `print_status`) prints the supervisor, project
 summary, capacity, limits and inbox count. It does not print sessions or owners. `--json` wraps the
-whole `Snapshot` in `FleetStatus` (`crates/vowp-protocol/src/ops.rs`), so it carries the same
+whole `Snapshot` in `FleetStatus` (`crates/stackspirit-protocol/src/ops.rs`), so it carries the same
 `active_surface: null`.
 
 ### 1.5 Exactly where a direct-engine client escapes the lease
@@ -177,9 +177,9 @@ This is the concrete path that motivates the slice. A desktop UI (for example th
 in `scope.md`) is not doing anything exotic: it follows the official endpoint document.
 
 1. **The endpoint hands out the engine credential.** `Orchestrator::endpoint` in
-   `crates/vowp-core/src/surface/orchestrator.rs` returns `OrchestratorEndpoint` with `url` and `auth`
+   `crates/stackspirit-core/src/surface/orchestrator.rs` returns `OrchestratorEndpoint` with `url` and `auth`
    for a live home-hosted opencode host. `OpencodeHost::endpoint` in
-   `crates/vowp-core/src/surface/opencode_host.rs` reads opencode's private `service.json` (mode 0600)
+   `crates/stackspirit-core/src/surface/opencode_host.rs` reads opencode's private `service.json` (mode 0600)
    and builds `OrchestratorAuth` with the service Basic password. `vowp orchestrator endpoint` prints
    it; `vowp agent orchestrator endpoint` does the same on a node from that node's `service.json`.
 2. **The UI writes to the app's HTTP API, not to VOWP.** The UI uses `url` and `auth` directly. The
@@ -193,7 +193,7 @@ in `scope.md`) is not doing anything exotic: it follows the official endpoint do
    metadata `{"orchestrator": name}`. The UI has no surface row. `vowp session lease` therefore reports
    "opencode" while two clients are writing.
 4. **The mirror is a second, unguarded writer.** `mirror_from_host` in
-   `crates/vowp-core/src/surface/mirror.rs` reads the app transcript and appends directly to
+   `crates/stackspirit-core/src/surface/mirror.rs` reads the app transcript and appends directly to
    `SessionLog` with `SessionLog::append`; it never calls `check_lease`. `Orchestrator::mirror` calls it
    after `create`, `resume` and `resume_all`. Native-id dedupe (`native_events`) prevents duplicate
    mirror rows, not an unauthorised writer. A later mirror pass (`create`, `resume` or
@@ -354,7 +354,7 @@ The UI attaches and takes ownership through a **proposed** `vowp orchestrator at
    (creating the local node row if absent, as `Orchestrator::prepare_project` already does for a
    project-less orchestrator);
 3. issues a scoped surface token with `create_pending_surface`/`issue_surface_token`
-   (`crates/vowp-core/src/agent/pair.rs`) or a direct home-local equivalent;
+   (`crates/stackspirit-core/src/agent/pair.rs`) or a direct home-local equivalent;
 4. acquires the lease with `LeaseGuard::acquire`/`acquire_agent_lease` and the requested takeover
    mode;
 5. starts a small keeper for the lease, reusing the `KEEPALIVE`/`keeper.pid` pattern in
@@ -403,7 +403,7 @@ days) and never prints a token or password. `--json` already wraps the whole sna
 
 ### 2.5 Orchestrator endpoint document
 
-`OrchestratorEndpoint` in `crates/vowp-protocol/src/surface.rs` gains:
+`OrchestratorEndpoint` in `crates/stackspirit-protocol/src/surface.rs` gains:
 
 ```rust
 #[serde(default)]
@@ -542,21 +542,21 @@ job session while it runs; it may only take it over with an explicit takeover, w
 
 | Type | File | Change |
 |---|---|---|
-| `SurfaceKind` | `crates/vowp-protocol/src/surface.rs` | Add `DesktopUi` (`desktop_ui`/`desktop-ui`). |
-| `OwnershipMode`, `OwnershipState` | `crates/vowp-protocol/src/surface.rs` | New enums, `snake_case`. |
-| `SessionOwner` | `crates/vowp-protocol/src/surface.rs` | New read model; no token. |
-| `Lease` | `crates/vowp-protocol/src/surface.rs` | Unchanged: the store projection carries mode/epoch/expiry. |
-| `LeaseStatus` | `crates/vowp-protocol/src/surface.rs` | Add `mode`, `state`, `epoch`, `expires_at`; keep `token` only on `--acquire`. |
-| `SessionSurfaceCard` | `crates/vowp-protocol/src/snapshot.rs` | Add `owner: Option<SessionOwner>`; keep `active_surface` as-is. |
-| `OrchestratorEndpoint` | `crates/vowp-protocol/src/surface.rs` | Add `owner` and `access` with safe defaults. |
-| `EndpointAccess` | `crates/vowp-protocol/src/surface.rs` | New `owner`/`read_only` enum (proposed name). |
-| `OrchestratorAttach` | `crates/vowp-protocol/src/surface.rs` | New attach grant: surface id, one-time surface token (redacted `Debug`), owner, endpoint, expiry. |
-| `TakeoverReport` | `crates/vowp-protocol/src/surface.rs` | Unchanged; the post-takeover `SessionOwner` carries the new mode/epoch. |
-| `Snapshot` | `crates/vowp-protocol/src/snapshot.rs` | No new field beyond `sessions[].owner`; version stays `1` in the first release. |
-| `FleetStatus` | `crates/vowp-protocol/src/ops.rs` | No shape change; it embeds `Snapshot`. |
+| `SurfaceKind` | `crates/stackspirit-protocol/src/surface.rs` | Add `DesktopUi` (`desktop_ui`/`desktop-ui`). |
+| `OwnershipMode`, `OwnershipState` | `crates/stackspirit-protocol/src/surface.rs` | New enums, `snake_case`. |
+| `SessionOwner` | `crates/stackspirit-protocol/src/surface.rs` | New read model; no token. |
+| `Lease` | `crates/stackspirit-protocol/src/surface.rs` | Unchanged: the store projection carries mode/epoch/expiry. |
+| `LeaseStatus` | `crates/stackspirit-protocol/src/surface.rs` | Add `mode`, `state`, `epoch`, `expires_at`; keep `token` only on `--acquire`. |
+| `SessionSurfaceCard` | `crates/stackspirit-protocol/src/snapshot.rs` | Add `owner: Option<SessionOwner>`; keep `active_surface` as-is. |
+| `OrchestratorEndpoint` | `crates/stackspirit-protocol/src/surface.rs` | Add `owner` and `access` with safe defaults. |
+| `EndpointAccess` | `crates/stackspirit-protocol/src/surface.rs` | New `owner`/`read_only` enum (proposed name). |
+| `OrchestratorAttach` | `crates/stackspirit-protocol/src/surface.rs` | New attach grant: surface id, one-time surface token (redacted `Debug`), owner, endpoint, expiry. |
+| `TakeoverReport` | `crates/stackspirit-protocol/src/surface.rs` | Unchanged; the post-takeover `SessionOwner` carries the new mode/epoch. |
+| `Snapshot` | `crates/stackspirit-protocol/src/snapshot.rs` | No new field beyond `sessions[].owner`; version stays `1` in the first release. |
+| `FleetStatus` | `crates/stackspirit-protocol/src/ops.rs` | No shape change; it embeds `Snapshot`. |
 
 `SessionOwner` and `OrchestratorAttach` must be added to the `vowp schema` registry in
-`crates/vowp-protocol/src/schema.rs`; otherwise `docs/reference/generate.py` cannot see them.
+`crates/stackspirit-protocol/src/schema.rs`; otherwise `docs/reference/generate.py` cannot see them.
 
 ### 3.2 JSON schema pages
 
@@ -582,9 +582,9 @@ The generated pages are not a public compatibility promise by themselves; the wi
 
 ### 3.3 Store tables and migration
 
-`GLOBAL_SCHEMA_VERSION` is `7` in `crates/vowp-store/src/db.rs`; the next migration is v7 → v8.
+`GLOBAL_SCHEMA_VERSION` is `7` in `crates/stackspirit-store/src/db.rs`; the next migration is v7 → v8.
 
-- `crates/vowp-store/src/schema/global.sql`: update the `surfaces.kind` CHECK and the `leases`
+- `crates/stackspirit-store/src/schema/global.sql`: update the `surfaces.kind` CHECK and the `leases`
   definition. SQLite cannot alter a CHECK constraint with `ALTER TABLE`, so the v7 → v8 migration must
   **rebuild** `surfaces` and `leases` (create the new table, copy rows, drop the old, rename, recreate
   `leases_heartbeat` and `leases_expires`) while preserving the `surface_tokens` foreign key. Run
@@ -592,7 +592,7 @@ The generated pages are not a public compatibility promise by themselves; the wi
   references `surfaces(id)` with `ON DELETE CASCADE`, so a naive `DROP TABLE surfaces` would delete
   every token; disable foreign-key enforcement around the rebuild (outside the transaction, because
   the pragma is a no-op inside one), copy parent and child rows in order, and re-check before commit.
-- `crates/vowp-store/src/migrate.rs`: add `migrate_v07`, `migrate_v07_if_needed`, `V08_NEW_TABLES = []`,
+- `crates/stackspirit-store/src/migrate.rs`: add `migrate_v07`, `migrate_v07_if_needed`, `V08_NEW_TABLES = []`,
   and the v7 source validation. Copy `surfaces`, `surface_tokens` and `leases`; keep every row and
   every id. Write the backup first (`pre-0.8-<ms>.db`).
 - Existing rows:
@@ -639,7 +639,7 @@ format is unchanged.
 - **`Lease` is unchanged.** The new mode/epoch/expiry data lives in the lease row and the
   `SessionOwner` projection, so every existing `Lease` constructor and `Lease` JSON document stays
   source-compatible. `LeaseStatus` gains fields with serde defaults; old JSON documents still parse.
-- **No new `PROTOCOL_VERSION` bump.** `PROTOCOL_VERSION` (`crates/vowp-protocol/src/lib.rs`) is for
+- **No new `PROTOCOL_VERSION` bump.** `PROTOCOL_VERSION` (`crates/stackspirit-protocol/src/lib.rs`) is for
   incompatible wire shapes; this change is additive on the read side and unchanged on the agent wire.
   A node-side proxy that needs new agent frames would be a separate `vowp-agent/2` decision.
 
@@ -719,8 +719,8 @@ read-only surface.
 ## 5. Implementation slices
 
 Four jobs. Slice 1 is deliberately broad because the ownership record, the wire enum and the read
-model are one compile unit: `SurfaceKind` has exhaustive matches in `vowp-store`, `vowp-core` and
-`vowp-cli`, and `LeaseStatus`/`SessionSurfaceCard` have constructors. A protocol-only or store-only
+model are one compile unit: `SurfaceKind` has exhaustive matches in `stackspirit-store`, `stackspirit-core` and
+`stackspirit-cli`, and `LeaseStatus`/`SessionSurfaceCard` have constructors. A protocol-only or store-only
 job would leave the workspace uncompilable. Slices 2 and 3 are independent after slice 1 and can run
 in parallel; slice 4 is documentation.
 
@@ -737,8 +737,8 @@ is an index; it is refreshed by the last slice that adds a type. Treat the gener
 artifact, not a code-ownership boundary.
 
 One sequential overlap is unavoidable: the endpoint shape lives in the same protocol file as the
-ownership types. Slice 1 and slice 2 both touch `crates/vowp-protocol/src/surface.rs`,
-`crates/vowp-protocol/tests/surface.rs`, `crates/vowp-protocol/src/schema.rs` and the generated schema
+ownership types. Slice 1 and slice 2 both touch `crates/stackspirit-protocol/src/surface.rs`,
+`crates/stackspirit-protocol/tests/surface.rs`, `crates/stackspirit-protocol/src/schema.rs` and the generated schema
 index. Run slice 1 before slice 2; never run them concurrently. Slices 2 and 3 are disjoint from each
 other and may run in parallel after slice 1.
 
@@ -748,38 +748,38 @@ other and may run in parallel after slice 1.
 
 **Owns**
 
-- `crates/vowp-protocol/src/surface.rs`
-- `crates/vowp-protocol/src/snapshot.rs`
-- `crates/vowp-protocol/src/schema.rs`
-- `crates/vowp-protocol/tests/surface.rs`
-- `crates/vowp-protocol/tests/snapshot.rs`
-- `crates/vowp-protocol/tests/schema.rs`
-- `crates/vowp-store/src/schema/global.sql`
-- `crates/vowp-store/src/db.rs`
-- `crates/vowp-store/src/migrate.rs`
-- `crates/vowp-store/src/repo_surfaces.rs`
-- `crates/vowp-store/tests/agent.rs`
-- `crates/vowp-store/tests/migration.rs`
-- `crates/vowp-store/tests/schema_enums.rs`
-- `crates/vowp-core/src/surface/lease.rs`
-- `crates/vowp-core/src/surface/takeover.rs`
-- `crates/vowp-core/src/surface/mirror.rs`
-- `crates/vowp-core/src/surface/mcp.rs`
-- `crates/vowp-core/src/session/service.rs`
-- `crates/vowp-core/src/session/remote.rs`
-- `crates/vowp-core/src/fleet/mod.rs`
-- `crates/vowp-core/tests/surface_lease.rs`
-- `crates/vowp-core/tests/mirror.rs`
-- `crates/vowp-core/tests/remote_exec.rs`
-- `crates/vowp-core/tests/fleet_snapshot.rs`
-- `crates/vowp-cli/src/cmd/lease.rs`
-- `crates/vowp-cli/src/cmd/fleet.rs`
-- `crates/vowp-cli/src/cmd/session.rs`
-- `crates/vowp-cli/src/chat/mod.rs`
-- `crates/vowp-cli/src/mcp/backend.rs`
-- `crates/vowp-cli/tests/session.rs`
-- `crates/vowp-cli/tests/status.rs`
-- `crates/vowp-cli/tests/mcp.rs`
+- `crates/stackspirit-protocol/src/surface.rs`
+- `crates/stackspirit-protocol/src/snapshot.rs`
+- `crates/stackspirit-protocol/src/schema.rs`
+- `crates/stackspirit-protocol/tests/surface.rs`
+- `crates/stackspirit-protocol/tests/snapshot.rs`
+- `crates/stackspirit-protocol/tests/schema.rs`
+- `crates/stackspirit-store/src/schema/global.sql`
+- `crates/stackspirit-store/src/db.rs`
+- `crates/stackspirit-store/src/migrate.rs`
+- `crates/stackspirit-store/src/repo_surfaces.rs`
+- `crates/stackspirit-store/tests/agent.rs`
+- `crates/stackspirit-store/tests/migration.rs`
+- `crates/stackspirit-store/tests/schema_enums.rs`
+- `crates/stackspirit-core/src/surface/lease.rs`
+- `crates/stackspirit-core/src/surface/takeover.rs`
+- `crates/stackspirit-core/src/surface/mirror.rs`
+- `crates/stackspirit-core/src/surface/mcp.rs`
+- `crates/stackspirit-core/src/session/service.rs`
+- `crates/stackspirit-core/src/session/remote.rs`
+- `crates/stackspirit-core/src/fleet/mod.rs`
+- `crates/stackspirit-core/tests/surface_lease.rs`
+- `crates/stackspirit-core/tests/mirror.rs`
+- `crates/stackspirit-core/tests/remote_exec.rs`
+- `crates/stackspirit-core/tests/fleet_snapshot.rs`
+- `crates/stackspirit-cli/src/cmd/lease.rs`
+- `crates/stackspirit-cli/src/cmd/fleet.rs`
+- `crates/stackspirit-cli/src/cmd/session.rs`
+- `crates/stackspirit-cli/src/chat/mod.rs`
+- `crates/stackspirit-cli/src/mcp/backend.rs`
+- `crates/stackspirit-cli/tests/session.rs`
+- `crates/stackspirit-cli/tests/status.rs`
+- `crates/stackspirit-cli/tests/mcp.rs`
 - `docs/reference/schema/session-owner.md`
 - `docs/reference/schema/ownership-mode.md`
 - `docs/reference/schema/ownership-state.md`
@@ -837,7 +837,7 @@ view.
 - `schema_export_covers_lease_session_owner_and_session_card`
 
 **Evidence:** `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`,
-`cargo test -p vowp-protocol -p vowp-store -p vowp-core -p vowp-cli` (or the equivalent per-target
+`cargo test -p stackspirit-protocol -p stackspirit-store -p stackspirit-core -p stackspirit-cli` (or the equivalent per-target
 commands), `python3 docs/reference/generate.py --check`, `python3 docs/reference/check-reference.py`.
 The migration tests build real v7 temporary homes; no test touches the real `~/.vowp` or the network.
 
@@ -857,23 +857,23 @@ The proxy and keeper items in the lists below are the deferred part.
 
 **Owns**
 
-- `crates/vowp-protocol/src/surface.rs` (endpoint types; sequential after slice 1)
-- `crates/vowp-protocol/src/schema.rs` (endpoint schemas; sequential after slice 1)
-- `crates/vowp-protocol/tests/surface.rs` (endpoint constructors; sequential after slice 1)
-- `crates/vowp-core/src/surface/orchestrator.rs`
-- `crates/vowp-core/src/surface/opencode_host.rs`
-- `crates/vowp-core/src/surface/mod.rs`
-- `crates/vowp-core/src/surface/engine_proxy.rs` (new)
-- `crates/vowp-core/tests/orchestrator_endpoint.rs`
-- `crates/vowp-core/tests/engine_proxy.rs` (new)
-- `crates/vowp-agent/src/orchestrator.rs`
-- `crates/vowp-agent/tests/orchestrator.rs`
-- `crates/vowp-cli/src/cmd/orchestrator.rs`
-- `crates/vowp-cli/src/cmd/agent.rs`
-- `crates/vowp-cli/src/cli.rs`
-- `crates/vowp-cli/src/cmd/mod.rs`
-- `crates/vowp-cli/tests/orchestrator.rs`
-- `crates/vowp-cli/tests/agent.rs`
+- `crates/stackspirit-protocol/src/surface.rs` (endpoint types; sequential after slice 1)
+- `crates/stackspirit-protocol/src/schema.rs` (endpoint schemas; sequential after slice 1)
+- `crates/stackspirit-protocol/tests/surface.rs` (endpoint constructors; sequential after slice 1)
+- `crates/stackspirit-core/src/surface/orchestrator.rs`
+- `crates/stackspirit-core/src/surface/opencode_host.rs`
+- `crates/stackspirit-core/src/surface/mod.rs`
+- `crates/stackspirit-core/src/surface/engine_proxy.rs` (new)
+- `crates/stackspirit-core/tests/orchestrator_endpoint.rs`
+- `crates/stackspirit-core/tests/engine_proxy.rs` (new)
+- `crates/stackspirit-agent/src/orchestrator.rs`
+- `crates/stackspirit-agent/tests/orchestrator.rs`
+- `crates/stackspirit-cli/src/cmd/orchestrator.rs`
+- `crates/stackspirit-cli/src/cmd/agent.rs`
+- `crates/stackspirit-cli/src/cli.rs`
+- `crates/stackspirit-cli/src/cmd/mod.rs`
+- `crates/stackspirit-cli/tests/orchestrator.rs`
+- `crates/stackspirit-cli/tests/agent.rs`
 - `docs/reference/schema/orchestrator-endpoint.md`
 - `docs/reference/schema/orchestrator-auth.md`
 - `docs/reference/schema/orchestrator-attach.md`
@@ -902,8 +902,8 @@ stopped, node-hosted and corrupt-service cases path-free and password-free.
 - `agent_endpoint_reports_read_only_without_a_home_owner_view`
 - `orchestrator_attach_debug_redacts_the_surface_token`
 
-**Evidence:** `cargo test -p vowp-core --test orchestrator_endpoint --test engine_proxy`,
-`cargo test -p vowp-agent --test orchestrator`, `cargo test -p vowp-cli --test orchestrator
+**Evidence:** `cargo test -p stackspirit-core --test orchestrator_endpoint --test engine_proxy`,
+`cargo test -p stackspirit-agent --test orchestrator`, `cargo test -p stackspirit-cli --test orchestrator
 --test agent`. Proxy tests use a fake upstream HTTP server on `127.0.0.1:0`; no real opencode,
 network, app or `~/.vowp`.
 
@@ -913,13 +913,13 @@ network, app or `~/.vowp`.
 
 **Owns**
 
-- `crates/vowp-core/src/agent/gateway.rs`
-- `crates/vowp-core/src/agent/dispatch.rs`
-- `crates/vowp-core/src/agent/result.rs`
-- `crates/vowp-core/tests/agent.rs`
-- `crates/vowp-core/tests/offload_dispatch.rs`
-- `crates/vowp-core/tests/offload_e2e.rs`
-- `crates/vowp-core/tests/offload_result.rs`
+- `crates/stackspirit-core/src/agent/gateway.rs`
+- `crates/stackspirit-core/src/agent/dispatch.rs`
+- `crates/stackspirit-core/src/agent/result.rs`
+- `crates/stackspirit-core/tests/agent.rs`
+- `crates/stackspirit-core/tests/offload_dispatch.rs`
+- `crates/stackspirit-core/tests/offload_e2e.rs`
+- `crates/stackspirit-core/tests/offload_result.rs`
 
 **Work:** write job mode and an expiry in `issue_run_lease`; renew the job ownership from `RunState`,
 accepted remote lines and assignment activity; exclude job rows from the interactive 60 s sweep; fence expired assignments
@@ -938,7 +938,7 @@ on accepted result, reject, cancel and lost; keep the run fence separate from th
 - `accepted_result_releases_the_job_owner`
 - `a_late_run_frame_after_expiry_is_fenced`
 
-**Evidence:** `cargo test -p vowp-core --test agent --test offload_dispatch --test offload_e2e
+**Evidence:** `cargo test -p stackspirit-core --test agent --test offload_dispatch --test offload_e2e
 --test offload_result`.
 
 ### Slice 4 — Operator and design documentation
@@ -1037,32 +1037,65 @@ v0.5.1 slice status; regenerate the CLI page; do not claim hard node enforcement
 
 ## Appendix B — References
 
-- `crates/vowp-protocol/src/surface.rs` — `SurfaceKind`, `Lease`, `LeaseStatus`, `TakeoverReport`,
+- `crates/stackspirit-protocol/src/surface.rs` — `SurfaceKind`, `Lease`, `LeaseStatus`, `TakeoverReport`,
   `OrchestratorEndpoint`, `OrchestratorAuth`.
-- `crates/vowp-protocol/src/snapshot.rs` — `SessionSurfaceCard`, `Snapshot`.
-- `crates/vowp-protocol/src/ops.rs` — `FleetStatus`.
-- `crates/vowp-store/src/schema/global.sql` — `surfaces`, `leases`, `surface_tokens`.
-- `crates/vowp-store/src/repo_surfaces.rs` — `take_lease`, `heartbeat_lease`, `release_lease`,
+- `crates/stackspirit-protocol/src/snapshot.rs` — `SessionSurfaceCard`, `Snapshot`.
+- `crates/stackspirit-protocol/src/ops.rs` — `FleetStatus`.
+- `crates/stackspirit-store/src/schema/global.sql` — `surfaces`, `leases`, `surface_tokens`.
+- `crates/stackspirit-store/src/repo_surfaces.rs` — `take_lease`, `heartbeat_lease`, `release_lease`,
   `surface_kind_to_text`.
-- `crates/vowp-store/src/migrate.rs` — the v1 → v7 migrations and `migrate_v06` pattern.
-- `crates/vowp-core/src/surface/lease.rs` — `LeaseGuard`, `check_lease`, `check_lease_with`,
+- `crates/stackspirit-store/src/migrate.rs` — the v1 → v7 migrations and `migrate_v06` pattern.
+- `crates/stackspirit-core/src/surface/lease.rs` — `LeaseGuard`, `check_lease`, `check_lease_with`,
   `revocation_ack_for`, `sweep_leases`, `HEARTBEAT_INTERVAL`, `STALE_AFTER`.
-- `crates/vowp-core/src/surface/takeover.rs` — `takeover_inner`, `TAKEOVER_DRAIN_SECS`.
-- `crates/vowp-core/src/surface/mirror.rs` — `mirror_from_host`, `MirrorCursor`.
-- `crates/vowp-core/src/surface/orchestrator.rs` — `endpoint`, `surface`, `keep_alive`,
+- `crates/stackspirit-core/src/surface/takeover.rs` — `takeover_inner`, `TAKEOVER_DRAIN_SECS`.
+- `crates/stackspirit-core/src/surface/mirror.rs` — `mirror_from_host`, `MirrorCursor`.
+- `crates/stackspirit-core/src/surface/orchestrator.rs` — `endpoint`, `surface`, `keep_alive`,
   `KEEPER_PID_FILE`.
-- `crates/vowp-core/src/surface/opencode_host.rs` — `endpoint`, `HttpClient`, `start_event_listener`.
-- `crates/vowp-core/src/agent/gateway.rs` — `active_surface`, `verify_surface_writer`,
+- `crates/stackspirit-core/src/surface/opencode_host.rs` — `endpoint`, `HttpClient`, `start_event_listener`.
+- `crates/stackspirit-core/src/agent/gateway.rs` — `active_surface`, `verify_surface_writer`,
   `handle_surface_attach`, `handle_surface_tool_call`.
-- `crates/vowp-core/src/agent/dispatch.rs` — `issue_run_lease`, `release_run_lease`, `sweep_expired`,
+- `crates/stackspirit-core/src/agent/dispatch.rs` — `issue_run_lease`, `release_run_lease`, `sweep_expired`,
   `resume_assignment`, `disconnect_node`, `lose`, `RUN_LEASE_TTL`.
-- `crates/vowp-core/src/agent/result.rs` — result and lease release.
-- `crates/vowp-core/src/fleet/mod.rs` — `session_cards`, `node_tick`.
-- `crates/vowp-cli/src/cmd/lease.rs` — `session lease`, `session takeover`.
-- `crates/vowp-cli/src/cmd/fleet.rs` — `fleet status`.
-- `crates/vowp-cli/src/mcp/backend.rs` — `lease_gate`, `lease_gate_optional`.
-- `crates/vowp-agent/src/bridge.rs` — the lease-aware local opencode bridge and `note_lease_lost`.
-- `crates/vowp-agent/src/orchestrator.rs` — the node-side endpoint document.
+- `crates/stackspirit-core/src/agent/result.rs` — result and lease release.
+- `crates/stackspirit-core/src/fleet/mod.rs` — `session_cards`, `node_tick`.
+- `crates/stackspirit-cli/src/cmd/lease.rs` — `session lease`, `session takeover`.
+- `crates/stackspirit-cli/src/cmd/fleet.rs` — `fleet status`.
+- `crates/stackspirit-cli/src/mcp/backend.rs` — `lease_gate`, `lease_gate_optional`.
+- `crates/stackspirit-agent/src/bridge.rs` — the lease-aware local opencode bridge and `note_lease_lost`.
+- `crates/stackspirit-agent/src/orchestrator.rs` — the node-side endpoint document.
 - `docs/design/v0.5/orchestrator-endpoint.md` — the current endpoint contract.
 - `docs/design/v0.4/local-orchestrator.md` §4.4 — leases, run fences and disconnect behavior.
 - `docs/concepts/home-and-surfaces.md` — current operator-facing lease rules.
+
+
+## ss-272 addendum: persisted activity, no release on close (2026-12-01)
+
+Two owner rules supersede the "clean release/stop" rows above.
+
+1. **Ownership changes only on another surface's takeover or an explicit Release.** Closing the
+   desktop app, a CLI attach (EOF or SIGTERM), a dropped SSH session, an agent shutdown or a crash
+   never releases. The `leases` row (and the `surfaces` row) stays; the owner reads
+   `state: stale` once heartbeats stop for 60 s and `active` again when the same surface
+   heartbeats. A stale owner is replaced by any takeover without the "another writer is live"
+   confirmation (`takeover_confirmation` returns `NotNeeded` for a stale owner).
+   The explicit paths are `stackspirit orchestrator release <name>` (home), `stackspirit agent
+   orchestrator release <name>` (node agent) and the app's Release button, which runs the former
+   after closing its attach child. No shutdown path sends `OwnerRelease` or calls `release_lease`.
+2. **Activity is separate from ownership and stored.** `leases.activity` (`idle` | `working` |
+   `waiting`, default `idle`) and `leases.activity_at` are written with the heartbeat
+   (`AgentFrame::OwnerHeartbeat.activity`, `OwnerPublish.activity`, both defaulting to `idle` for an
+   older agent). The attach child reads `activity <word>` lines on stdin, which the app writes from
+   its turn lifecycle: `working` from turn start to turn end, `waiting` while a permission or limit
+   blocks, `idle` otherwise. Every read (`session_owner`, `orchestrator endpoint`, fleet status,
+   `session_context`) reports the stored value; a row that stores `idle` still falls back to the
+   session state for owners that never report one (job runs). A new owner (acquire/takeover)
+   resets the activity to `idle`.
+   The wire word `running` is now `working`; `running` is still accepted when reading.
+
+**Prune TTL.** The node-tick sweep no longer deletes at 60 s. It deletes an interactive lease only
+once its heartbeat is `ABANDONED_AFTER` = **30 days** old, then prunes the desktop surface row if
+nothing references it. An explicit Release prunes immediately.
+
+**Migration.** Additive, no schema version bump (the same mechanism as `session_terminals`):
+`ensure_additive_tables` runs `ALTER TABLE leases ADD COLUMN activity ...` and `activity_at` on
+every writable open of an older v8 home; old rows read as `idle`.

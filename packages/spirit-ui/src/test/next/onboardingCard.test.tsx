@@ -31,7 +31,7 @@ function savedProfile(): HostProfile {
     label: HOST,
     ssh: { user: "root", host: HOST, port: 22 },
     identity_file: "/app-data/ssh-keys/stackspirit-onboarding",
-    vowp_home: null,
+    stackspirit_home: null,
     default_project: null,
     host_key: { algorithm: "ssh-ed25519", sha256: FINGERPRINT, pinned_at: SCANNED_AT },
     created_at: SCANNED_AT,

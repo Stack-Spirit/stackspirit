@@ -46,7 +46,7 @@ Exported by `stackspirit schema Run` and generated from the protocol types in
         },
         {
           "const": "price-table",
-          "description": "Estimated from `[providers.*.prices]` in `vowp.toml`.",
+          "description": "Estimated from `[providers.*.prices]` in `stackspirit.toml`.",
           "type": "string"
         },
         {

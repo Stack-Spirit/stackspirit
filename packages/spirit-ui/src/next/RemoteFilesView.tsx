@@ -9,7 +9,7 @@ import { useFleet, useFleetStore } from "../state/fleetStore";
 import { Menu, MenuItem } from "./Menu";
 import { PageHeader } from "./PageHeader";
 
-/** The exact seatbelt warning shown before touching a live VOWP path. */
+/** The exact seatbelt warning shown before touching a live StackSpirit path. */
 export const SEATBELT_TEXT =
   "This is a live StackSpirit system path — moving or deleting it may interrupt running work. Continue anyway?";
 /** The exact placeholder shown for a secret-like file until it is revealed locally. */
@@ -29,19 +29,18 @@ type Dialog =
   | { kind: "delete"; entry: RemoteEntry }
   | { kind: "seatbelt"; action: Action };
 
-/** Subtle explanations for the VOWP home, shown next to the names they describe. */
-const VOWP_HINTS: Record<string, string> = {
-  "vowp.db": "live database",
-  "vowp.toml": "config",
+/** Subtle explanations for the StackSpirit home, shown next to the names they describe. */
+const STACKSPIRIT_HINTS: Record<string, string> = {
+  "stackspirit.db": "live database",
   "stackspirit.toml": "config",
   logs: "supervisor logs",
   backups: "backups",
   worktrees: "worker checkouts",
 };
 
-const VOWP_LOCATION_BADGES: { name: string; text: string }[] = [
-  { name: "vowp.db", text: "live database" },
-  { name: "vowp.toml", text: "config" },
+const STACKSPIRIT_LOCATION_BADGES: { name: string; text: string }[] = [
+  { name: "stackspirit.db", text: "live database" },
+  { name: "stackspirit.toml", text: "config" },
   { name: "logs/", text: "supervisor logs" },
   { name: "worktrees/", text: "worker checkouts" },
 ];
@@ -61,7 +60,7 @@ function looksProtected(path: string): boolean {
   const parts = path.split("/").filter((part) => part && part !== "~");
   return parts.some(
     (part, index) =>
-      part.startsWith("vowp.db") || part === "vowp.toml" || part === "stackspirit.toml" || part === ".ssh" || (part === "worktrees" && index + 1 < parts.length),
+      part.startsWith("stackspirit.db") || part === "stackspirit.toml" || part === ".ssh" || (part === "worktrees" && index + 1 < parts.length),
   );
 }
 
@@ -202,10 +201,10 @@ interface Location {
 /**
  * A Finder-style file manager for the connected server, in the Meadow theme.
  *
- * Left: quick locations (Home, one per project, the VOWP home with plain-language
+ * Left: quick locations (Home, one per project, the StackSpirit home with plain-language
  * badges, Root). Middle: breadcrumb, filter, toolbar and a table whose rows can be dragged
  * onto folders. Right: a bounded preview. Secret-like files stay masked until the local
- * user reveals them, and a live VOWP path asks for an explicit confirmation first. The
+ * user reveals them, and a live StackSpirit path asks for an explicit confirmation first. The
  * contents of a file never go to the AI.
  */
 export function RemoteFilesView({ initialPath = "~", onBack }: { initialPath?: string; onBack?: () => void }) {
@@ -409,7 +408,7 @@ function FilesBrowser({ files, projects, initialPath, onBack }: { files: Files; 
     void execute({ kind: "move", entry: source, to: joinPath(folder.path, source.name), label: `Moved into ${folder.name}:` }, false);
   }
 
-  const inVowpHome = listing ? /\/\.vowp(\/|$)/.test(listing.path) : false;
+  const inStackspiritHome = listing ? /\/\.stackspirit(\/|$)/.test(listing.path) : false;
   const crumbList = listing ? crumbs(listing) : [];
 
   return (
@@ -450,9 +449,9 @@ function FilesBrowser({ files, projects, initialPath, onBack }: { files: Files; 
           <h2 className="nx-files__side-title">StackSpirit</h2>
           <ul>
             <li>
-              <LocationButton active={inVowpHome && listing?.path.endsWith("/.vowp")} label="StackSpirit Home" path="~/.vowp" onOpen={load} sub="~/.vowp" />
+              <LocationButton active={inStackspiritHome && listing?.path.endsWith("/.stackspirit")} label="StackSpirit Home" path="~/.stackspirit" onOpen={load} sub="~/.stackspirit" />
               <ul className="nx-files__badges" aria-label="What lives in the StackSpirit home">
-                {VOWP_LOCATION_BADGES.map((badge) => (
+                {STACKSPIRIT_LOCATION_BADGES.map((badge) => (
                   <li key={badge.name}>
                     <code>{badge.name}</code> <span>{badge.text}</span>
                   </li>
@@ -547,7 +546,7 @@ function FilesBrowser({ files, projects, initialPath, onBack }: { files: Files; 
                   ) : null}
                   {visible.map((entry) => {
                     const isDir = entry.kind === "dir";
-                    const hint = inVowpHome ? VOWP_HINTS[entry.name] : undefined;
+                    const hint = inStackspiritHome ? STACKSPIRIT_HINTS[entry.name] : undefined;
                     return (
                       <tr
                         key={entry.path}

@@ -3,13 +3,13 @@
 Status: **done**, 2026-11-10. Job `v2-s2-remote-exec-spike`, owns
 `docs/maintainers/v0.2-spikes/remote-exec.md` and `scripts/spikes/remote-exec/**`.
 
-This is the evidence for the §13.3 card in `VOWP-V2-PLAN.md`:
+This is the evidence for the §13.3 card in `StackSpirit-V2-PLAN.md`:
 
 > Prototype streaming JSON lines over SSH into an append-only file with seq assignment; kill SSH
 > mid-stream and prove spool + replay with no gap or duplicate; measure latency; decide whether to
 > use ControlMaster multiplexing; test a lease-takeover notice reaching the old client within 2 s.
 
-The prototype is Python and deliberately standalone. It does not add a `vowp` command or touch the
+The prototype is Python and deliberately standalone. It does not add a `stackspirit` command or touch the
 v0.1 workspace; `v2-f1-remote-exec` owns the Rust implementation.
 
 ## Verdict
@@ -197,7 +197,7 @@ Use a ControlMaster per home **as an optimisation**, with the cold path always a
 - Start a dedicated master (`ssh -M -N -S <socket>`) while a session is active, or use
   `ControlMaster=auto` with a real persistent master. Do not make the first streaming `ssh` the only
   master: killing that stream process also kills the master, and the next connection is cold.
-- Keep the socket under `~/.vowp/tmp/` (mode 0700), never `/tmp`, and use a short `%C`-based name
+- Keep the socket under `~/.stackspirit/tmp/` (mode 0700), never `/tmp`, and use a short `%C`-based name
   (the Unix socket path limit is ~100 bytes). `ControlPersist=60` is a reasonable idle window for a
   session that may reconnect.
 - Treat a missing/dead master as a normal condition. In the live runs, OpenSSH's `-S` client fell
@@ -226,9 +226,9 @@ for the old client's 5 s heartbeat.
 
 ## Recommendations for F1/F2
 
-**`vowp __exec` (client)**
+**`stackspirit __exec` (client)**
 
-- Spool per turn under `~/.vowp/spool/<session>/<turn>.jsonl` (mode 0600/0700), with an `acks`
+- Spool per turn under `~/.stackspirit/spool/<session>/<turn>.jsonl` (mode 0600/0700), with an `acks`
   sidecar; fsync before sending, compact only after the session closes. Cap the spool (event count
   and bytes) and fail the turn loudly rather than dropping events.
 - Event ids are client-generated ULIDs. Never send a client `seq`; the home assigns it.
@@ -241,7 +241,7 @@ for the old client's 5 s heartbeat.
 - Larger events need no special client path: the home applies the existing 8 KiB blob spill after
   ingest. The spike only tested 8 KiB payloads, not a full 64 KiB+ tool result.
 
-**`vowp session ingest` (home)**
+**`stackspirit session ingest` (home)**
 
 - Take the session writer lock; wait for a previous ingest to exit. Scan the log, truncate a torn
   final line, verify contiguous `seq`; refuse to append to corruption.
@@ -253,7 +253,7 @@ for the old client's 5 s heartbeat.
 - Pass the lease token in the `hello` frame, not `--lease <token>` on the command line: the command
   line is visible to `ps` on the home. Keep a `--lease` flag only if a caller explicitly accepts that
   exposure.
-- The remote probe TODO in `switch.rs` can use the same transport: `ssh -T ... vowp doctor --json`
+- The remote probe TODO in `switch.rs` can use the same transport: `ssh -T ... stackspirit doctor --json`
   through the same master, with the existing 10 s connect timeout.
 
 **Named tests to port to F1**
@@ -274,8 +274,8 @@ scripts/spikes/remote-exec/run.sh --live \
 ```
 
 The live command starts `/usr/sbin/sshd` as the current user on a free `127.0.0.1` port with
-temporary host/client keys; the client children get a temporary `HOME`, `VOWP_HOME` and `TMPDIR`. It
-never touches the real VOWP home, the user's tmux server, an external network or a real harness. On a
+temporary host/client keys; the client children get a temporary `HOME`, `STACKSPIRIT_HOME` and `TMPDIR`. It
+never touches the real StackSpirit home, the user's tmux server, an external network or a real harness. On a
 machine without sshd it prints `skipped` (exit 0); the hermetic suite still runs.
 
 A direct cut/replay run:
@@ -308,7 +308,7 @@ Expected: `status=ok`, `reconnects=2`, `resent=2`, `duplicate_acks=1`, verifier 
 ## Limits and open questions
 
 - This is a Python prototype with a synthetic event source. It does not measure a real harness,
-  a real VOWP DB, blob spill, secret redaction or the acceptance rig (T0 was not merged when this
+  a real StackSpirit DB, blob spill, secret redaction or the acceptance rig (T0 was not merged when this
   ran). F1 owns those.
 - Live measurements are loopback plus an artificial 40 ms one-way proxy, not a real WAN. The
   ControlMaster conclusion is based on handshake and reconnect measurements; a real WAN test belongs

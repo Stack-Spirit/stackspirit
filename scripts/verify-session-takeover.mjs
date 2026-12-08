@@ -5,8 +5,8 @@
 // deliberately inert:
 //
 //   * --check reads repository files only. It never imports node:child_process,
-//     spawns vowp/the app/an engine/a shell, opens a socket, or reads .env, keychain,
-//     ~/.vowp*, app data, tokens or server profiles.
+//     spawns stackspirit/the app/an engine/a shell, opens a socket, or reads .env, keychain,
+//     ~/.stackspirit*, app data, tokens or server profiles.
 //   * --checklist prints the fixed §7.5 owner checklist and evidence placeholders. It
 //     does not execute them.
 //   * --help prints this usage block and the same inertness policy.
@@ -35,7 +35,7 @@ const USAGE = `StackSpirit session takeover verification (docs/SESSION-TAKEOVER.
 
 usage:
   node scripts/verify-session-takeover.mjs --check
-      Check that the shipped writer core, hermetic fake-vowp tests and fixtures, Tauri
+      Check that the shipped writer core, hermetic fake-stackspirit tests and fixtures, Tauri
       commands and registration, bridge wire types and optional methods, gated ChatView
       action and takeover e2e spec are present in this checkout. Then print the fixed
       §7.5 owner checklist. It reads repository files only.
@@ -46,8 +46,8 @@ usage:
 
   node scripts/verify-session-takeover.mjs --help
 
-Inertness: this script never takes a lease, invokes VOWP, starts the app or an engine,
-opens a socket, runs a shell or reads .env, keychain, ~/.vowp*, app data, tokens or
+Inertness: this script never takes a lease, invokes StackSpirit, starts the app or an engine,
+opens a socket, runs a shell or reads .env, keychain, ~/.stackspirit*, app data, tokens or
 server profiles. Passing --check is not owner evidence and does not make takeover live
 on a node-hosted deployment.`;
 
@@ -133,7 +133,7 @@ function runStaticChecks() {
     {
       file: "crates/spirit-core/tests/chat_writer.rs",
       required: [
-        "tests/fixtures/fake-vowp/vowp",
+        "tests/fixtures/fake-stackspirit/stackspirit",
         "fn canary",
         "probe_available_uses_the_home_fallback_and_never_spawns_an_attach",
         "take_over_free_attach_validates_reports_and_releases",
@@ -143,16 +143,16 @@ function runStaticChecks() {
     {
       file: "crates/spirit-core/tests/chat_writer_lifecycle.rs",
       required: [
-        "tests/fixtures/fake-vowp/vowp",
+        "tests/fixtures/fake-stackspirit/stackspirit",
         "fn canary",
         "sleep_past_the_stale_window_is_lost_and_a_new_attach_uses_a_new_surface",
       ],
     },
   ]);
 
-  checkFiles("hermetic fake vowp fixture", [
+  checkFiles("hermetic fake stackspirit fixture", [
     {
-      file: "crates/spirit-core/tests/fixtures/fake-vowp/vowp",
+      file: "crates/spirit-core/tests/fixtures/fake-stackspirit/stackspirit",
       required: [
         "attach-grant",
         "attach-conflict",
@@ -165,7 +165,7 @@ function runStaticChecks() {
       ],
     },
     {
-      file: "crates/spirit-core/tests/fixtures/fake-vowp/README.md",
+      file: "crates/spirit-core/tests/fixtures/fake-stackspirit/README.md",
       required: ["attach-grant", "endpoint-owner", "canary token"],
     },
   ]);
@@ -265,7 +265,7 @@ function runCheck() {
     }
     console.log("");
     console.log(
-      "No takeover, VOWP command, app, engine, network, socket, .env, keychain or app-data read was performed.",
+      "No takeover, StackSpirit command, app, engine, network, socket, .env, keychain or app-data read was performed.",
     );
     console.log("");
     console.log(CHECKLIST);
@@ -285,20 +285,20 @@ const CHECKLIST = `StackSpirit session takeover owner checklist
 docs/SESSION-TAKEOVER.md §7.5
 
 This is an OWNER-RUN checklist. This script printed it; it did not run any step, take
-a lease, start the app, invoke VOWP, open a socket or read a secret. The §7.5 checks
+a lease, start the app, invoke StackSpirit, open a socket or read a secret. The §7.5 checks
 remain unrun.
 
 Redaction rule: never put a URL, port, token, native session id, surface id or real
 hostname in the owner report. Use an angle-bracket placeholder instead.
 
 1. Grant and hold
-   Check: on a co-located home, "vowp orchestrator attach <NAME> --holder stackspirit"
+   Check: on a co-located home, "stackspirit orchestrator attach <NAME> --holder stackspirit"
    prints one grant and holds until stdin closes.
    Record: grant printed once <YES_NO>; stdin held until EOF <YES_NO>; release marker <YES_NO>.
    Redact: no URL, port, token, native id or real hostname.
 
 2. Lease holder
-   Check: while held, "vowp session lease <SESSION>" names the DesktopUi surface.
+   Check: while held, "stackspirit session lease <SESSION>" names the DesktopUi surface.
    Record: surface kind <SURFACE_KIND>; holder name <HOLDER_NAME>; heartbeat observed <YES_NO>.
    Redact: no URL, port, token, native id or real hostname.
 
@@ -315,7 +315,7 @@ hostname in the owner report. Use an angle-bracket placeholder instead.
    Redact: no URL, port, token, native id or real hostname.
 
 5. Close release
-   Check: closing the app releases within seconds and "vowp session lease <SESSION>"
+   Check: closing the app releases within seconds and "stackspirit session lease <SESSION>"
    shows no owner.
    Record: release observed <YES_NO>; lease owner <NONE>; explicit Release path <YES_NO>.
    Redact: no URL, port, token, native id or real hostname.
@@ -349,7 +349,7 @@ hostname in the owner report. Use an angle-bracket placeholder instead.
 
 Reminder: passing --check is not owner evidence. It only proves these shipped pieces
 are present in this checkout, and it does not make takeover live on a node-hosted
-deployment. Today's live Local chat stays read-only until VOWP provides a node-side
+deployment. Today's live Local chat stays read-only until StackSpirit provides a node-side
 attach or the owner chooses a co-located home deployment.`;
 
 function runChecklist() {

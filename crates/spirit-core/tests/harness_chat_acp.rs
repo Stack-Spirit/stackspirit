@@ -1,7 +1,7 @@
 //! Hermetic tests for the ACP harness chat adapter.
 //!
 //! Every test drives the adapter over two `tokio::io::duplex` halves. There is no harness
-//! binary, network, VOWP call, keychain read or user file access. The fake server answers
+//! binary, network, STACKSPIRIT call, keychain read or user file access. The fake server answers
 //! `initialize`, `session/new` and `session/prompt` exactly like the `acp.rs` mock-process
 //! tests.
 
@@ -797,7 +797,7 @@ fn core_only_values_redact_native_ids_and_workspaces() {
 
 // ---- ss-202: asynchronous permission broker ----------------------------------------
 
-const SECRET: &str = "sk-fake-ss202-planted-secret";
+const SECRET: &str = "test-planted-secret-ss202";
 
 /// A broker that answers from a script and records what it was asked.
 struct ScriptedBroker {

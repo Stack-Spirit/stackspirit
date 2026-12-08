@@ -84,10 +84,10 @@ export function EngineView() {
   const [logsOpen, setLogsOpen] = useState(false);
   const [createLocalSignal, setCreateLocalSignal] = useState(0);
   const autoProbedHost = useRef<string | null>(null);
-  // Gate probes require a live VOWP command path. A stale snapshot can still be read
+  // Gate probes require a live StackSpirit command path. A stale snapshot can still be read
   // elsewhere, but probe_gates refuses to run on it, so the controls must match.
   const liveConnection = connection.state === "connected";
-  // A gate snapshot belongs to the connection that requested it (VOWP-CONTRACT
+  // A gate snapshot belongs to the connection that requested it (STACKSPIRIT-CONTRACT
   // §11.5). The scope records the host and connection generation so a snapshot from
   // an earlier connection is never displayed for a new one.
   const [gateScope, setGateScope] = useState<{
@@ -338,8 +338,8 @@ export function EngineView() {
     liveConnection && connection.host_id
       ? null
       : connection.state === "stale"
-        ? "The VOWP connection is stale. Reconnect before probing capability gates."
-        : "Connect to a VOWP home before probing capability gates.";
+        ? "The StackSpirit connection is stale. Reconnect before probing capability gates."
+        : "Connect to a StackSpirit home before probing capability gates.";
 
   return (
     <div className="view-stack engine-view" data-testid="engine-view">
@@ -495,7 +495,7 @@ export function EngineView() {
               <EmptyState
                 icon="◇"
                 title="Capability gates not probed"
-                body="Connect to the VOWP home and re-probe. A gate is never Ready from a version string alone."
+                body="Connect to the StackSpirit home and re-probe. A gate is never Ready from a version string alone."
                 actionLabel="Probe gates"
                 onAction={handleProbe}
                 actionDisabled={probeDisabledReason !== null}
@@ -507,7 +507,7 @@ export function EngineView() {
             <p className="muted small">
               A Ready gate still says not implemented in this build while its StackSpirit
               action flag is false. D5 export and import live only in the Sessions drawer
-              and stay disabled until VOWP proves that direction. D6 local-orchestrator
+              and stay disabled until StackSpirit proves that direction. D6 local-orchestrator
               actions are enabled only while the gate is Ready and the local agent is
               connected.
             </p>

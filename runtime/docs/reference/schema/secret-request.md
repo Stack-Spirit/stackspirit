@@ -20,7 +20,7 @@ Exported by `stackspirit schema SecretRequest` and generated from the protocol t
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "The one-time paste-page document returned by `vowp secret request`.",
+  "description": "The one-time paste-page document returned by `stackspirit secret request`.",
   "properties": {
     "expires_at": {
       "$ref": "#/$defs/Timestamp",

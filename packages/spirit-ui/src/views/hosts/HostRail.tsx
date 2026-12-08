@@ -29,7 +29,7 @@ export function HostRail({ onManage }: { onManage: () => void }) {
         <EmptyState
           icon="⌁"
           title="No VPS yet"
-          body="Add an existing VOWP home over SSH. Nothing is installed on the server."
+          body="Add an existing StackSpirit home over SSH. Nothing is installed on the server."
           actionLabel="Set up a host"
           onAction={onManage}
         />

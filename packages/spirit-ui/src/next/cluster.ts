@@ -68,7 +68,7 @@ export function formatTimestamp(timestamp: string): string {
   return `${date.toISOString().slice(0, 16).replace("T", " ")} UTC`;
 }
 
-/** A VOWP node-name suggestion from a saved host label. */
+/** A StackSpirit node-name suggestion from a saved host label. */
 export function suggestNodeName(label: string, fallback = "worker"): string {
   const slug = label
     .trim()

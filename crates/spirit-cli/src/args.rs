@@ -127,9 +127,9 @@ pub struct AddHostArgs {
     #[arg(long, value_name = "PATH")]
     pub identity_file: Option<PathBuf>,
 
-    /// Remote VOWP home path, when it is not the default.
+    /// Remote STACKSPIRIT home path, when it is not the default.
     #[arg(long, value_name = "PATH")]
-    pub vowp_home: Option<String>,
+    pub stackspirit_home: Option<String>,
 
     /// Default project for project-scoped actions.
     #[arg(long, value_name = "NAME")]

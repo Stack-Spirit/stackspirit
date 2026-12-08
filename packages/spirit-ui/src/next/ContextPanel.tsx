@@ -7,7 +7,7 @@ import { formatAge } from "../domain/format";
 import { useFleet, useFleetStore, useMutationsAllowed } from "../state/fleetStore";
 import { Meter, Slots, useServerHealth } from "./health";
 import { useShellUi, type PanelContent } from "./shellUi";
-import { activeRunningWorkers, findJob, jobName, jobTone, LANE_INFO, openInbox } from "./summary";
+import { activeRunningWorkers, findJob, jobName, jobStateLabel, jobTone, openInbox } from "./summary";
 
 export interface ContextPanelProps {
   /** The project in view, or null for the global orchestrator and server pages. */
@@ -140,9 +140,8 @@ function ServerDetail({ onOpenServer, compact = false }: { onOpenServer: () => v
         <span className="nx-workers__of">of {health.target ?? "?"} workers active</span>
       </div>
       <Slots running={health.running} slots={health.slots} />
-      <Meter label="Memory" ratio={health.ramRatio} value={health.ramText} compact={compact} />
+      <Meter label="Memory" ratio={health.ramRatio} value={health.ramText} detail={health.coresUsedText} compact={compact} />
       <Meter label="Disk" ratio={null} value={health.diskText} compact={compact} />
-      <Meter label="CPU load" ratio={health.cpuRatio} value={health.cpuText} compact={compact} />
       {health.brake ? <span className="nx-chip nx-chip--warn">Brake on: new workers paused</span> : null}
       <button type="button" className="nx-link" onClick={onOpenServer}>
         Open server page →
@@ -228,13 +227,12 @@ function JobDetail({
     );
   }
   const { job } = item;
-  const lane = LANE_INFO.find((entry) => entry.key === item.lane);
   const tone = jobTone(item);
   const sessionId = job.session_id ?? worker?.session_id ?? null;
   return (
     <section className="nx-panel__section" aria-label={`Job ${job.job_id}`}>
       <div className="nx-job-head">
-        <span className={`nx-chip nx-chip--tone nx-tone-chip--${tone}`}>{lane?.label ?? job.state}</span>
+        <span className={`nx-chip nx-chip--tone nx-tone-chip--${tone}`}>{jobStateLabel(item)}</span>
         <span className="nx-row__id">{job.job_id}</span>
       </div>
       <h3 className="nx-job-title">{jobName(job)}</h3>

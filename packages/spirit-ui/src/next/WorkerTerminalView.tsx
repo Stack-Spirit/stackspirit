@@ -1,184 +1,309 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { FitAddon } from "@xterm/addon-fit";
+import { WebglAddon } from "@xterm/addon-webgl";
+import { WebLinksAddon } from "@xterm/addon-web-links";
+import { Terminal } from "@xterm/xterm";
+import "@xterm/xterm/css/xterm.css";
+import { useEffect, useRef, useState } from "react";
 
 import { toSpiritError } from "../bridge/errors";
-import type { TerminalSnapshotView } from "../bridge/SpiritBridge";
-import { useFleetStore } from "../state/fleetStore";
+import type { SessionEventView } from "../bridge/wire";
+import { executorProviderLabel, harnessLabel } from "../domain/executor";
+import { useFleet, useFleetStore, useHosts, useSelectedHostId } from "../state/fleetStore";
+import { findJob } from "./summary";
 
 /**
- * A true read-only terminal pane for a stock CLI session (Claude Code, Gemini CLI,
- * Antigravity, Codex CLI ...). It renders the exact tmux output from the Always-On
- * Machine in monospace. It never wraps or reformats the CLI into chat bubbles and never
- * sends input to the pane.
+ * The full-height embedded terminal for a worker session.
+ *
+ * A live session streams raw PTY bytes (`bridge.terminal`) into a real `xterm.js`
+ * emulator, read-only. A finished session whose tmux slot was reused by a newer job is
+ * replayed from its durable event log as terminal-style text in the same pane; it never
+ * becomes an event list.
+ *
+ * The header drives the ss-230 handoff: **Take over in terminal** (live worker, cancels the
+ * headless turn and flips the PTY to writable), **Resume in terminal** (finished session,
+ * idle slot or `Overflow #{overflow}`) and **Release** (syncs the transcript back and returns the
+ * pane to read-only / finished).
  */
 
-const FG = ["#1b2a20", "#e5736a", "#7fcf8a", "#e0c070", "#6fa8e8", "#c58ae0", "#6fd0c8", "#d8e0d4"];
-const FG_BRIGHT = ["#5f6b5d", "#ff958b", "#a5eaa9", "#f4dc92", "#93c3ff", "#dfaaff", "#93e8e0", "#ffffff"];
+/** Meadow terminal palette: deep green-black ground, soft sprout foreground. */
+export const MEADOW_TERMINAL_THEME = {
+  background: "#0d120f",
+  foreground: "#d8e0d4",
+  cursor: "#cdedb0",
+  cursorAccent: "#0d120f",
+  selectionBackground: "#2e7f4866",
+  black: "#1b2a20",
+  red: "#e5736a",
+  green: "#7fcf8a",
+  yellow: "#e0c070",
+  blue: "#6fa8e8",
+  magenta: "#c58ae0",
+  cyan: "#6fd0c8",
+  white: "#d8e0d4",
+  brightBlack: "#5f6b5d",
+  brightRed: "#ff958b",
+  brightGreen: "#a5eaa9",
+  brightYellow: "#f4dc92",
+  brightBlue: "#93c3ff",
+  brightMagenta: "#dfaaff",
+  brightCyan: "#93e8e0",
+  brightWhite: "#ffffff",
+};
 
-interface Style {
-  color?: string;
-  background?: string;
-  bold?: boolean;
-  dim?: boolean;
-  italic?: boolean;
-  underline?: boolean;
-  inverse?: boolean;
-}
+const FONT_FAMILY = 'ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace';
+/** Most event pages read when replaying a finished session. */
+const MAX_TRANSCRIPT_PAGES = 40;
 
-export interface TerminalSpan {
-  text: string;
-  style: Style;
-}
-
-function xterm256(n: number): string | undefined {
-  if (n < 0 || n > 255) return undefined;
-  if (n < 8) return FG[n];
-  if (n < 16) return FG_BRIGHT[n - 8];
-  if (n >= 232) {
-    const v = 8 + (n - 232) * 10;
-    return `rgb(${v},${v},${v})`;
-  }
-  const i = n - 16;
-  const level = (k: number) => (k === 0 ? 0 : 55 + k * 40);
-  return `rgb(${level(Math.floor(i / 36))},${level(Math.floor((i % 36) / 6))},${level(i % 6)})`;
-}
-
-function applySgr(current: Style, params: number[]): Style {
-  let style = { ...current };
-  for (let i = 0; i < params.length; i += 1) {
-    const p = params[i] ?? 0;
-    if (p === 0) style = {};
-    else if (p === 1) style.bold = true;
-    else if (p === 2) style.dim = true;
-    else if (p === 3) style.italic = true;
-    else if (p === 4) style.underline = true;
-    else if (p === 7) style.inverse = true;
-    else if (p === 22) {
-      style.bold = false;
-      style.dim = false;
-    } else if (p === 23) style.italic = false;
-    else if (p === 24) style.underline = false;
-    else if (p === 27) style.inverse = false;
-    else if (p >= 30 && p <= 37) style.color = FG[p - 30];
-    else if (p === 39) style.color = undefined;
-    else if (p >= 40 && p <= 47) style.background = FG[p - 40];
-    else if (p === 49) style.background = undefined;
-    else if (p >= 90 && p <= 97) style.color = FG_BRIGHT[p - 90];
-    else if (p >= 100 && p <= 107) style.background = FG_BRIGHT[p - 100];
-    else if (p === 38 || p === 48) {
-      const key = p === 38 ? "color" : "background";
-      if (params[i + 1] === 5) {
-        style[key] = xterm256(params[i + 2] ?? -1);
-        i += 2;
-      } else if (params[i + 1] === 2) {
-        const [r, g, b] = [params[i + 2], params[i + 3], params[i + 4]].map((v) =>
-          Math.max(0, Math.min(255, v ?? 0)),
-        );
-        style[key] = `rgb(${r},${g},${b})`;
-        i += 4;
-      }
-    }
-  }
-  return style;
-}
-
-/** Splits sanitized terminal text into styled spans. Only SGR sequences are understood. */
-export function parseTerminal(text: string): TerminalSpan[] {
-  const spans: TerminalSpan[] = [];
-  let style: Style = {};
-  let last = 0;
-  const sgr = /\u001b\[([0-9;:]*)m/g;
-  let match: RegExpExecArray | null;
-  while ((match = sgr.exec(text)) !== null) {
-    if (match.index > last) spans.push({ text: text.slice(last, match.index), style });
-    const params = (match[1] ?? "").split(/[;:]/).map((v) => (v === "" ? 0 : Number(v)));
-    style = applySgr(style, params);
-    last = match.index + match[0].length;
-  }
-  if (last < text.length) spans.push({ text: text.slice(last), style });
-  // Defence in depth: the host already sanitizes, but never render a stray escape.
-  return spans.map((span) => ({ ...span, text: span.text.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "") }));
-}
-
-/** The plain text of a capture, with every colour sequence removed. */
-export function plainTerminalText(text: string): string {
-  return text.replace(/\u001b\[[0-9;:]*m/g, "");
-}
-
-function spanCss(style: Style): React.CSSProperties {
-  const css: React.CSSProperties = {};
-  const fg = style.inverse ? (style.background ?? "#0d120f") : style.color;
-  const bg = style.inverse ? (style.color ?? "#d8e0d4") : style.background;
-  if (fg) css.color = fg;
-  if (bg) css.backgroundColor = bg;
-  if (style.bold) css.fontWeight = 700;
-  if (style.dim) css.opacity = 0.65;
-  if (style.italic) css.fontStyle = "italic";
-  if (style.underline) css.textDecoration = "underline";
-  return css;
-}
-
-const WT_CSS = `/* Raw terminal pane: monospace, no chat bubbles. */
-.nx-wt { margin-top: 16px; border: 1px solid var(--nx-line); border-radius: 10px; overflow: hidden; }
-.nx-wt__bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 12px; background: #131a15; color: #cdedb0; border-bottom: 1px solid #1e2a22; }
-.nx-wt__badge { font: 600 11px/1 var(--nx-font-mono, ui-monospace, monospace); letter-spacing: 0.04em; text-transform: uppercase; padding: 4px 8px; border-radius: 999px; background: #1e5b36; color: #cdedb0; }
-.nx-wt__state { font-size: 12px; opacity: 0.8; margin-right: auto; }
-.nx-wt__btn { font-size: 12px; padding: 4px 10px; border-radius: 6px; border: 1px solid #2e7f48; background: transparent; color: #cdedb0; cursor: pointer; }
-.nx-wt__btn:hover { background: #1e2a22; }
-.nx-wt__screen { margin: 0; padding: 12px 14px; height: 420px; overflow: auto; background: #0d120f; color: #d8e0d4; font: 12.5px/1.45 var(--nx-font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace); white-space: pre; tab-size: 8; }
-.nx-wt__err { margin: 0; padding: 8px 14px; background: #2a1512; color: #ff958b; font-size: 12px; }`;
 
 export interface WorkerTerminalViewProps {
+  project: string;
+  jobId: string;
   sessionId: string;
+  onBack: () => void;
 }
 
-export function WorkerTerminalView({ sessionId }: WorkerTerminalViewProps) {
+type Phase = "connecting" | "live" | "interactive" | "finished";
+
+function tone(kind: string): string {
+  if (kind.startsWith("tool.")) return "\u001b[33m";
+  if (kind === "assistant.message") return "\u001b[32m";
+  if (kind === "error") return "\u001b[31m";
+  if (kind === "user.message") return "\u001b[36m";
+  return "\u001b[2m";
+}
+
+/** One event rendered as terminal text (CRLF line ends, SGR colour only). */
+export function transcriptLine(event: SessionEventView): string {
+  // eslint-disable-next-line no-control-regex
+  const clean = (text: string) => text.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "");
+  const time = /T(\d{2}:\d{2}:\d{2})/.exec(event.at)?.[1] ?? event.at;
+  let out = `\u001b[2m${clean(time)}\u001b[0m ${tone(event.kind)}${clean(event.summary)}\u001b[0m\r\n`;
+  if (event.detail && event.detail !== event.summary) {
+    for (const line of event.detail.split(/\r?\n/)) out += `  \u001b[2m${clean(line)}\u001b[0m\r\n`;
+  }
+  return out;
+}
+
+export function WorkerTerminalView({ project, jobId, sessionId, onBack }: WorkerTerminalViewProps) {
   const bridge = useFleetStore((state) => state.bridge);
-  const sessions = bridge?.sessions;
-  const [snapshot, setSnapshot] = useState<TerminalSnapshotView | null>(null);
+  const fleet = useFleet();
+  const hosts = useHosts();
+  const selectedHostId = useSelectedHostId();
+  const found = findJob(fleet, project, jobId);
+  const running = fleet?.running.find((card) => card.project === project && card.job_id === jobId);
+  const executor = running?.executor ?? found?.job.executor ?? null;
+
+  const pane = useRef<HTMLDivElement>(null);
+  const [phase, setPhase] = useState<Phase>("connecting");
+  const [slot, setSlot] = useState<number | null>(null);
+  const [attachHint, setAttachHint] = useState<string | null>(null);
+  const [replay, setReplay] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [paused, setPaused] = useState(false);
   const [copied, setCopied] = useState(false);
-  const screen = useRef<HTMLPreElement>(null);
-  const stick = useRef(true);
+  const [overflow, setOverflow] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  /** Bumped after a handoff so the effect reopens the PTY in the new mode. */
+  const [epoch, setEpoch] = useState(0);
+  const openMode = useRef<"read_only" | "interactive">("read_only");
 
-  const readTerminal = sessions?.readTerminal;
-  const streamTerminal = sessions?.streamTerminal;
+  const terminalApi = bridge?.terminal;
+  const tail = bridge?.fleet.sessionTail;
 
   useEffect(() => {
-    if (paused) return;
-    const onSnapshot = (next: TerminalSnapshotView) => {
-      setSnapshot(next);
-      setError(null);
+    const host = pane.current;
+    if (!host || !terminalApi) return;
+    let disposed = false;
+    let terminalId: string | null = null;
+    const cleanups: (() => void)[] = [];
+
+    const term = new Terminal({
+      fontFamily: FONT_FAMILY,
+      fontSize: 13,
+      lineHeight: 1.25,
+      cursorBlink: true,
+      scrollback: 20000,
+      smoothScrollDuration: 120,
+      allowProposedApi: true,
+      theme: MEADOW_TERMINAL_THEME,
+    });
+    const fit = new FitAddon();
+    term.loadAddon(fit);
+    term.loadAddon(new WebLinksAddon());
+    term.open(host);
+    try {
+      const webgl = new WebglAddon();
+      webgl.onContextLoss(() => webgl.dispose());
+      term.loadAddon(webgl);
+    } catch {
+      // No WebGL: xterm keeps its DOM renderer.
+    }
+    const safeFit = () => {
+      try {
+        fit.fit();
+      } catch {
+        // Hidden or zero-sized pane: fit on the next resize.
+      }
     };
-    const onError = (caught: unknown) => setError(toSpiritError(caught).message);
-    if (streamTerminal) return streamTerminal(sessionId, onSnapshot, onError);
-    if (!readTerminal) return;
-    let stopped = false;
-    const tick = () =>
-      readTerminal(sessionId).then(
-        (next) => !stopped && onSnapshot(next),
-        (caught) => !stopped && onError(caught),
+    safeFit();
+
+    // Copy / paste. Cmd (macOS) or Ctrl+Shift (elsewhere); a bare Ctrl+C stays SIGINT.
+    term.attachCustomKeyEventHandler((event) => {
+      if (event.type !== "keydown") return true;
+      const key = event.key.toLowerCase();
+      const chord = event.metaKey || (event.ctrlKey && event.shiftKey);
+      if (chord && key === "c" && term.hasSelection()) {
+        void navigator.clipboard?.writeText(term.getSelection());
+        return false;
+      }
+      if (chord && key === "v") {
+        void navigator.clipboard?.readText().then((text) => term.paste(text));
+        return false;
+      }
+      return true;
+    });
+
+    if (typeof ResizeObserver !== "undefined") {
+      const observer = new ResizeObserver(() => safeFit());
+      observer.observe(host);
+      cleanups.push(() => observer.disconnect());
+    }
+
+    const finish = () => {
+      if (!disposed) setPhase("finished");
+    };
+
+    const startTranscript = async () => {
+      setReplay(true);
+      term.write("\u001b[2m# Session transcript (replay). The live terminal slot was reused.\u001b[0m\r\n\r\n");
+      if (!tail) {
+        term.write("\u001b[2mThis connection cannot read the session log.\u001b[0m\r\n");
+        finish();
+        return;
+      }
+      let cursor: number | null = null;
+      let wrote = false;
+      for (let page = 0; page < MAX_TRANSCRIPT_PAGES && !disposed; page += 1) {
+        const result = await tail(project, sessionId, cursor);
+        if (result.events.length === 0) break;
+        wrote = true;
+        for (const event of result.events) term.write(transcriptLine(event));
+        if (result.next_seq === cursor) break;
+        cursor = result.next_seq;
+      }
+      if (!wrote && !disposed) term.write("\u001b[2mNo recorded output for this session.\u001b[0m\r\n");
+      finish();
+    };
+
+    const startLive = async () => {
+      const early: { id: string; bytes: Uint8Array }[] = [];
+      const earlyExit: { id: string; code: number | null }[] = [];
+      cleanups.push(
+        terminalApi.onData((id, bytes) => {
+          if (terminalId === null) early.push({ id, bytes });
+          else if (id === terminalId) term.write(bytes);
+        }),
+        terminalApi.onExit((id, code) => {
+          if (terminalId === null) {
+            earlyExit.push({ id, code });
+            return;
+          }
+          if (id !== terminalId) return;
+          term.write("\r\n\u001b[2m[session ended]\u001b[0m\r\n");
+          finish();
+        }),
       );
-    void tick();
-    const timer = window.setInterval(() => void tick(), 1500);
-    return () => {
-      stopped = true;
-      window.clearInterval(timer);
+      const opened = await terminalApi.open(sessionId, openMode.current, term.cols, term.rows);
+      if (disposed) {
+        void terminalApi.close(opened.terminal_id);
+        return;
+      }
+      terminalId = opened.terminal_id;
+      setSlot(opened.slot_index);
+      setOverflow(opened.slot_index === null ? opened.window_index : null);
+      setPhase(opened.mode === "interactive" ? "interactive" : "live");
+      for (const chunk of early) if (chunk.id === terminalId) term.write(chunk.bytes);
+      if (earlyExit.some((entry) => entry.id === terminalId)) {
+        term.write("\r\n\u001b[2m[session ended]\u001b[0m\r\n");
+        finish();
+      }
+      const encoder = new TextEncoder();
+      cleanups.push(
+        term.onData((text) => {
+          // Defence in depth: the host refuses writes to a read-only terminal as well.
+          if (opened.mode === "interactive") void terminalApi.write(opened.terminal_id, encoder.encode(text)).catch(() => {});
+        }).dispose,
+        term.onResize(({ cols, rows }) => {
+          void terminalApi.resize(opened.terminal_id, cols, rows).catch(() => {});
+        }).dispose,
+      );
     };
-  }, [paused, sessionId, streamTerminal, readTerminal]);
 
-  const spans = useMemo(() => (snapshot ? parseTerminal(snapshot.text) : []), [snapshot]);
+    void (async () => {
+      try {
+        const info = await terminalApi.info(sessionId).catch(() => null);
+        if (disposed) return;
+        if (info) {
+          setSlot(info.slot_index);
+          setOverflow(info.slot_index === null ? info.window_index : null);
+          setAttachHint(info.attach_hint);
+          // A window a human already holds reopens writable.
+          if (info.mode === "interactive") openMode.current = "interactive";
+        }
+        if (info?.alive) await startLive();
+        else await startTranscript();
+      } catch (caught) {
+        if (disposed) return;
+        setError(toSpiritError(caught).message);
+        try {
+          await startTranscript();
+        } catch {
+          finish();
+        }
+      }
+    })();
 
-  useEffect(() => {
-    const el = screen.current;
-    if (el && stick.current) el.scrollTop = el.scrollHeight;
-  }, [spans]);
+    return () => {
+      disposed = true;
+      for (const cleanup of cleanups.splice(0)) cleanup();
+      if (terminalId) void terminalApi.close(terminalId);
+      term.dispose();
+    };
+  }, [terminalApi, tail, project, sessionId, epoch]);
 
-  if (!readTerminal && !streamTerminal) return null;
+  if (!terminalApi) {
+    return (
+      <section className="nx-main" aria-label="Session terminal" data-testid="worker-terminal">
+        <p className="nx-panel__empty">This connection cannot open an embedded terminal.</p>
+      </section>
+    );
+  }
 
+  const host = hosts.find((entry) => entry.id === selectedHostId) ?? null;
+  const sshCommand = () => {
+    const attach = attachHint ?? `stackspirit terminal attach ${sessionId} --readonly`;
+    if (!host) return attach;
+    const port = host.ssh.port !== 22 ? ` -p ${host.ssh.port}` : "";
+    return `ssh -t${port} ${host.ssh.user}@${host.ssh.host} ${attach}`;
+  };
+  const handoff = async (action: "takeOver" | "resume" | "release") => {
+    if (!terminalApi || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await terminalApi[action](sessionId);
+      openMode.current = action === "release" ? "read_only" : "interactive";
+      setReplay(false);
+      setPhase("connecting");
+      setEpoch((value) => value + 1);
+    } catch (caught) {
+      setError(toSpiritError(caught).message);
+    } finally {
+      setBusy(false);
+    }
+  };
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(plainTerminalText(snapshot?.text ?? ""));
+      await navigator.clipboard.writeText(sshCommand());
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1500);
     } catch {
@@ -186,22 +311,82 @@ export function WorkerTerminalView({ sessionId }: WorkerTerminalViewProps) {
     }
   };
 
+  const badge = executor
+    ? [executor.provider ? executorProviderLabel(executor.provider) : null, harnessLabel(executor.harness), executor.display]
+        .filter(Boolean)
+        .join(" · ")
+    : "Unknown executor";
+  const status =
+    phase === "interactive"
+      ? "Interactive · You have control"
+      : phase === "live"
+        ? "Live · Read-only"
+        : phase === "finished"
+          ? "Finished"
+          : "Connecting…";
+
   return (
-    <section className="nx-wt" aria-label="Session terminal" data-testid="worker-terminal">
-      <style>{WT_CSS}</style>
+    <section className="nx-main nx-wt" aria-label={`Terminal for ${jobId}`} data-testid="worker-terminal">
       <div className="nx-wt__bar">
-        <span className="nx-wt__badge" data-testid="terminal-badge">
-          Read-only stock CLI terminal
-        </span>
-        <span className="nx-wt__state" role="status" data-testid="terminal-status">
-          {paused ? "Paused" : snapshot ? "Live" : "Connecting…"}
-          {snapshot?.truncated ? " · older output trimmed" : ""}
-        </span>
-        <button type="button" className="nx-wt__btn" onClick={() => setPaused((v) => !v)}>
-          {paused ? "Resume" : "Pause"}
+        <button type="button" className="nx-wt__btn" onClick={onBack} data-testid="terminal-back">
+          ← Back
         </button>
-        <button type="button" className="nx-wt__btn" onClick={() => void copy()} disabled={!snapshot}>
-          {copied ? "Copied" : "Copy output"}
+        <span className="nx-wt__title">{jobId}</span>
+        <span className="nx-wt__sub">{project}</span>
+        <span className="nx-wt__badge" data-testid="terminal-badge">
+          {badge}
+        </span>
+        {slot !== null ? (
+          <span className="nx-wt__pill" data-testid="terminal-slot">
+            Slot #{slot}
+          </span>
+        ) : overflow ? (
+          <span className="nx-wt__pill" data-testid="terminal-slot">
+            Overflow #{overflow}
+          </span>
+        ) : null}
+        <span
+          className={`nx-wt__state ${phase === "live" || phase === "interactive" ? "nx-wt__state--live" : ""}`}
+          role="status"
+          data-testid="terminal-status"
+        >
+          {status}
+        </span>
+        {phase === "live" ? (
+          <button
+            type="button"
+            className="nx-wt__btn"
+            data-testid="terminal-takeover"
+            disabled={busy}
+            onClick={() => void handoff("takeOver")}
+          >
+            Take over in terminal
+          </button>
+        ) : null}
+        {phase === "finished" && replay ? (
+          <button
+            type="button"
+            className="nx-wt__btn"
+            data-testid="terminal-resume"
+            disabled={busy}
+            onClick={() => void handoff("resume")}
+          >
+            Resume in terminal
+          </button>
+        ) : null}
+        {phase === "interactive" ? (
+          <button
+            type="button"
+            className="nx-wt__btn"
+            data-testid="terminal-release"
+            disabled={busy}
+            onClick={() => void handoff("release")}
+          >
+            Release
+          </button>
+        ) : null}
+        <button type="button" className="nx-wt__btn" onClick={() => void copy()} data-testid="terminal-copy-ssh">
+          {copied ? "Copied" : "Copy SSH attach command"}
         </button>
       </div>
       {error ? (
@@ -209,23 +394,7 @@ export function WorkerTerminalView({ sessionId }: WorkerTerminalViewProps) {
           {error}
         </p>
       ) : null}
-      <pre
-        ref={screen}
-        className="nx-wt__screen"
-        tabIndex={0}
-        aria-label="Terminal output"
-        data-testid="terminal-screen"
-        onScroll={(event) => {
-          const el = event.currentTarget;
-          stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
-        }}
-      >
-        {spans.map((span, index) => (
-          <span key={index} style={spanCss(span.style)}>
-            {span.text}
-          </span>
-        ))}
-      </pre>
+      <div ref={pane} className="nx-wt__pane" aria-label="Terminal output" data-testid="terminal-screen" />
     </section>
   );
 }

@@ -1,9 +1,9 @@
 # Troubleshooting
 
-> **VOWP compatibility.** Commands are shown as `stackspirit`; every one also works as `vowp`, and legacy paths such as `~/.vowp/logs/supervisor.log` are still the real paths on an existing home. See the [StackSpirit migration guide](guides/stackspirit-migration.md) and the [deprecation policy](deprecation-policy.md).
+> **StackSpirit compatibility.** Commands are shown as `stackspirit`; every one also works as `stackspirit`, and legacy paths such as `~/.stackspirit/logs/supervisor.log` are still the real paths on an existing home. See the [StackSpirit migration guide](guides/stackspirit-migration.md) and the [deprecation policy](deprecation-policy.md).
 
 Start with the evidence the home already records: `stackspirit status`, `stackspirit fleet status`, `stackspirit doctor`,
-`stackspirit job show`, the session log and `~/.vowp/logs/supervisor.log`. Most "stuck" jobs are waiting on
+`stackspirit job show`, the session log and `~/.stackspirit/logs/supervisor.log`. Most "stuck" jobs are waiting on
 a dependency, a capacity admission, an ownership lock, a provider limit or a human answer, and the
 state, the waiting reason and the note say which.
 
@@ -22,7 +22,7 @@ state, the waiting reason and the note say which.
 | 4 | Conflict | Job exists, state does not allow the action, supervisor already running, lease held, duplicate tunnel, session already switching. |
 | 5 | Guard or refusal | A setup hand-off, a missing `--yes`, a control machine refusing local-truth work, a target above the advice without `--override`, a promotion guard, a cwd outside the allow-list. |
 | 6 | Provider limited / auth needed | The action needs a provider that is limited. |
-| 7 | Remote failure | SSH could not connect, or remote `vowp` is missing. |
+| 7 | Remote failure | SSH could not connect, or remote `stackspirit` is missing. |
 
 With `--json`, an error is printed on stdout as
 `{"error":{"kind":"not_found","message":"job n99 not found","hint":"stackspirit job ls"}}` and the exit code is
@@ -30,32 +30,32 @@ the same.
 
 ## Install, setup and roles
 
-**`vowp: unknown command` after a build.** Check the spelling against `stackspirit --help`. Commands that need
+**`stackspirit: unknown command` after a build.** Check the spelling against `stackspirit --help`. Commands that need
 a home exit 3 with "stackspirit home is not initialised"; run `stackspirit init` in a checkout or point `--home` at
 the home.
 
 **The wrong binary runs.** Two installs on `PATH`:
 
 ```sh
-command -v vowp
+command -v stackspirit
 stackspirit --version
 ```
 
 Remove the old copy or put the intended `~/.local/bin` (or `~/.cargo/bin`) first.
-`cargo run -p vowp-cli --bin vowp -- --version` runs the workspace binary directly.
+`cargo run -p stackspirit-cli --bin stackspirit -- --version` runs the workspace binary directly.
 
 **The build fails on the toolchain.** The workspace pins stable Rust edition 2024 in
 `rust-toolchain.toml`. Check `rustup show`; if `rustup` is absent, install the pinned channel from the
 file. Do not switch to nightly.
 
-**`cargo install` succeeds but `vowp` is not found.** `cargo install` writes to `~/.cargo/bin` by
+**`cargo install` succeeds but `stackspirit` is not found.** `cargo install` writes to `~/.cargo/bin` by
 default. Add that directory to `PATH`, or install with `--root <dir>` and add `<dir>/bin`. The install
 script uses `~/.local/bin`.
 
 **`stackspirit setup plan` fails on SSH.** It runs a read-only probe over
 `ssh -o BatchMode=yes <target>`: OS and architecture, `git`, `tmux`, `curl`, systemd, sudo mode and,
-when `vowp` is on the remote `PATH`, `stackspirit --version`. Test plain SSH first with
-`ssh -o BatchMode=yes <target> true`. A missing remote `vowp` is the `install` phase, not a plan
+when `stackspirit` is on the remote `PATH`, `stackspirit --version`. Test plain SSH first with
+`ssh -o BatchMode=yes <target> true`. A missing remote `stackspirit` is the `install` phase, not a plan
 error; a permission failure is a key problem. Fix the key on the home; never put a password in an
 argument.
 
@@ -91,13 +91,13 @@ one supervisor for the whole home, so do not start a second one for another proj
 or `stackspirit down`.
 
 **No heartbeat / `status --check` exits 1.** The heartbeat is older than 180 seconds. Check
-`~/.vowp/logs/supervisor.log` and the process. Restart with `stackspirit down --force` followed by `stackspirit up`
-(or `systemctl --user restart vowp`). A crash is safe: the next start reconciles orphaned runs as
+`~/.stackspirit/logs/supervisor.log` and the process. Restart with `stackspirit down --force` followed by `stackspirit up`
+(or `systemctl --user restart stackspirit`). A crash is safe: the next start reconciles orphaned runs as
 `crash` and continues them.
 
 **`stackspirit down` hangs.** It waits up to 30 seconds for the lock. If the process is unresponsive, use
 `stackspirit down --force`; if the pid is gone, the stale lock is detected on the next `up`. Do not delete
-`vowp.db` or the lock by hand unless you have stopped every VOWP process and have a backup.
+`stackspirit.db` or the lock by hand unless you have stopped every StackSpirit process and have a backup.
 
 **The supervisor restarts repeatedly.** Read the last `ERROR` lines in the log. A failing tick step is
 caught and counted per project; a project is paused with a `broken:` reason and an inbox notice so the
@@ -108,8 +108,8 @@ or a repository that cannot fetch.
 every active project and the snapshot write. Use it to reproduce a loop problem without leaving a
 supervisor running.
 
-**`doctor` fails `snapshot`.** The supervisor has not written a valid `~/.vowp/snapshot.json` yet, or
-`~/.vowp/tmp` is not writable. Start `stackspirit up`, check the disk, and do not hand-edit the snapshot.
+**`doctor` fails `snapshot`.** The supervisor has not written a valid `~/.stackspirit/snapshot.json` yet, or
+`~/.stackspirit/tmp` is not writable. Start `stackspirit up`, check the disk, and do not hand-edit the snapshot.
 
 **`doctor` fails `projects`.** A project database is missing or does not open. Run `stackspirit project ls`;
 for a checkout that exists but is not registered, `stackspirit project add <path>`. Restore a backup instead
@@ -123,7 +123,7 @@ of hand-creating a database.
 | `project add` says the path is missing | The path is interpreted **on the home**, not on the control machine. Use the server path. |
 | `project add` says a name conflict | Another registry row uses that name or path. `stackspirit project ls --all`; rename the checkout or archive the old row. |
 | A project is paused `broken:` | Read the inbox notice and the log, fix the cause, then `stackspirit project resume <name>`. |
-| `project rm` refuses | It needs `--yes`. It archives the database under `~/.vowp/archive/projects/`; it does not erase production records. |
+| `project rm` refuses | It needs `--yes`. It archives the database under `~/.stackspirit/archive/projects/`; it does not erase production records. |
 | A ready job never runs | `stackspirit fleet queue` shows the reason: capacity, an ownership lock, a provider limit or a paused project. |
 | `fleet status` says `stale` | The home is unreachable. Check SSH; the cached answer is labelled `as of`. `--refresh` requires SSH, `--cached` never opens it. |
 | `fleet inbox` is empty but a job is parked | The item may be project-scoped and the project archived, or already answered. Try `stackspirit fleet inbox --all` and `stackspirit job show <id>`. |
@@ -138,7 +138,7 @@ outcome and gate evidence usually identify the blocker.
 | `pending` forever | A `needs` job is not `done` (or was cancelled). | `stackspirit graph` and `stackspirit job show <id>` show the unmet needs. Cancelled dependencies leave dependents `pending` and flagged `blocked-by-cancelled`; replan or cancel them. |
 | `ready` but not running | No free slot, an overlapping ownership lock, a capacity brake, or every rung of the profile is limited. | `stackspirit fleet queue` and `stackspirit capacity show` explain it; do not force a second worker. |
 | `running` with no new events | The worker may be thinking, or the run may be hung. | After 20 minutes with no event and no commit L1 stalls it; after 8 minutes with zero output it restarts it. Check `stackspirit session tail <id> --follow`. |
-| `running` but the report exists | The run is still attached; VOWP never gates a live run. | Wait for the run to end, or let the stall rules stop it. |
+| `running` but the report exists | The run is still attached; StackSpirit never gates a live run. | Wait for the run to end, or let the stall rules stop it. |
 | Report not detected | Missing file, wrong worktree, invalid YAML, wrong `job`/`branch`, a missing commit sha, or `status: partial`/`blocked`. | Read the `report` gate evidence and fix the report. A stale report older than the attempt is ignored; a fix must rewrite it. |
 | `gating` forever | A gate command is still running or timed out. | Check the gate timeout (default 1800 s) and the evidence tail. A timed-out gate kills the process group. |
 | `fixing` for a long time | A fix or merge child job is still running, or it failed and the parent is waiting. | `stackspirit job ls --all` and `stackspirit job show <child>`. A failed child fails the parent and wakes the keeper. |
@@ -184,15 +184,15 @@ only checks a file exists is rejected by validation for a reason.
 | `brake: …` in `capacity show` | Memory pressure, swap, disk or a provider limit tripped the brake. | The brake clears by itself; running work is never killed. Free disk or memory if it persists. |
 | `capacity set` exits 5 | A target above the advice needs `--override`. | Add `--override` only when you accept the risk; the board shows the override. |
 | `capacity set` exits 2 | No `--target` or `--mode`, or an unknown mode. | Use `--mode auto` or `--mode fixed --target N`. |
-| A job was OOM-killed | The kernel killed the run, not VOWP. | It is recorded, the job is parked with a notice, and its estimate rises. Reduce the target or the job's memory use. |
+| A job was OOM-killed | The kernel killed the run, not StackSpirit. | It is recorded, the job is parked with a notice, and its estimate rises. Reduce the target or the job's memory use. |
 | `capacity report` shows no estimates | Fewer than five samples exist. | The labelled default (1.5 GB RAM, 1 CPU) is used until real samples accumulate. |
 
 Provider limit kinds:
 
 | Limit | Meaning | Action |
 |---|---|---|
-| `quota` | A subscription window is exhausted. | VOWP records the reset (+2 min), switches to the next rung with a capsule and probes back. If no rung remains, the job parks with `ProviderBlocked`; answer after the reset. |
-| `credits` | The provider account is out of credit. | Top up, then `stackspirit inbox answer <id> resolved`. VOWP never switches to another paid provider automatically. |
+| `quota` | A subscription window is exhausted. | StackSpirit records the reset (+2 min), switches to the next rung with a capsule and probes back. If no rung remains, the job parks with `ProviderBlocked`; answer after the reset. |
+| `credits` | The provider account is out of credit. | Top up, then `stackspirit inbox answer <id> resolved`. StackSpirit never switches to another paid provider automatically. |
 | `auth` | Login expired. | Log in with the harness's own tooling, then answer the inbox item `resolved`. |
 | `rate` | 429/overloaded. | Backoff with jitter and a lowered concurrency cap; the continue does not consume a continue. Wait for the reset. |
 | `context` | Context window overflow. | A capsule and a fresh native session on the same harness; no action unless it repeats. |
@@ -215,7 +215,7 @@ automatic switches (failover and context pressure) and by a forced manual switch
 
 **The target probe fails.** The session stays on the source and is still readable. Check that the target
 harness is installed and the executor string parses. For a remote target, run
-`vowp --node <n> doctor` yourself before switching.
+`stackspirit --node <n> doctor` yourself before switching.
 
 **Opening a session asks "Active on laptop … Take over?"** Another surface holds the lease. Answer `y`
 or pass `--takeover`; declining exits 4. To read without taking the lease, pass `--follow` (or use
@@ -227,7 +227,7 @@ slash commands; a scripted (non-TTY) chat accepts `/quit`, `/status` and `/follo
 back, reopen with `stackspirit chat <id> --takeover`. The old surface keeps printing new events but every
 write is refused.
 
-**The old app does not show the takeover notice.** VOWP cannot close another vendor's window. Its VOWP
+**The old app does not show the takeover notice.** StackSpirit cannot close another vendor's window. Its StackSpirit
 MCP write tools refuse with the notice; the app's own display may lag. Use `stackspirit chat` to confirm the
 current holder and continue.
 
@@ -242,7 +242,7 @@ and capsule remain readable.
 switch without any previous capsule aborts. Check the capsule executor's output; do not hand-edit a
 capsule into the log.
 
-**Export/import is rejected.** `unknown bundle format` means the file is not `vowp-bundle-v1`;
+**Export/import is rejected.** `unknown bundle format` means the file is not `stackspirit-bundle-v1`;
 `bundle too new` means its protocol version is newer than the binary; `checksum mismatch` means it was
 edited or truncated. Nothing is created on rejection. Re-export from the source.
 
@@ -255,10 +255,10 @@ edited or truncated. Nothing is created on rejection. Re-export from the source.
 continuous following is not available. Pass `--once` or run it from cron.
 
 **`orchestrator ls` shows `degraded`.** The app host could not start. Read
-`~/.vowp/orchestrators/<name>/` (the `host.json`, `keeper.log` and app config), fix the harness or
+`~/.stackspirit/orchestrators/<name>/` (the `host.json`, `keeper.log` and app config), fix the harness or
 port, then `stackspirit orchestrator resume <name>`. A degraded host does not stop the node supervisor.
 
-**The opencode app reports the MCP server connected but the model never calls VOWP tools.** Some
+**The opencode app reports the MCP server connected but the model never calls StackSpirit tools.** Some
 opencode builds expose MCP configuration without making the tools available to the model. Use Claude
 Code (after the project-local `.mcp.json` approval) or `stackspirit chat` as the tool path; the transcript
 mirror and lease still work on opencode.
@@ -287,7 +287,7 @@ machine, `stackspirit secret request NAME` opens (or reuses) a local tunnel and 
 phone, use `stackspirit secret set NAME` instead. The page is single-use and expires after 10 minutes.
 
 **`stackspirit secret upgrade` exits 5 with a command.** Run that one printed sudo command on the home, then
-re-run `stackspirit secret upgrade`. Without sudo, VOWP stays in basic mode; injection and redaction still
+re-run `stackspirit secret upgrade`. Without sudo, StackSpirit stays in basic mode; injection and redaction still
 work, but the runtime user owns the secret files.
 
 **A secret value appears in a log or report.** Rotate the secret and remove the value from the
@@ -295,7 +295,7 @@ artifact. Redaction replaces injected exact values with `[REDACTED:<NAME>]` on e
 path (the service, remote ingest, a switch turn and the `session watch` importer), in the snapshot, in
 capsules, in the supervisor log, in command-gate evidence and ledger rows, and in a finished report and
 run mirror. It matches only the exact stored value, so a transformed or encoded copy can remain;
-restrict access to `~/.vowp`. The supervisor loads the secret values at
+restrict access to `~/.stackspirit`. The supervisor loads the secret values at
 startup, so a secret added after it started is covered at the next supervisor restart. The full list
 is in the [security model](security.md#redaction). If the value is in a path that should be
 redacted, stop and report the file and the secret **name** only. Do not paste the value into a
@@ -315,7 +315,7 @@ stackspirit migrate --yes
 ```
 
 `stackspirit up` also migrates automatically after taking a backup. `--no-migrate` turns the automatic step
-into a clear conflict. Do not delete `vowp.db` to get past the message.
+into a clear conflict. Do not delete `stackspirit.db` to get past the message.
 
 **A migration failed.** The original is kept and a pre-migration backup is printed. Read the failing
 table or file in the output; nothing is swapped until verification passes. To return to v0.1:
@@ -341,7 +341,7 @@ accepted for `open-work`).
 
 ## Schedules
 
-- A bad cron or an interval under 60 seconds exits 2. VOWP accepts exactly five whitespace-separated
+- A bad cron or an interval under 60 seconds exits 2. StackSpirit accepts exactly five whitespace-separated
   cron fields; six-field cron with seconds is rejected.
 - `tz` is `UTC` or a fixed offset such as `+02:00`; IANA names are not supported.
 - Schedules are per project. With several projects and no selected checkout, pass `--project`; use
@@ -363,7 +363,7 @@ know; otherwise leave it unknown.
 ## Database and reindex
 
 - **Schema too new.** The database was written by a newer binary. Upgrade the binary; if you must go
-  back, restore a pre-upgrade backup. VOWP refuses to guess at a newer schema.
+  back, restore a pre-upgrade backup. StackSpirit refuses to guess at a newer schema.
 - **Corruption.** Stop the supervisor, copy the home aside, and restore a backup. `stackspirit reindex` only
   rebuilds session indexes from `log.jsonl`; it does not repair jobs or decisions.
 - **Missing session rows.** `stackspirit reindex` re-registers session directories. A session directory copied
@@ -376,23 +376,23 @@ know; otherwise leave it unknown.
 | Symptom | Fix |
 |---|---|
 | `tmux: command not found` | Install tmux. `stackspirit up --no-tmux` skips the initial layout but does not let jobs run without windows. |
-| No `vowp-home` or `vowp-<project>` session | `stackspirit up` creates them; check the log for a tmux error. |
+| No `stackspirit-home` or `stackspirit-<project>` session | `stackspirit up` creates them; check the log for a tmux error. |
 | A job window is gone | The window is a view; the session log is intact. `stackspirit attach <job-id>` tails the job's latest session log. |
-| Windows from an old project remain | `stackspirit down --kill-windows` closes only tagged windows for this home. VOWP never kills untagged windows. |
-| A socket or `default` refusal | VOWP uses its private socket. Do not run `tmux -L default` or `tmux kill-server`; use `stackspirit down --kill-windows`. |
+| Windows from an old project remain | `stackspirit down --kill-windows` closes only tagged windows for this home. StackSpirit never kills untagged windows. |
+| A socket or `default` refusal | StackSpirit uses its private socket. Do not run `tmux -L default` or `tmux kill-server`; use `stackspirit down --kill-windows`. |
 
 ## Remote nodes, tunnels and the control machine
 
 | Symptom | Fix |
 |---|---|
 | Exit 7 | Test `ssh -o BatchMode=yes <target> stackspirit --version` from the same user and shell. |
-| `vowp: command not found` remotely | Fix the remote non-interactive `PATH`, or install to `~/.local/bin`. |
+| `stackspirit: command not found` remotely | Fix the remote non-interactive `PATH`, or install to `~/.local/bin`. |
 | `this is a control machine` | The command needs local truth. Run `up`, `down` or `board` on the home. |
 | `no control configuration` | Run `stackspirit control init --name home <home-ssh-target>` on this machine. |
 | Control writes fail | Writes never use the cache. Fix SSH or the control config; the cached `fleet status` is read-only. |
 | Tunnel dies immediately | The app host or remote port is not listening, or `ExitOnForwardFailure` refused it. Check the host and the port. |
 | Host key prompt | Add the host key to `known_hosts`; batch mode must not prompt. |
-| An argument was mangled | VOWP single-quote escapes the whole remote command; check for a shell alias or wrapper on the remote. |
+| An argument was mangled | StackSpirit single-quote escapes the whole remote command; check for a shell alias or wrapper on the remote. |
 | Version mismatch | Upgrade both binaries; a newer database is refused rather than guessed at. |
 
 ## What to collect for a report
@@ -410,12 +410,12 @@ stackspirit job show <id> --runs --gates
 stackspirit graph
 stackspirit gc --json
 stackspirit control status --json
-tail -n 200 ~/.vowp/logs/supervisor.log
+tail -n 200 ~/.stackspirit/logs/supervisor.log
 ```
 
 Also include the binary version (`stackspirit --version`), the operating system, the home/control role, and
 the exact command and exit code. **Redact secrets and sensitive prompts**: replace values with
-`<redacted>`, refer to variables by name, and do not attach a full `~/.vowp` directory to a public
+`<redacted>`, refer to variables by name, and do not attach a full `~/.stackspirit` directory to a public
 issue. If the problem is a vulnerability, use the private advisory link in the
 [security model](security.md), not a public issue.
 
@@ -423,12 +423,12 @@ issue. If the problem is a vulnerability, use the private advisory link in the
 
 Do not:
 
-- delete `vowp.db`, the project databases, the session logs or the lock file to "reset" a stuck
+- delete `stackspirit.db`, the project databases, the session logs or the lock file to "reset" a stuck
   supervisor;
 - widen `owns` or add paths to `always_allowed` to make `owns_respected` pass;
 - disable `secret_scan` or `merge.check_cmds` to get a merge through;
 - retry a refused promotion with `--yes` when the environment requires human approval;
-- run a second supervisor for the same home, or a second `VOWP_HOME` per project on a v0.2 home;
+- run a second supervisor for the same home, or a second `STACKSPIRIT_HOME` per project on a v0.2 home;
 - paste a secret into chat, a report, an issue or a backup;
 - hand-edit a capsule, session log, secret file or database.
 

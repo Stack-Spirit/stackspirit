@@ -65,10 +65,10 @@ done
 # These are the only files the working-tree scan flagged. Keep the list
 # explicit: a new finding should be reviewed, not pattern-matched blindly.
 files="
-crates/vowp-protocol/tests/domain.rs
-crates/vowp-protocol/tests/fixtures/event_log_lines.jsonl
-crates/vowp-protocol/tests/fixtures/job_n04_graph.json
-crates/vowp-protocol/tests/report.rs
+crates/stackspirit-protocol/tests/domain.rs
+crates/stackspirit-protocol/tests/fixtures/event_log_lines.jsonl
+crates/stackspirit-protocol/tests/fixtures/job_n04_graph.json
+crates/stackspirit-protocol/tests/report.rs
 docs/design/adapters.md
 docs/design/types.md
 "

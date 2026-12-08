@@ -3,7 +3,7 @@
 //! Fixture data is used only when `--fixtures` is passed. There is no silent fallback:
 //! a live command uses the system SSH runner and fails normally.
 
-use spirit_core::fixtures::{FixtureVowpClient, Scenario};
+use spirit_core::fixtures::{FixtureStackspiritClient, Scenario};
 
 use crate::args::Cli;
 use crate::error::CliError;
@@ -23,7 +23,7 @@ pub(crate) fn scenario(cli: &Cli, default_name: &str) -> Result<Scenario, CliErr
 }
 
 /// Builds the core fixture client for a scenario.
-pub(crate) fn client(cli: &Cli, default_name: &str) -> Result<FixtureVowpClient, CliError> {
+pub(crate) fn client(cli: &Cli, default_name: &str) -> Result<FixtureStackspiritClient, CliError> {
     let scenario = scenario(cli, default_name)?;
-    FixtureVowpClient::new(scenario).map_err(CliError::from)
+    FixtureStackspiritClient::new(scenario).map_err(CliError::from)
 }

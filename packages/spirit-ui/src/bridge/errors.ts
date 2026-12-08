@@ -17,9 +17,9 @@ export type SpiritErrorCode =
   | "ssh_unavailable"
   | "remote"
   | "remote_timeout"
-  | "vowp_missing"
-  | "vowp_incompatible"
-  | "vowp_command"
+  | "stackspirit_missing"
+  | "stackspirit_incompatible"
+  | "stackspirit_command"
   | "parse"
   | "keychain"
   | "engine"
@@ -44,9 +44,9 @@ const KNOWN_CODES = new Set<string>([
   "ssh_unavailable",
   "remote",
   "remote_timeout",
-  "vowp_missing",
-  "vowp_incompatible",
-  "vowp_command",
+  "stackspirit_missing",
+  "stackspirit_incompatible",
+  "stackspirit_command",
   "parse",
   "keychain",
   "engine",
@@ -125,11 +125,11 @@ export function errorTitle(error: SpiritErrorDto): string {
       return "The remote command failed";
     case "remote_timeout":
       return "The host did not answer in time";
-    case "vowp_missing":
+    case "stackspirit_missing":
       return "StackSpirit is not installed on this host";
-    case "vowp_incompatible":
+    case "stackspirit_incompatible":
       return "This host runs an incompatible StackSpirit version";
-    case "vowp_command":
+    case "stackspirit_command":
       return "StackSpirit rejected the command";
     case "parse":
       return "The host returned a document StackSpirit could not read";

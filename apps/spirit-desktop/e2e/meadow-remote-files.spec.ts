@@ -36,8 +36,8 @@ for (const theme of ["light", "dark"] as const) {
     await expect(nav).toContainText("live database");
 
     await nav.getByRole("button", { name: /StackSpirit Home/ }).click();
-    await expect(files.getByRole("table", { name: /\.vowp/ })).toBeVisible();
-    await expect(files.getByTestId("file-row-vowp.db")).toContainText("Live StackSpirit path");
+    await expect(files.getByRole("table", { name: /\.stackspirit/ })).toBeVisible();
+    await expect(files.getByTestId("file-row-stackspirit.db")).toContainText("Live StackSpirit path");
     await expect(files.getByTestId("file-row-logs")).toContainText("supervisor logs");
 
     await files.getByRole("button", { name: "Home" }).first().click();
@@ -76,24 +76,24 @@ for (const theme of ["light", "dark"] as const) {
 
     await files.getByRole("button", { name: "Actions for archive" }).click();
     await page.getByRole("menuitem", { name: "Move…" }).click();
-    await page.getByLabel("Destination folder").fill("~/vowp");
+    await page.getByLabel("Destination folder").fill("~/stackspirit");
     await page.getByRole("button", { name: "Move", exact: true }).click();
     await expect(files.getByTestId("file-row-archive")).toHaveCount(0);
 
-    await files.getByTestId("file-row-vowp").getByRole("button", { name: "vowp", exact: true }).click();
+    await files.getByTestId("file-row-stackspirit").getByRole("button", { name: "stackspirit", exact: true }).click();
     await expect(files.getByTestId("file-row-archive")).toBeVisible();
   });
 
   test(`drags a file onto a folder (${theme})`, async ({ page }) => {
     const files = await openFiles(page, theme);
-    await files.getByTestId("file-row-notes.md").dragTo(files.getByTestId("file-row-vowp"));
+    await files.getByTestId("file-row-notes.md").dragTo(files.getByTestId("file-row-stackspirit"));
     await expect(files.getByTestId("file-row-notes.md")).toHaveCount(0);
   });
 
-  test(`warns before deleting the live vowp.db (${theme})`, async ({ page }) => {
+  test(`warns before deleting the live stackspirit.db (${theme})`, async ({ page }) => {
     const files = await openFiles(page, theme);
     await files.getByRole("navigation", { name: "Locations" }).getByRole("button", { name: /StackSpirit Home/ }).click();
-    await files.getByRole("button", { name: "Actions for vowp.db" }).click();
+    await files.getByRole("button", { name: "Actions for stackspirit.db" }).click();
     await page.getByRole("menuitem", { name: "Delete" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
     const seatbelt = page.getByRole("dialog", { name: "Live StackSpirit path" });
@@ -102,6 +102,6 @@ for (const theme of ["light", "dark"] as const) {
     );
     await expectNoWcagViolations(page);
     await seatbelt.getByRole("button", { name: "Cancel" }).click();
-    await expect(files.getByTestId("file-row-vowp.db")).toBeVisible();
+    await expect(files.getByTestId("file-row-stackspirit.db")).toBeVisible();
   });
 }

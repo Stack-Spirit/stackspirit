@@ -35,13 +35,13 @@ here; their first slices shipped in 0.3.0 and the remaining slices are design.
 3. **The database is the decision log; files stay the content.** The global DB and the project DBs
    are the same `Store` abstraction with one project attached at a time.
 4. **No cross-database foreign keys.** SQLite cannot enforce them across attached files. Ids that
-   name the other DB are plain text, validated by `vowp-store` and repaired by the startup
+   name the other DB are plain text, validated by `stackspirit-store` and repaired by the startup
    reconcile. The full list is in the spec §3.6.
 5. **No unqualified `inbox`/`ledger`.** Because both schemas had those names, the node-level tables
    are renamed `node_inbox`/`node_ledger`. The spec withdraws the plan's "v0.1 queries work
    unchanged" sentence and has the store name its database in every statement; the public `Store`
    API stays source-compatible.
-6. **Blocking core stays blocking.** No async runtime in `vowp-core`. `vowp mcp`, the secret paste
+6. **Blocking core stays blocking.** No async runtime in `stackspirit-core`. `vowp mcp`, the secret paste
    page and the tunnel supervisor use plain threads and `std::net`.
 7. **Tests are hermetic.** A temporary `VOWP_HOME`, a private `TMUX_TMPDIR` **and** `tmux -L
    <unique>`, unset `TMUX`/`TMUX_PANE`, fake adapters, fake SSH and fake apps. Never the operator's

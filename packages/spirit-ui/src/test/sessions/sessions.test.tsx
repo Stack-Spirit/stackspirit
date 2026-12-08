@@ -105,14 +105,14 @@ describe("Sessions drawer gate state", () => {
     renderSessions({ bridge, gates, fleet, connection: disconnected });
 
     expect(screen.getByTestId("sessions-disconnected")).toHaveTextContent(
-      "Not connected to a VOWP home",
+      "Not connected to a StackSpirit home",
     );
     expect(within(firstRow()).getByRole("button", { name: "Export .asif.zip" })).toBeDisabled();
     expect(
       screen.getByTestId(`session-export-reason-${EXPORT_SESSION_ID}`),
-    ).toHaveTextContent("Connect to a VOWP home");
+    ).toHaveTextContent("Connect to a StackSpirit home");
     expect(screen.getByTestId("sessions-import-reason")).toHaveTextContent(
-      "Connect to a VOWP home",
+      "Connect to a StackSpirit home",
     );
   });
 
@@ -136,7 +136,7 @@ describe("Sessions drawer gate state", () => {
     renderSessions({ bridge, gates, fleet, connection: stale });
 
     expect(screen.getByTestId("sessions-stale")).toHaveTextContent(
-      "The VOWP connection is stale",
+      "The StackSpirit connection is stale",
     );
     expect(screen.getByTestId("sessions-import")).toBeDisabled();
     expect(
@@ -188,7 +188,7 @@ describe("Sessions drawer gate state", () => {
     ).toHaveTextContent("Probe the host to check this capability.");
   });
 
-  it("labels a session with its real VOWP state", async () => {
+  it("labels a session with its real StackSpirit state", async () => {
     const bridge = new MockBridge("gate-asif-ready");
     const gates = await bridge.gates.get();
     renderSessions({ bridge, gates });
@@ -233,7 +233,7 @@ describe("export flow", () => {
     expect(screen.getByTestId("export-losses")).toHaveTextContent(
       "contexts-reconstructed",
     );
-    expect(screen.getByTestId("export-unsupported")).toHaveTextContent("vowp.jobs");
+    expect(screen.getByTestId("export-unsupported")).toHaveTextContent("stackspirit.jobs");
     expect(screen.getByTestId("export-result")).not.toHaveTextContent(/lossless/i);
     expect(document.body.textContent ?? "").not.toMatch(/\/srv|\/tmp/);
 
@@ -341,7 +341,7 @@ describe("import flow", () => {
       "project example-source left null",
     );
     expect(screen.getByTestId("import-unsupported")).toHaveTextContent(
-      "VOWP declared no unsupported operations.",
+      "StackSpirit declared no unsupported operations.",
     );
     expect(screen.getByTestId("import-idle-note")).toHaveTextContent("did not run a turn");
     expect(
@@ -512,7 +512,7 @@ describe("import flow", () => {
     const gates = await bridge.gates.get();
     const importSpy = vi.spyOn(sessionsApi(bridge), "importAsif").mockRejectedValueOnce({
       code: "refused",
-      message: "VOWP refused the ASIF import: an unsupported feature is required.",
+      message: "StackSpirit refused the ASIF import: an unsupported feature is required.",
       hint: "Review the package.",
       retryable: false,
     });

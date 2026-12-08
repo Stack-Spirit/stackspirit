@@ -130,7 +130,7 @@ Exported by `stackspirit schema CapsuleDraft` and generated from the protocol ty
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "What the capsule-writing model must return; VOWP fills ids, timestamps and telemetry.",
+  "description": "What the capsule-writing model must return; StackSpirit fills ids, timestamps and telemetry.",
   "properties": {
     "constraints": {
       "default": [],

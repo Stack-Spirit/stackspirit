@@ -178,3 +178,48 @@ describe("conversation store optimistic receipts", () => {
     expect(afterEvent[0]?.optimistic).toBeUndefined();
   });
 });
+
+describe("immediate send feedback", () => {
+  it("shows the user bubble and a streaming state before the receipt resolves, then swaps in the receipt", async () => {
+    const receipt: ChatSendReceipt = {
+      session: SESSION,
+      accepted: true,
+      message: { id: "msg_09", role: "user", text: ["hello"], created_at: T0, origin: "user" },
+    };
+    const { bridge } = fakeBridge(receipt);
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    (bridge.chat as unknown as { send: () => Promise<ChatSendReceipt> }).send = async () => {
+      await gate;
+      return receipt;
+    };
+    initializeConversations(bridge);
+    await useConversations.getState().open(SESSION, null);
+
+    const sending = useConversations.getState().send(SESSION, "hello");
+    const early = useConversations.getState().messages[SESSION] ?? [];
+    expect(early).toHaveLength(1);
+    expect(early[0]?.text).toEqual(["hello"]);
+    expect(early[0]?.optimistic).toBe(true);
+    expect(useConversations.getState().views[SESSION]?.state).toBe("streaming");
+
+    release();
+    await sending;
+    const settled = useConversations.getState().messages[SESSION] ?? [];
+    expect(settled.map((m) => m.id)).toEqual(["msg_09"]);
+  });
+
+  it("removes the placeholder bubble when the send fails", async () => {
+    const { bridge } = fakeBridge({} as ChatSendReceipt);
+    (bridge.chat as unknown as { send: () => Promise<ChatSendReceipt> }).send = async () => {
+      throw new Error("boom");
+    };
+    initializeConversations(bridge);
+    await useConversations.getState().open(SESSION, null);
+    await useConversations.getState().send(SESSION, "hello");
+    expect(useConversations.getState().messages[SESSION] ?? []).toHaveLength(0);
+    expect(useConversations.getState().views[SESSION]?.state).toBe("error");
+  });
+});

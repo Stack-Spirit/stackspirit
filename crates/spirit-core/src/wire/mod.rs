@@ -1,6 +1,6 @@
-//! Local, dependency-free mirror of the VOWP JSON documents.
+//! Local, dependency-free mirror of the StackSpirit JSON documents.
 //!
-//! The module performs no I/O and does not import `/home/user/vowp`. Unknown object
+//! The module performs no I/O and does not import `/home/user/stackspirit`. Unknown object
 //! fields are ignored; unknown enum values are preserved as `Unknown`. Every parse
 //! returns a [`Parsed`] value with a [`WireWarning`] list that the UI may show in its
 //! raw-document drawer.
@@ -49,6 +49,7 @@ pub use session::{SessionOwner, SessionSurfaceCard, SurfaceId, SurfaceRef};
 pub use snapshot::{
     BlockedJobCard, FleetStatus, GateFailureCard, InboxSummary, MergeCard, ProjectSnapshot,
     QueueJobCard, RunningJobCard, SNAPSHOT_FORMAT, SNAPSHOT_VERSION, Snapshot, SupervisorSnapshot,
+    WaitReasonView,
 };
 pub use surface::{JoinInstructions, OrchestratorCard};
 
@@ -65,7 +66,7 @@ pub enum WireWarningCode {
     UnknownEnum,
     /// A documented optional field was absent and defaulted.
     MissingOptional,
-    /// VOWP capped a list; the view must label the truncation.
+    /// StackSpirit capped a list; the view must label the truncation.
     Truncated,
     /// The document used a schema this build may not understand fully.
     Schema,
@@ -146,12 +147,12 @@ fn push_missing_optional(raw: &Value, paths: &[&str], warnings: &mut Vec<WireWar
 
 /// Checks the schema/version markers on a raw snapshot object *before* full
 /// deserialization, so a changed marker always wins over a missing required field
-/// (`VOWP-CONTRACT.md` §12.3). Absent markers are left to serde, which reports the
+/// (`STACKSPIRIT-CONTRACT.md` §12.3). Absent markers are left to serde, which reports the
 /// field as missing.
 fn ensure_raw_compatible(value: &Value) -> Result<(), SpiritError> {
     if let Some(schema) = value.get("schema").and_then(Value::as_str) {
         if schema != SNAPSHOT_FORMAT {
-            return Err(SpiritError::vowp_incompatible(
+            return Err(SpiritError::stackspirit_incompatible(
                 "snapshot.schema",
                 format!("expected {SNAPSHOT_FORMAT}, got {schema:?}"),
             ));
@@ -159,7 +160,7 @@ fn ensure_raw_compatible(value: &Value) -> Result<(), SpiritError> {
     }
     if let Some(version) = value.get("version").and_then(Value::as_u64) {
         if version != u64::from(SNAPSHOT_VERSION) {
-            return Err(SpiritError::vowp_incompatible(
+            return Err(SpiritError::stackspirit_incompatible(
                 "snapshot.version",
                 format!("expected {SNAPSHOT_VERSION}, got {version}"),
             ));
@@ -168,7 +169,7 @@ fn ensure_raw_compatible(value: &Value) -> Result<(), SpiritError> {
     Ok(())
 }
 
-/// Parses `vowp --json fleet status` and enforces the schema guard.
+/// Parses `stackspirit --json fleet status` and enforces the schema guard.
 pub fn parse_fleet_status(bytes: &[u8]) -> Result<Parsed<FleetStatus>, SpiritError> {
     parse_fleet_status_named(bytes, "fleet status")
 }
@@ -226,7 +227,7 @@ pub fn parse_snapshot(bytes: &[u8]) -> Result<Parsed<Snapshot>, SpiritError> {
     })
 }
 
-/// Parses `vowp --json capacity report`, including the CLI-only extras.
+/// Parses `stackspirit --json capacity report`, including the CLI-only extras.
 pub fn parse_capacity_report(bytes: &[u8]) -> Result<Parsed<CapacityReportDoc>, SpiritError> {
     let document = "capacity report";
     let raw = parse_json(bytes, document)?;
@@ -249,7 +250,7 @@ pub fn parse_capacity_report(bytes: &[u8]) -> Result<Parsed<CapacityReportDoc>, 
     })
 }
 
-/// Parses `vowp --json fleet queue`, a bare array.
+/// Parses `stackspirit --json fleet queue`, a bare array.
 pub fn parse_fleet_queue(bytes: &[u8]) -> Result<Parsed<Vec<FleetQueueRow>>, SpiritError> {
     let document = "fleet queue";
     let raw = parse_json(bytes, document)?;
@@ -281,7 +282,7 @@ pub fn parse_fleet_queue(bytes: &[u8]) -> Result<Parsed<Vec<FleetQueueRow>>, Spi
     })
 }
 
-/// Parses `vowp --json fleet inbox --all`, a bare array.
+/// Parses `stackspirit --json fleet inbox --all`, a bare array.
 pub fn parse_fleet_inbox(bytes: &[u8]) -> Result<Parsed<Vec<InboxItem>>, SpiritError> {
     let document = "fleet inbox";
     let raw = parse_json(bytes, document)?;
@@ -307,7 +308,7 @@ pub fn parse_fleet_inbox(bytes: &[u8]) -> Result<Parsed<Vec<InboxItem>>, SpiritE
     })
 }
 
-/// Parses a VOWP `--json` error document.
+/// Parses a StackSpirit `--json` error document.
 pub fn parse_error_document(bytes: &[u8]) -> Result<ErrorDocument, SpiritError> {
     let raw = parse_json(bytes, "error document")?;
     from_value(raw, "error document")

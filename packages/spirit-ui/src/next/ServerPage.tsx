@@ -6,7 +6,7 @@ import { Meter, Slots, useServerHealth } from "./health";
 import { NodeMap, type MapBranch } from "./NodeMap";
 import { PageHeader } from "./PageHeader";
 import { useShellUi } from "./shellUi";
-import { jobName, openInbox, jobPhase, projectJobs, projectSummaries, providerModel, waitReason } from "./summary";
+import { jobName, jobStateLabel, openInbox, jobPhase, projectJobs, projectSummaries, providerModel, waitReason } from "./summary";
 
 const LEAVES_PER_PROJECT = 4;
 
@@ -41,15 +41,14 @@ export function ServerPage({ serverLabel, onOpenProject, onFormCluster, onPromot
     const ready = projectJobs(fleet, project.name).filter((item) => item.lane === "ready");
     const queuedJobs = [...reviewing, ...ready];
     const shown = [...running, ...reviewing, ...attention, ...ready].slice(0, LEAVES_PER_PROJECT);
-    const queued = project.ready + project.review;
-    return {
+        return {
       node: {
         id: project.name,
         label: project.name,
         sub:
           project.state !== "active"
             ? project.state
-            : `${project.running} running · ${queued} queued${project.inbox ? ` · ${project.inbox} inbox` : ""}`,
+            : `${project.running} running · ${project.ready} ready · ${project.queued} queued · ${project.review} in review${project.inbox ? ` · ${project.inbox} inbox` : ""}`,
         tone: project.state !== "active" ? "faint" : project.blocked ? "warn" : project.running ? "ok" : "neutral",
         onSelect: () => onOpenProject(project.name),
       },
@@ -60,7 +59,7 @@ export function ServerPage({ serverLabel, onOpenProject, onFormCluster, onPromot
           item.lane === "running"
             ? [jobPhase(item), providerModel(item.job)].filter(Boolean).join(" · ")
             : item.lane === "ready"
-              ? `queued · ${waitReason(item.job)}`
+              ? `${jobStateLabel(item).toLowerCase()} · ${waitReason(item.job)}`
               : item.lane === "review_fix"
                 ? [jobPhase(item), providerModel(item.job)].filter(Boolean).join(" · ")
                 : (item.job.reason ?? "needs attention"),
@@ -112,16 +111,12 @@ export function ServerPage({ serverLabel, onOpenProject, onFormCluster, onPromot
             </div>
             <div className="nx-card">
               <span className="nx-card__label">Memory</span>
-              <Meter label="Used" ratio={health.ramRatio} value={health.ramText} />
+              <Meter label="Used" ratio={health.ramRatio} value={health.ramText} detail={health.coresUsedText} />
             </div>
             <div className="nx-card">
               <span className="nx-card__label">Disk</span>
               <Meter label="Home" ratio={null} value={health.diskText} />
               {health.diskFloorText ? <span className="nx-card__foot">{health.diskFloorText}</span> : null}
-            </div>
-            <div className="nx-card">
-              <span className="nx-card__label">CPU</span>
-              <Meter label="Load" ratio={health.cpuRatio} value={health.cpuText} />
             </div>
           </div>
 
@@ -203,7 +198,7 @@ export function ServerPage({ serverLabel, onOpenProject, onFormCluster, onPromot
                     <span className="nx-row__text">
                       <span className="nx-row__title">{project.name}</span>
                       <span className="nx-row__sub">
-                        {project.state} · {project.running} running · {project.ready} queued · {project.review} in review
+                        {project.state} · {project.running} running · {project.ready} ready · {project.queued} queued · {project.review} in review
                         {project.blocked ? ` · ${project.blocked} need attention` : ""}
                         {project.inbox ? ` · ${project.inbox} in inbox` : ""}
                       </span>

@@ -13,9 +13,7 @@
   "engines": { "node": ">=18" },
   "bin": {
     "stackspirit": "bin/stackspirit.js",
-    "vowp": "bin/vowp.js",
-    "stackspirit-daemon": "bin/stackspirit-daemon.js",
-    "vowp-daemon": "bin/vowp-daemon.js"
+    "stackspirit-daemon": "bin/stackspirit-daemon.js"
   },
   "files": ["bin/", "lib/", "README.md", "LICENSE"],
   "optionalDependencies": {

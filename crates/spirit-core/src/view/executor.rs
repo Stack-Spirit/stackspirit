@@ -1,4 +1,4 @@
-//! Executor parsing for display. Keeps the exact VOWP string and never normalises a
+//! Executor parsing for display. Keeps the exact StackSpirit string and never normalises a
 //! malformed value.
 
 use serde::{Deserialize, Serialize};
@@ -8,9 +8,9 @@ use crate::wire::executor::ExecutorRef;
 /// The UI-facing executor badge.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ExecutorView {
-    /// Exact VOWP executor string.
+    /// Exact StackSpirit executor string.
     pub raw: String,
-    /// `claude-code`, `opencode`, `cli`, `acp`, `vowp`, or `unknown`.
+    /// `claude-code`, `opencode`, `cli`, `acp`, `stackspirit`, or `unknown`.
     pub harness: String,
     /// Provider key, for example `deepseek` or `claude`.
     pub provider: String,

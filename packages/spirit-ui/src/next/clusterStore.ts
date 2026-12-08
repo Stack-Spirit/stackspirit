@@ -29,7 +29,7 @@ const INITIAL_CLUSTER_STATE = {
 
 /**
  * Cluster state beside the fleet store, not inside it: the saved cluster belongs to the
- * saved servers and Home's VOWP, while the fleet store tracks the active SSH connection.
+ * saved servers and Home's StackSpirit, while the fleet store tracks the active SSH connection.
  * The bridge instance still comes from the fleet store so the shell has exactly one.
  *
  * A failed health read stays local to the cluster UI and drops the last health, so the
@@ -77,7 +77,7 @@ export const useClusterStore = create<ClusterStoreState>((set, get) => ({
       clusterStatus: "ready",
       clusterError: null,
     });
-    // The pooled numbers come from Home's VOWP read, never from the form input.
+    // The pooled numbers come from Home's StackSpirit read, never from the form input.
     void get().loadCluster();
     return formed;
   },

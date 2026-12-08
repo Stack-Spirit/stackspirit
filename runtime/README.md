@@ -1,18 +1,18 @@
 # StackSpirit Engine — Virtual Open Work-to-Production
 
-StackSpirit is the primary product name of this tree; the CLI is `stackspirit`. VOWP is the original name and stays supported.
+StackSpirit is the primary product name of this tree; the CLI is `stackspirit`. StackSpirit is the original name and stays supported.
 
-**StackSpirit Engine (formerly VOWP) is a VPS framework for AI agents to work on projects.** It turns one Linux VPS into the
+**StackSpirit Engine (formerly StackSpirit) is a VPS framework for AI agents to work on projects.** It turns one Linux VPS into the
 always-on **home** for a fleet of agents: a global database, one database per project, append-only
 session logs, a deterministic supervisor, job graphs, loops, cron schedules, measured capacity and a
 single merge queue. You talk to it from the apps you already use; the VPS owns the truth.
 
-VOWP is not another agent harness and not a model. It drives the harnesses you already run — Claude
+StackSpirit is not another agent harness and not a model. It drives the harnesses you already run — Claude
 Code, opencode, Codex and other CLI agents — through their documented headless interfaces, keeps
 their logins out of the loop, and gives them a shared home, history and delivery process. It is MIT
 licensed.
 
-> **VOWP compatibility.** `vowp` is installed beside `stackspirit` with the same command tree, and `vowp.toml`, `~/.vowp`, `VOWP_HOME`, `vowp-daemon` and the `vowp` MCP key keep working throughout v6. Upgrading a live home needs no data move: see the [StackSpirit migration guide](docs/guides/stackspirit-migration.md) and the [deprecation policy](docs/deprecation-policy.md). The public VOWP repository and its release names are unchanged.
+> **StackSpirit compatibility.** `stackspirit` is installed beside `stackspirit` with the same command tree, and `stackspirit.toml`, `~/.stackspirit`, `STACKSPIRIT_HOME`, `stackspirit-daemon` and the `stackspirit` MCP key keep working throughout v6. Upgrading a live home needs no data move: see the [StackSpirit migration guide](docs/guides/stackspirit-migration.md) and the [deprecation policy](docs/deprecation-policy.md). The public StackSpirit repository and its release names are unchanged.
 
 ## What you get
 
@@ -33,15 +33,15 @@ licensed.
 concurrency place, and a **window** is a tmux view. The CLI command `stackspirit node` manages SSH machines;
 `stackspirit agent` manages the local agent node.
 
-## How VOWP works
+## How StackSpirit works
 
-[![The whole picture: you steer from any device, the VPS home runs the supervisor, databases, job graphs, the verify/fix loop and the universal session log, and workers or an agent node do the work](docs/images/vowp-overview.png)](docs/media/vowp-explainer.mp4)
+[![The whole picture: you steer from any device, the VPS home runs the supervisor, databases, job graphs, the verify/fix loop and the universal session log, and workers or an agent node do the work](docs/images/stackspirit-overview.png)](docs/media/stackspirit-explainer.mp4)
 
-**▶ [Watch the two-minute pixel explainer](docs/media/vowp-explainer.mp4)** (1080p, with a chiptune soundtrack). Every
+**▶ [Watch the two-minute pixel explainer](docs/media/stackspirit-explainer.mp4)** (1080p, with a chiptune soundtrack). Every
 picture on this page is a frame of that video; the pictures, the music and the sound effects are made by code in
-[`docs/media/src`](docs/media/README.md), so they can be regenerated when VOWP changes.
+[`docs/media/src`](docs/media/README.md), so they can be regenerated when StackSpirit changes.
 
-In one paragraph: you give VOWP a goal from whatever app you are in. The **home** — an always-on
+In one paragraph: you give StackSpirit a goal from whatever app you are in. The **home** — an always-on
 VPS — stores it in a project database, a planner turns it into a **job graph**, and a deterministic
 **supervisor** starts workers (stock Claude Code, opencode or Codex CLI runs) on the ready job nodes,
 each in its own git worktree. Every result is checked by **gates** and an independent **verifier**;
@@ -52,30 +52,30 @@ closed laptop, a crash or a provider limit and can run for days.
 
 ### 1 · The always-on machine is the home
 
-![Why a VPS: a laptop sleeps, changes networks and stops its agents; a VPS is always on with one address and one database](docs/images/vowp-why.png)
+![Why a VPS: a laptop sleeps, changes networks and stops its agents; a VPS is always on with one address and one database](docs/images/stackspirit-why.png)
 
 A laptop sleeps, changes networks and carries local state. A VPS stays on, has one address and one
-database. VOWP puts the fleet there and makes it the **home**: the only writer and the single source of
+database. StackSpirit puts the fleet there and makes it the **home**: the only writer and the single source of
 truth. Your Mac, desktop and phone become **control surfaces** — they send commands over key-only SSH
 and keep nothing but a cached snapshot.
 
-![The home: control surfaces connect over SSH to one VPS that runs the supervisor, the global DB, one DB per project, the session logs, the snapshot and the workers](docs/images/vowp-home.png)
+![The home: control surfaces connect over SSH to one VPS that runs the supervisor, the global DB, one DB per project, the session logs, the snapshot and the workers](docs/images/stackspirit-home.png)
 
-| On the home (`~/.vowp`) | What it is |
+| On the home (`~/.stackspirit`) | What it is |
 |---|---|
 | **Supervisor** | One deterministic process. Ticks every 60 s for every active project, runs loops L1–L9, never "decides to stop". A watchdog restarts it. |
-| **Global DB** `vowp.db` | The fleet: project registry, session index, surfaces and leases, machines and workers, capacity, provider limits, the machine inbox and secret *names*. |
+| **Global DB** `stackspirit.db` | The fleet: project registry, session index, surfaces and leases, machines and workers, capacity, provider limits, the machine inbox and secret *names*. |
 | **Project DBs** `projects/<p>/project.db` | One per project: jobs and edges, runs, gate results, loops, schedules, the project inbox, ledger and releases. |
 | **Session logs** `sessions/<id>/log.jsonl` | The conversation itself, append-only and harness-neutral, plus blobs, capsules and summaries. |
 | **Snapshot** `snapshot.json` | The read model every surface shows, rewritten atomically each tick. |
-| **Workers** | Stock harnesses in tmux windows and git worktrees. VOWP drives their documented headless modes and never touches their logins. |
+| **Workers** | Stock harnesses in tmux windows and git worktrees. StackSpirit drives their documented headless modes and never touches their logins. |
 
 The home opens **no public port**. App servers and the one-time secret page listen on `127.0.0.1` and
 are reached through SSH tunnels.
 
 ### 2 · Sessions are universal
 
-![One session log with user, assistant, tool, capsule, switch and lease events; the harness, machine and surface can all change while the log continues](docs/images/vowp-sessions.png)
+![One session log with user, assistant, tool, capsule, switch and lease events; the harness, machine and surface can all change while the log continues](docs/images/stackspirit-sessions.png)
 
 A session is one append-only event log owned by the home, not by a harness. The same session can
 start in Claude Code, continue in opencode, move from the VPS to your Mac and be picked up from your
@@ -86,10 +86,10 @@ package.
 
 ### 3 · Orchestrate on the VPS or on your own machine
 
-![Two ways to orchestrate: on the VPS through an SSH tunnel, or on your machine as an outbound agent node; both read and write the same home](docs/images/vowp-orchestrate.png)
+![Two ways to orchestrate: on the VPS through an SSH tunnel, or on your machine as an outbound agent node; both read and write the same home](docs/images/stackspirit-orchestrate.png)
 
 - **On the VPS:** the orchestrator runs on the home — an opencode server on `127.0.0.1` or the Claude
-  app through VOWP's MCP server. Attach from any device through a tunnel; close the lid and it keeps
+  app through StackSpirit's MCP server. Attach from any device through a tunnel; close the lid and it keeps
   going.
 - **On your machine:** enroll your Mac or Linux box as an **agent node**. It dials *out* to the home,
   runs a local chat or opencode surface where your files are, and can take opt-in offloaded jobs that
@@ -100,7 +100,7 @@ them per task.
 
 ### 4 · A global database and one database per project
 
-![The global database holds the fleet; each project database holds its queue as pending, ready, running, review and done jobs, plus runs, gates, schedules and the inbox](docs/images/vowp-databases.png)
+![The global database holds the fleet; each project database holds its queue as pending, ready, running, review and done jobs, plus runs, gates, schedules and the inbox](docs/images/stackspirit-databases.png)
 
 SQLite is the truth for **decisions**; plain files are the truth for **content** (briefs, reports,
 logs). The global DB knows the fleet; each project DB knows its own queue — what is pending, ready,
@@ -110,7 +110,7 @@ everything, restart, and the supervisor reconciles from the databases, the logs 
 
 ### 5 · Goals become a job graph
 
-![A job graph: plan, spec, three parallel build and docs jobs run by different workers, then an end-to-end test and the merge into main](docs/images/vowp-graph.png)
+![A job graph: plan, spec, three parallel build and docs jobs run by different workers, then an end-to-end test and the merge into main](docs/images/stackspirit-graph.png)
 
 A **job node** is one unit of work with a contract: a brief, the paths it **owns**, the jobs it
 **needs** and the **gates** that decide when it is done. Edges are `needs`, `verifies`, `fixes`,
@@ -127,9 +127,9 @@ paths. Each job gets its own worktree and branch `job/<id>`, and only the merge 
 
 ### 6 · Verify → fix → inbox
 
-![The verify/fix loop: a build fails verification, fix #1 and fix #2 run in the same worktree and fail, the job escalates to a decision and an inbox item explains why with evidence and options](docs/images/vowp-loop.png)
+![The verify/fix loop: a build fails verification, fix #1 and fix #2 run in the same worktree and fail, the job escalates to a decision and an inbox item explains why with evidence and options](docs/images/stackspirit-loop.png)
 
-![Animated verify/fix loop](docs/media/vowp-loop.gif)
+![Animated verify/fix loop](docs/media/stackspirit-loop.gif)
 
 1. A worker finishes and writes a report. **Gates** run in the job's worktree: the report, commands
    such as `cargo test`, `owns_respected` and `secret_scan`. A gate must *run* the thing — `test -f`
@@ -145,9 +145,9 @@ paths. Each job gets its own worktree and branch `job/<id>`, and only the merge 
 
 ### 7 · Long-horizon work, for days
 
-![A week on the home: thousands of ticks, merged jobs, fix loops, provider handoffs and a few inbox answers, with crashes, limits and brakes handled automatically](docs/images/vowp-long-horizon.png)
+![A week on the home: thousands of ticks, merged jobs, fix loops, provider handoffs and a few inbox answers, with crashes, limits and brakes handled automatically](docs/images/stackspirit-long-horizon.png)
 
-Because the home is always on and nothing important lives only in memory, VOWP can work on one goal
+Because the home is always on and nothing important lives only in memory, StackSpirit can work on one goal
 for days:
 
 - **Lid closed?** Sessions and jobs keep running on the VPS.
@@ -168,7 +168,7 @@ work.
 
 ### 8 · Secrets by name
 
-![Secrets: set through a hidden prompt or a one-time loopback page, stored in a vault, injected into a worker by name; the model only sees the name and last four characters](docs/images/vowp-secrets.png)
+![Secrets: set through a hidden prompt or a one-time loopback page, stored in a vault, injected into a worker by name; the model only sees the name and last four characters](docs/images/stackspirit-secrets.png)
 
 You enter a value through a hidden prompt (`stackspirit secret set NAME`), a pipe
 (`stackspirit secret set NAME --stdin`, which needs no TTY) or a one-time page on `127.0.0.1` that expires
@@ -186,7 +186,7 @@ limit is stated [below](#secrets-honestly).
 
 ### 9 · One merge queue and guarded Work → Production
 
-![Delivery: one merge queue rebases, runs repository checks, scans for secrets and fast-forwards main; promotion runs guards, banks the live version, diffs, waits for your approval, deploys, probes and records a rollback](docs/images/vowp-delivery.png)
+![Delivery: one merge queue rebases, runs repository checks, scans for secrets and fast-forwards main; promotion runs guards, banks the live version, diffs, waits for your approval, deploys, probes and records a rollback](docs/images/stackspirit-delivery.png)
 
 A job is done when its gates pass with recorded evidence, not when an agent says so. One merge runs at a
 time per project: rebase onto `main`, run the repository checks, scan the diff for secrets,
@@ -194,14 +194,14 @@ fast-forward and push. A conflict becomes a merge job in the same worktree. Ship
 `stackspirit promote` runs guards, snapshots what is live, checks the diff is exactly the intended change,
 waits for your approval in the inbox, deploys, probes and records the rollback command.
 
-## Set up VOWP 0.4.0
+## Set up StackSpirit 0.4.0
 
 Paste this prompt into Claude Code, opencode or another harness on the computer you want to use as
 the control machine:
 
 ```text
-Set up VOWP 0.4.0 for me. Read
-https://raw.githubusercontent.com/syver777/vowp/v0.4.0/docs/setup/agent-setup.md
+Set up StackSpirit 0.4.0 for me. Read
+https://raw.githubusercontent.com/syver777/stackspirit/v0.4.0/docs/setup/agent-setup.md
 and follow it exactly. Ask me only what it tells you to ask, show me the full plan once,
 and run it after I approve. Never ask me to paste a secret into this chat.
 ```
@@ -217,16 +217,16 @@ the real work, so the result does not depend on which harness runs the prompt.
 What you need before you paste it:
 
 - **A home:** one Linux VPS on `x86_64` or `arm64`, reachable with key-only SSH. The setup can create
-  a non-root `vowp` user when passwordless sudo is available; otherwise it runs as the SSH user.
+  a non-root `stackspirit` user when passwordless sudo is available; otherwise it runs as the SSH user.
 - **A harness:** Claude Code or opencode installed and signed in **on the home**, with its own login
-  flow. VOWP drives the documented headless interface and never reads the login.
+  flow. StackSpirit drives the documented headless interface and never reads the login.
 - **A control machine:** this computer, Linux or macOS with `ssh`. It holds only derived state: a
   snapshot cache, an event spool and its tunnel records. A phone can join later with an SSH app and
   the owner's key.
-- **A repository, optionally:** an existing checkout on the home with a `vowp.toml`, or no project
+- **A repository, optionally:** an existing checkout on the home with a `stackspirit.toml`, or no project
   yet. Setup registers repositories; it does not clone or rewrite them.
 
-> **Status: current — VOWP 0.4.0.** The v0.4 command surface, including the setup commands, the
+> **Status: current — StackSpirit 0.4.0.** The v0.4 command surface, including the setup commands, the
 > loopback window, outbound agent nodes, local surfaces, opt-in offload and the hardening work, is
 > implemented. The ASIF interchange is a review draft (below). The release process owns the 0.4.0
 > tag and published binaries. The [roadmap](docs/roadmap.md) lists what is deliberately deferred.
@@ -240,7 +240,7 @@ What you need before you paste it:
   dispatches ready work into a git worktree and a tmux window; L2 continues a run; L3 verifies it
   independently; the single merge queue rebases, re-runs the repository checks, scans the diff and
   fast-forwards `main`.
-- **Keeps the conversation in VOWP.** Sessions are harness-neutral, append-only event logs. A session
+- **Keeps the conversation in StackSpirit.** Sessions are harness-neutral, append-only event logs. A session
   can move between models, harnesses and surfaces with a capsule; a takeover cuts the old surface off
   within the lease rules and leaves it in follow mode.
 - **Measures capacity instead of guessing.** The sampler reads the host, every run records its own
@@ -284,7 +284,7 @@ is reported separately as receipts, labelled estimates or `unknown`. See
 
 ## Data lifecycle
 
-Every file VOWP creates has a class, and the class decides whether it may ever be deleted:
+Every file StackSpirit creates has a class, and the class decides whether it may ever be deleted:
 
 | Class | Examples | Default |
 |---|---|---|
@@ -313,7 +313,7 @@ standalone `session.json`, a directory or stdin. The daemon window links the sam
 a loss preview and has an `/import` page whose upload is token-gated. `--format bundle` remains the
 default and is unchanged.
 
-ASIF 0.4 is a review draft. Every command reports its declared losses and the VOWP operations that
+ASIF 0.4 is a review draft. Every command reports its declared losses and the StackSpirit operations that
 are not captured; `--strict` refuses blocking or integrity losses, and `--allow-loss` accepts the
 recoverable ones as declared losses. The interchange does not claim ASIF conformance, an exact or
 lossless round trip, portable continuation or native-harness import. Jobs, gates, leases and
@@ -322,15 +322,15 @@ project rows are not in the package. See the
 
 ## Secrets, honestly
 
-VOWP refers to a secret by **name** only. `secret set NAME` reads the value from a hidden prompt;
+StackSpirit refers to a secret by **name** only. `secret set NAME` reads the value from a hidden prompt;
 `secret request NAME` opens a one-time page on `127.0.0.1` with a ten-minute expiry and returns only a
 name, URL and expiry. The AI sees `NAME saved, ends in …last4`, never the value.
 
-- **Vault-user mode** stores files under the separate `vowp-vault` user when sudo can create it.
-- **Basic mode** stores them under `~/.vowp/secrets/` owned by the runtime user at mode 0600. Basic
+- **Vault-user mode** stores files under the separate `stackspirit-vault` user when sudo can create it.
+- **Basic mode** stores them under `~/.stackspirit/secrets/` owned by the runtime user at mode 0600. Basic
   mode does not separate the value from the agent's user; the harness runs as that same user.
 - **Encrypted mode** (`stackspirit secret upgrade --encrypted`) stores age ciphertext under
-  `~/.vowp/secrets/encrypted/` and keeps the age identity in a mode-0600 `~/.vowp/secrets/age.key`.
+  `~/.stackspirit/secrets/encrypted/` and keeps the age identity in a mode-0600 `~/.stackspirit/secrets/age.key`.
   It protects an offline copy of the home without the key; code running as the same user can read
   the key and decrypt the values. There is no key rotation or recovery path, and the key is never
   backed up.
@@ -355,7 +355,7 @@ The [security model](docs/security.md) states the full coverage and the remainin
 - **One VPS, not one laptop.** The home stays on; sessions, jobs, workers, schedules and history
   survive a closed lid, and any surface can reconnect to the same session.
 - **Stock harnesses, no forks.** Claude Code and opencode are driven through their documented
-  headless modes. VOWP never scrapes a TUI, sends keystrokes to answer a dialog, or reads and forwards
+  headless modes. StackSpirit never scrapes a TUI, sends keystrokes to answer a dialog, or reads and forwards
   login tokens.
 - **The database is the truth for decisions; files are the truth for content.** Jobs, gates, runs,
   costs and leases live in the global and project databases. Briefs, reports, session logs and blobs
@@ -376,8 +376,8 @@ The [security model](docs/security.md) states the full coverage and the remainin
 | Start here | What it covers |
 |---|---|
 | [Explainer video and diagrams](docs/media/README.md) | The two-minute pixel video, every diagram on this page and the code that draws them. |
-| [Wiki](https://github.com/syver777/vowp/wiki) | The same walkthrough as this README, one page per idea. |
-| [What is VOWP](docs/concepts/what-is-vowp.md) | The VPS framework in one page: home, sessions, database, fleet, graphs, schedules and harnesses. |
+| [Wiki](https://github.com/syver777/stackspirit/wiki) | The same walkthrough as this README, one page per idea. |
+| [What is StackSpirit](docs/concepts/what-is-stackspirit.md) | The VPS framework in one page: home, sessions, database, fleet, graphs, schedules and harnesses. |
 | [Setup contract](docs/setup/agent-setup.md) | The exact prompt contract: ask once, show the plan once, run it, stop at hand-offs, verify, report. |
 | [Concepts overview](docs/concepts/overview.md) | The vocabulary, the moving parts and where state lives. |
 | [Home and surfaces](docs/concepts/home-and-surfaces.md) | One supervisor for many projects, leases, takeover, remote execution, app hosts, MCP and chat. |
@@ -397,7 +397,8 @@ The [security model](docs/security.md) states the full coverage and the remainin
 | [Control machines and extra machines](docs/guides/multi-node.md) | Routing, snapshot cache, tunnels, executor machines and cross-machine sessions. |
 | [Schedules](docs/guides/schedules.md) | Cron and interval schedules, missed runs, pause and resume. |
 
-Also: [security model](docs/security.md), [troubleshooting](docs/troubleshooting.md),
+Also: [Shared Brain](../docs/SHARED-BRAIN.md), [Headroom](../docs/HEADROOM.md),
+[security model](docs/security.md), [troubleshooting](docs/troubleshooting.md),
 [contributing](CONTRIBUTING.md), the [v0.2 specification](docs/design/v0.2/home-and-surfaces.md),
 the [CLI reference](docs/reference/cli.md) and the [roadmap](docs/roadmap.md).
 
@@ -407,8 +408,8 @@ the [CLI reference](docs/reference/cli.md) and the [roadmap](docs/roadmap.md).
 - **Local execution is opt-in.** A Mac or Linux machine can join as an outbound agent node and run a
   local surface or an offloaded job, but the VPS remains the only home and the only writer. Offload
   is off by default; a project must opt in.
-- **Loopback window, separate daemon.** The web window and HTTP/SSE API are served by `vowp-daemon`
-  on `127.0.0.1` only. The archives and npm package install `vowp` only, so install the daemon
+- **Loopback window, separate daemon.** The web window and HTTP/SSE API are served by `stackspirit-daemon`
+  on `127.0.0.1` only. The archives and npm package install `stackspirit` only, so install the daemon
   separately for the window; without it the supervisor runs without a window.
 - **SSH is the default transport.** The agent dials the home over SSH stdio. The optional WSS path
   needs an owner-operated TLS reverse proxy; there is no hosted relay. A control machine still needs
@@ -417,25 +418,25 @@ the [CLI reference](docs/reference/cli.md) and the [roadmap](docs/roadmap.md).
   uncommitted files stay on the node, and home-only secrets are never offloaded.
 - **ASIF is a review draft.** Session export/import reports declared losses and does not claim ASIF
   conformance, a lossless round trip or native-harness import.
-- **Apps keep their own limits.** VOWP can configure and host an app; it cannot close another vendor's
+- **Apps keep their own limits.** StackSpirit can configure and host an app; it cannot close another vendor's
   window or force an app build to expose MCP tools.
 - **One operator.** Multi-user accounts, quotas, roles and audit are not in v0.4.
 - **Linux home, Linux/macOS control and agent nodes.** Windows is not supported, and there is no
-  native VOWP desktop app; the apps are the surfaces.
+  native StackSpirit desktop app; the apps are the surfaces.
 
 ## Repository layout
 
 | Path | Contents |
 |---|---|
-| `crates/vowp-protocol` | Shared types, events, config, adapter/service traits, `Clock`, JSON Schema export. |
-| `crates/vowp-store` | Global and per-project SQLite schemas, migrations, JSONL session logs, blobs, reindex, backup. |
-| `crates/vowp-graph` | DAG, state machine, ownership overlap, dispatch planning, rendering. |
-| `crates/vowp-tmux` | Safe tmux window manager and its in-memory fake. |
-| `crates/vowp-adapters` | Claude Code, opencode and generic CLI adapters; usage scopes and classification. |
-| `crates/vowp-core` | Sessions, loops, gates, ledger, schedules, capacity, surfaces, vault, lifecycle, promotion. |
-| `crates/vowp-cli` | The `vowp` binary, including setup, control, fleet, capacity and MCP. |
+| `crates/stackspirit-protocol` | Shared types, events, config, adapter/service traits, `Clock`, JSON Schema export. |
+| `crates/stackspirit-store` | Global and per-project SQLite schemas, migrations, JSONL session logs, blobs, reindex, backup. |
+| `crates/stackspirit-graph` | DAG, state machine, ownership overlap, dispatch planning, rendering. |
+| `crates/stackspirit-tmux` | Safe tmux window manager and its in-memory fake. |
+| `crates/stackspirit-adapters` | Claude Code, opencode and generic CLI adapters; usage scopes and classification. |
+| `crates/stackspirit-core` | Sessions, loops, gates, ledger, schedules, capacity, surfaces, vault, lifecycle, promotion. |
+| `crates/stackspirit-cli` | The `stackspirit` binary, including setup, control, fleet, capacity and MCP. |
 | `framework/` | Templates, skills and agent presets installed by project initialisation. |
-| `examples/` | Runnable examples, including the three-job `hello-vowp` graph. |
+| `examples/` | Runnable examples, including the three-job `hello-stackspirit` graph. |
 | `scripts/` | Per-user install, systemd unit, watchdog, uninstall and their tests. |
 | `docs/` | User concepts and guides, the setup contract, reference and design specs. |
 | `docs/images/`, `docs/media/` | The README diagrams, the explainer video and the Python code that draws both. |

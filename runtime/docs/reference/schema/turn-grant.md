@@ -79,7 +79,7 @@ Exported by `stackspirit schema TurnGrant` and generated from the protocol types
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "The document `vowp session turn-begin` returns to the surface.",
+  "description": "The document `stackspirit session turn-begin` returns to the surface.",
   "properties": {
     "cwd": {
       "description": "Working directory on the executor.",

@@ -1,8 +1,8 @@
-# types.md — protocol types (crate `vowp-protocol`)
+# types.md — protocol types (crate `stackspirit-protocol`)
 
 Status: current for v0.5.
 
-Every type here lives in `vowp-protocol` and is the **only** definition: other crates import it, never redefine it.
+Every type here lives in `stackspirit-protocol` and is the **only** definition: other crates import it, never redefine it.
 All types derive `Debug, Clone, PartialEq, Serialize, Deserialize` (and `Eq`/`Hash`/`Copy` where noted as "plain
 enum/id") and `schemars::JsonSchema`. JSON is the wire format for logs, bundles, `--json` CLI output and the DB JSON
 columns (`schema/global.sql`, `schema/project.sql`). Names are `snake_case` in JSON, except event-type strings
@@ -25,7 +25,7 @@ Module → file map:
 | `asif` | v0.4 adapter-free ASIF report summaries and import response (§16.11) |
 | `config`, `adapter`, `services`, `schema` | `vowp.toml`, adapter trait, service traits, JSON Schema export |
 
-`lib.rs` re-exports everything at the crate root (`vowp_protocol::Job`), plus `vowp_protocol::prelude::*`.
+`lib.rs` re-exports everything at the crate root (`stackspirit_protocol::Job`), plus `stackspirit_protocol::prelude::*`.
 
 ---
 
@@ -78,7 +78,7 @@ impl Timestamp {
 }
 impl std::fmt::Display for Timestamp {}
 
-/// Clock abstraction so loops/gates are testable. Real: `SystemClock`. Tests: `FakeClock` (in `vowp_protocol::time`,
+/// Clock abstraction so loops/gates are testable. Real: `SystemClock`. Tests: `FakeClock` (in `stackspirit_protocol::time`,
 /// advanceable with `advance(Duration)`; cloneable handle over `Arc<Mutex<Timestamp>>`).
 pub trait Clock: Send + Sync {
     fn now(&self) -> Timestamp;
@@ -94,7 +94,7 @@ Example: `"ts": "2026-11-08T19:25:47.123Z"`.
 
 ## 2. Errors (`error`)
 
-Library crates define their own `thiserror` enums; `vowp-protocol` provides the cross-crate vocabulary:
+Library crates define their own `thiserror` enums; `stackspirit-protocol` provides the cross-crate vocabulary:
 
 ```rust
 /// Stable machine-readable error classes, used in `error` events, `--json` output and CLI exit-code mapping.
@@ -579,7 +579,7 @@ pub struct NewJob {
 }
 
 /// Partial update (`vowp job update`). `None` = unchanged. State is NOT updatable here (state changes go through the
-/// state machine, vowp-graph::transition).
+/// state machine, stackspirit-graph::transition).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct JobPatch {
     pub title: Option<String>, pub priority: Option<i32>, pub profile: Option<String>,
@@ -587,16 +587,16 @@ pub struct JobPatch {
     #[serde(rename = "loop")] pub loop_: Option<JobLoop>,
     #[serde(default)] pub add_needs: Vec<JobId>, #[serde(default)] pub remove_needs: Vec<JobId>, pub note: Option<String>,
 }
-// Every Option field is `#[serde(default, skip_serializing_if = "Option::is_none")]` so `{}` and `{"loop":{…}}` deserialize. Test `job_patch_json_roundtrip_with_loop_and_defaults` (crates/vowp-protocol.md §6).
+// Every Option field is `#[serde(default, skip_serializing_if = "Option::is_none")]` so `{}` and `{"loop":{…}}` deserialize. Test `job_patch_json_roundtrip_with_loop_and_defaults` (crates/stackspirit-protocol.md §6).
 ```
 
 JSON (`vowp job show graph-engine --json`):
 
 ```json
-{"id":"graph-engine","project":"vowp","title":"vowp-graph","kind":"build","role":"worker","profile":"worker","state":"running","priority":50,
- "needs":["protocol"],"owns":["crates/vowp-graph/**"],"reads":["docs/design/**"],
+{"id":"graph-engine","project":"vowp","title":"stackspirit-graph","kind":"build","role":"worker","profile":"worker","state":"running","priority":50,
+ "needs":["protocol"],"owns":["crates/stackspirit-graph/**"],"reads":["docs/design/**"],
  "brief":".vowp/jobs/graph-engine/brief.md","report":".vowp/jobs/graph-engine/report.md",
- "gates":[{"report":{"fields":["status","branch","commits","tests"]}},{"cmd":{"run":"cargo test -p vowp-graph","expect_exit":0}},{"owns_respected":true},{"review":{"by":"verifier"}}],
+ "gates":[{"report":{"fields":["status","branch","commits","tests"]}},{"cmd":{"run":"cargo test -p stackspirit-graph","expect_exit":0}},{"owns_respected":true},{"review":{"by":"verifier"}}],
  "loop":{"until":"gates","max_attempts":2,"on_exhausted":"escalate"},
  "branch":"job/graph-engine","worktree":"/home/user/project","attempts":0,"continues":0,"hang_restarts":0,
  "parked_reason":null,"note":"","created_by":"planner","last_progress_at":"2026-11-08T20:10:00.000Z",
@@ -681,7 +681,7 @@ pub struct GateResult {
 }
 ```
 
-`{"kind":"cmd","command":"cargo test -p vowp-graph","exit_code":0,"timed_out":false,"tail":"test result: ok. 31 passed","duration_ms":41234}`
+`{"kind":"cmd","command":"cargo test -p stackspirit-graph","exit_code":0,"timed_out":false,"tail":"test result: ok. 31 passed","duration_ms":41234}`
 
 ### 8.1 Report front-matter
 
@@ -699,7 +699,7 @@ pub struct ReportFrontMatter {
     pub status: ReportStatus,
     pub branch: String,
     #[serde(default)] pub commits: Vec<String>,
-    /// Either the structured form or a free string. Free-string briefs are accepted for compatibility; both are accepted.
+    /// Either the structured form or a free string. Free-string briefs are accepted for compatibility; both are accepted. A YAML sequence of strings is also accepted for compatibility and normalized on parse to the free-string form (`Text`, lines joined by `"; "`, in order); a sequence with non-string entries is invalid front matter. The canonical form stays a string or the structured form.
     #[serde(default)] pub tests: Option<TestsField>,
     #[serde(default)] pub files_changed: Vec<String>,
     #[serde(default)] pub open_items: Vec<String>,
@@ -751,10 +751,10 @@ Example brief:
 ```markdown
 ---
 job: graph-engine
-owns: ["crates/vowp-graph/**"]
+owns: ["crates/stackspirit-graph/**"]
 must_not_touch: ["everything else"]
 needs_done: [protocol]
-gates: [report, "cargo test -p vowp-graph", owns_respected, review]
+gates: [report, "cargo test -p stackspirit-graph", owns_respected, review]
 done_when: "report has status: done and every gate passes"
 ---
 # graph-engine …
@@ -1063,7 +1063,7 @@ impl VowpConfig {
 
 ## 12. Adapter contract types (`adapter`)
 
-Full behaviour: `adapters.md`. The trait lives in `vowp-protocol` so core and adapters never need to edit each other's files.
+Full behaviour: `adapters.md`. The trait lives in `stackspirit-protocol` so core and adapters never need to edit each other's files.
 Blocking I/O, plain threads, `std::sync::mpsc`.
 
 ```rust
@@ -1130,11 +1130,11 @@ pub enum AdapterError {
 }
 ```
 
-Classification helpers shared by adapters live in `vowp-adapters` (see `adapters.md` §5), not here.
+Classification helpers shared by adapters live in `stackspirit-adapters` (see `adapters.md` §5), not here.
 
 ## 13. Service traits (`services`)
 
-These decouple `vowp-core` modules from each other (loops ↔ session). Real implementations are in `vowp-core::session`;
+These decouple `stackspirit-core` modules from each other (loops ↔ session). Real implementations are in `stackspirit-core::session`;
 tests of `loops` use fakes written in the test code.
 
 ```rust
@@ -1181,13 +1181,13 @@ pub fn all_schemas() -> std::collections::BTreeMap<&'static str, serde_json::Val
 pub fn schema_for_name(name: &str) -> Option<serde_json::Value>;
 ```
 `vowp schema [name]` prints them. A test checks that every `types.md` example JSON validates against its schema (examples are
-copied into `crates/vowp-protocol/tests/fixtures/*.json`).
+copied into `crates/stackspirit-protocol/tests/fixtures/*.json`).
 
 ---
 
 ## 15. More JSON examples (fixtures)
 
-Each block is copied to `crates/vowp-protocol/tests/fixtures/<type>.json` and validated against its schema by `types_md_examples_validate`
+Each block is copied to `crates/stackspirit-protocol/tests/fixtures/<type>.json` and validated against its schema by `types_md_examples_validate`
 (round trip: deserialize → serialize → equal `serde_json::Value`).
 
 `Profile` (`profile.json`) and `Edge` / `EdgeKind` (`edge.json`):
@@ -1250,8 +1250,8 @@ Each block is copied to `crates/vowp-protocol/tests/fixtures/<type>.json` and va
 
 ```json
 {"id":42,"job_id":"graph-engine","run_id":null,"attempt":0,"gate_index":1,
- "gate":{"cmd":{"run":"cargo test -p vowp-graph","expect_exit":0,"expect_pattern":null,"timeout_secs":1800,"cwd":null}},
- "passed":true,"evidence":{"kind":"cmd","command":"cargo test -p vowp-graph","exit_code":0,"timed_out":false,
+ "gate":{"cmd":{"run":"cargo test -p stackspirit-graph","expect_exit":0,"expect_pattern":null,"timeout_secs":1800,"cwd":null}},
+ "passed":true,"evidence":{"kind":"cmd","command":"cargo test -p stackspirit-graph","exit_code":0,"timed_out":false,
  "tail":"test result: ok. 31 passed","duration_ms":41234},"output_blob":null,"duration_ms":41234,"ts":"2026-11-08T20:03:00.000Z"}
 ```
 
@@ -1478,7 +1478,7 @@ pub enum OwnershipMode { Interactive, Job }          // default Interactive
 #[serde(rename_all = "snake_case")]
 pub enum OwnershipState { Active, Stale, Expired }   // derived at read time
 #[serde(rename_all = "snake_case")]
-pub enum SurfaceActivity { Idle, Running, Waiting }  // default Idle
+pub enum SurfaceActivity { Idle, Working, Waiting }  // default Idle
 
 /// Read projection of the `leases` row; never carries a token or password.
 pub struct SessionOwner {
@@ -1616,7 +1616,7 @@ pub struct SessionSurfaceCard {
 }
 pub enum OwnershipMode { Interactive, Job }              // snake_case
 pub enum OwnershipState { Active, Stale, Expired }       // derived at read time
-pub enum SurfaceActivity { Idle, Running, Waiting }      // from the session state
+pub enum SurfaceActivity { Idle, Working, Waiting }      // from the session state
 pub struct SessionOwner {                                // never carries a token or password
     pub session_id: SessionId, pub surface_id: Option<SurfaceId>, pub kind: SurfaceKind,
     pub label: Option<String>, pub holder: String, pub node: NodeName,
@@ -1974,9 +1974,9 @@ the `tail_seq` the holder may continue from. `PathMapUpdate` carries one owner-o
 [`AgentPathMap`] whose absolute roots never appear in a card, snapshot or log. `Cleanup` names
 the run, job and project-relative worktree to remove; the agent resolves the worktree locally.
 
-### 16.9 Offload store records (`vowp-store::repo_offload`)
+### 16.9 Offload store records (`stackspirit-store::repo_offload`)
 
-These records are store read models, not protocol wire types. They live in `vowp-store` because
+These records are store read models, not protocol wire types. They live in `stackspirit-store` because
 they describe rows; the protocol owns `Placement`, `AssignmentPayload`, `LimitKind` and the
 `PathRef`/`SecretName` values they contain.
 
@@ -2025,7 +2025,7 @@ lease row and re-issues a token on resume.
 (`quota`, `credits`, `rate`, `context`, `auth`); the schema additionally reserves
 `unavailable` for a future home-side writer, so no store method produces that value yet.
 
-### 16.10 Offload policy evaluation (`vowp-core::offload`)
+### 16.10 Offload policy evaluation (`stackspirit-core::offload`)
 
 These are pure core values, not wire types. Callers build one `NodeFacts` per candidate and pass
 the home facts once; the evaluator never opens a store, reads a clock or touches the filesystem.
@@ -2245,7 +2245,7 @@ link.
 ### 16.15 StackSpirit relay (`relay`, `remote`, `config`)
 
 Defined by `docs/design/relay-and-packaging.md` §6. All of these are pure data: no I/O, no
-cryptography. The P-256/HKDF/AES-GCM channel lives in `vowp-agent` (`vowp_agent::relay`).
+cryptography. The P-256/HKDF/AES-GCM channel lives in `vowp-agent` (`stackspirit_agent::relay`).
 
 ```rust
 #[serde(tag = "type")]          // wire tags are dotted: "machine.hello", "channel.open", ...

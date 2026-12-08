@@ -13,8 +13,9 @@ use spirit_core::SpiritCore;
 use spirit_core::connection::ConnectionManager;
 use spirit_core::engine::chat::{
     AcpChatAdapter, ChatEngine, ChatModelTier, ChatModelView, ChatPreferencesSource,
-    ChatPreferencesStore, ChatSessionId, HarnessChatProvider, JsonChatPreferences,
-    LocalChatProvider, StreamSupport,
+    ChatPreferencesStore, ChatSessionId, ChatWriterConfig, ConnectedAgentCell, ConnectedAgentNode,
+    HarnessChatProvider, JsonChatPreferences, LocalChatProvider, StackspiritEndpointResolver,
+    StreamSupport,
 };
 use spirit_core::engine::process::providers::provider_rank;
 use spirit_core::engine::{
@@ -30,8 +31,10 @@ use spirit_core::harnesses::{
 use spirit_core::host::{HostProfile, HostStore, JsonHostStore};
 use spirit_core::service::KeyStatus;
 use spirit_core::ssh::{CommandRunner, SshOptions, SystemCommandRunner};
+use spirit_core::stackspirit::{
+    CommandLocalAgent, LocalAgentClient, SshStackspiritClient, StackspiritClient,
+};
 use spirit_core::time::Timestamp;
-use spirit_core::vowp::{CommandLocalAgent, LocalAgentClient, SshVowpClient, VowpClient};
 use tokio::sync::{Mutex as AsyncMutex, broadcast};
 
 use crate::error::CommandResult;
@@ -509,6 +512,48 @@ impl ChatEngine for DesktopChatEngine {
 }
 
 /// Everything a Tauri command may touch.
+/// The active StackSpirit client, shared with the chat provider's telemetry sink.
+type ClientSlot = Arc<Mutex<Option<Arc<dyn StackspiritClient>>>>;
+
+/// Best-effort DB telemetry through whichever client is connected right now; a no-op while
+/// disconnected. Never takes a surface lease.
+struct DesktopTelemetrySink {
+    client: ClientSlot,
+}
+
+impl DesktopTelemetrySink {
+    fn current(&self) -> Option<Arc<dyn StackspiritClient>> {
+        self.client
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+}
+
+#[async_trait::async_trait]
+impl spirit_core::engine::chat::local::SessionTelemetrySink for DesktopTelemetrySink {
+    async fn push(
+        &self,
+        session_id: &str,
+        telemetry: &spirit_core::stackspirit::client::SessionTelemetry,
+    ) {
+        if let Some(client) = self.current() {
+            let _ = client.session_telemetry_set(session_id, telemetry).await;
+        }
+    }
+
+    async fn read(
+        &self,
+        session_id: &str,
+    ) -> Option<spirit_core::stackspirit::client::SessionTelemetry> {
+        self.current()?
+            .session_telemetry_get(session_id)
+            .await
+            .ok()
+            .flatten()
+    }
+}
+
 pub struct AppState {
     core: Arc<AsyncMutex<SpiritCore>>,
     hosts: Arc<dyn HostStore>,
@@ -516,11 +561,14 @@ pub struct AppState {
     /// App-private directory for keys StackSpirit creates and owns.
     app_keys_dir: PathBuf,
     runner: Arc<dyn CommandRunner>,
-    client: Mutex<Option<Arc<dyn VowpClient>>>,
+    client: ClientSlot,
     active_host: Mutex<Option<HostProfile>>,
     engine: EngineHost,
     engine_keychain: Arc<dyn Keychain>,
     chat: Arc<LocalChatProvider>,
+    /// The local agent node the chat resolver and writers classify co-location against.
+    /// Refreshed from the local agent status; empty unless that agent is connected.
+    connected_agent: ConnectedAgentCell,
     /// The setup chat router; it wraps the OpenCode provider and an optional ACP adapter.
     chat_harness: Arc<HarnessChatProvider>,
     /// The versioned `chat.json` default-harness store.
@@ -532,7 +580,7 @@ pub struct AppState {
     setup_workspace: PathBuf,
     /// Set once the harness router's exit shutdown has been requested.
     harness_shutdown: std::sync::atomic::AtomicBool,
-    /// Chat sessions where this process may hold a VOWP writer lease. The set holds only
+    /// Chat sessions where this process may hold a StackSpirit writer lease. The set holds only
     /// routing keys, never a token, surface id, endpoint or native session id, so the
     /// exit hook can release each child without exposing lease identity.
     chat_writers: Mutex<HashSet<ChatSessionId>>,
@@ -571,7 +619,7 @@ impl AppState {
                 .join("provider-keys.json"),
         ));
 
-        // The Mac-side agent is always local: it runs `vowp agent ...` with the local
+        // The Mac-side agent is always local: it runs `stackspirit agent ...` with the local
         // command runner and never over SSH.
         let local_agent: Arc<dyn LocalAgentClient> =
             Arc::new(CommandLocalAgent::new(Arc::new(SystemCommandRunner)));
@@ -611,13 +659,27 @@ impl AppState {
         // private tree creates; it never spawns an engine and never receives a key.
         let setup_workspace = PrivateEngineTree::prepare(&app_data_dir)?.setup_workspace;
         let chat_engine = Arc::new(DesktopChatEngine::new(engine.clone()));
+        // The resolver and the writers share one live slot for the local agent node, so a
+        // connect, reconnect or disconnect reaches sessions that are already open.
+        let connected_agent = ConnectedAgentCell::default();
+        let client: ClientSlot = Arc::new(Mutex::new(None));
         let chat = Arc::new(
             LocalChatProvider::new(chat_engine.clone(), setup_workspace.clone())
+                .with_telemetry_sink(Arc::new(DesktopTelemetrySink {
+                    client: client.clone(),
+                }))
+                .with_endpoint_resolver(Arc::new(
+                    StackspiritEndpointResolver::new()
+                        .with_connected_agent_cell(connected_agent.clone()),
+                ))
+                .with_chat_writer(
+                    ChatWriterConfig::new().with_connected_agent_cell(connected_agent.clone()),
+                )
                 .with_stream_support(StreamSupport::Pinned),
         );
 
         // The router and Settings share the one `chat.json` store. The router only gates
-        // app-owned setup starts; VOWP global/project sessions bypass it in core.
+        // app-owned setup starts; StackSpirit global/project sessions bypass it in core.
         let chat_preferences_store =
             Arc::new(JsonChatPreferences::new(app_data_dir.join("chat.json")));
         let chat_preferences: Arc<dyn ChatPreferencesStore> = chat_preferences_store.clone();
@@ -636,11 +698,12 @@ impl AppState {
             known_hosts,
             app_keys_dir,
             runner: Arc::new(SystemCommandRunner),
-            client: Mutex::new(None),
+            client,
             active_host: Mutex::new(None),
             engine,
             engine_keychain: keychain,
             chat,
+            connected_agent,
             chat_harness,
             chat_preferences,
             chat_registry,
@@ -708,6 +771,34 @@ impl AppState {
 
     pub(crate) async fn core(&self) -> tokio::sync::MutexGuard<'_, SpiritCore> {
         self.core.lock().await
+    }
+
+    /// Feeds the local agent identity into the chat resolver and writers.
+    ///
+    /// Only the agent reached over the local agent socket is ever recorded, and only as
+    /// `local`; a state other than `connected`, or a missing node name, clears it.
+    pub(crate) fn sync_connected_agent(&self, view: &spirit_core::LocalAgentView) {
+        self.connected_agent.set(connected_agent_from_status(
+            &view.state,
+            view.node.as_deref(),
+        ));
+    }
+
+    /// Re-reads the local agent status and refreshes the connected agent. A failed read
+    /// clears it: unknown is never co-located.
+    pub(crate) async fn refresh_connected_agent(&self) {
+        let local = self.local_agent();
+        let result = self.core().await.agent_status(local.as_ref()).await;
+        match result {
+            Ok(view) => self.sync_connected_agent(&view),
+            Err(_) => self.connected_agent.set(None),
+        }
+    }
+
+    /// The live connected-agent slot (tests read it).
+    #[cfg(test)]
+    pub(crate) fn connected_agent(&self) -> Option<ConnectedAgentNode> {
+        self.connected_agent.get()
     }
 
     /// The one chat service. Command adapters call it; they never own session logic.
@@ -860,6 +951,22 @@ impl AppState {
         self.chat.refresh_setup_models().await;
     }
 
+    /// Warms the bundled engine's model catalog in the background when an orchestrator opens
+    /// before any setup/local chat has started the bundled engine, then publishes the
+    /// populated catalog to mounted chat views without blocking the initial open.
+    pub(crate) fn warm_orchestrator_catalog(&self) {
+        if !self.chat_engine.available_models().is_empty() {
+            return;
+        }
+        let engine = self.chat_engine.clone();
+        let chat = self.chat.clone();
+        tauri::async_runtime::spawn(async move {
+            if engine.ensure_ready().await.is_ok() {
+                chat.refresh_catalogs().await;
+            }
+        });
+    }
+
     /// Records the latest verification result for a provider's stored key.
     pub(crate) fn record_key_verdict(&self, status: KeyStatus) {
         self.key_verdicts
@@ -940,7 +1047,7 @@ impl AppState {
         self.engine.verified_models(status).await
     }
 
-    pub(crate) fn set_client(&self, client: Option<Arc<dyn VowpClient>>) {
+    pub(crate) fn set_client(&self, client: Option<Arc<dyn StackspiritClient>>) {
         // Every connect, failed connect and disconnect changes the target connection.
         // Cached gate evidence must never survive across that boundary: clear the
         // in-memory cache and publish the build's default snapshot so no view keeps a
@@ -953,7 +1060,7 @@ impl AppState {
             .unwrap_or_else(std::sync::PoisonError::into_inner) = client;
     }
 
-    pub(crate) fn client(&self) -> CommandResult<Arc<dyn VowpClient>> {
+    pub(crate) fn client(&self) -> CommandResult<Arc<dyn StackspiritClient>> {
         self.client
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -982,29 +1089,39 @@ impl AppState {
 
     /// Builds a live client for a profile. The SSH runner never touches the network in
     /// tests because host commands are only invoked from the desktop host.
-    pub(crate) fn client_for(&self, host: &HostProfile) -> Arc<dyn VowpClient> {
-        Arc::new(SshVowpClient::new(
+    pub(crate) fn client_for(&self, host: &HostProfile) -> Arc<dyn StackspiritClient> {
+        Arc::new(SshStackspiritClient::new(
             self.runner.clone(),
             host.ssh.clone(),
             self.ssh_options(host.identity_file.clone()),
-            host.vowp_home.clone(),
+            host.stackspirit_home.clone(),
         ))
     }
 }
 
-/// Releases a set of chat writer sessions with the shared shutdown budget.
+/// Leaves a set of chat writer sessions (never releasing them) with the shared shutdown budget.
 ///
 /// The loop is inside one timeout so the total cost cannot grow with the number of
 /// sessions. A release that is cut short drops its future; `ChatWriter` then reaps the
 /// attach child without blocking. Errors are intentionally swallowed: shutdown must not
 /// panic or turn a missing writer into a user-visible failure.
+/// The connected agent for a local agent status: only a `connected` agent with a node name.
+fn connected_agent_from_status(state: &str, node: Option<&str>) -> Option<ConnectedAgentNode> {
+    match (state, node) {
+        ("connected", Some(node)) if !node.is_empty() => Some(ConnectedAgentNode::local(node)),
+        _ => None,
+    }
+}
+
 async fn release_writer_sessions(chat: Arc<LocalChatProvider>, sessions: Vec<ChatSessionId>) {
     if sessions.is_empty() {
         return;
     }
     let release = async move {
         for session in sessions {
-            let _ = chat.release_writer(&session).await;
+            // Quitting never releases: the lease stays recorded (stale) and the held marker
+            // stays for the relaunch to reclaim.
+            let _ = chat.leave_writer_on_exit(&session).await;
         }
     };
     let _ = tokio::time::timeout(CHAT_WRITER_SHUTDOWN_BUDGET, release).await;
@@ -1070,5 +1187,55 @@ mod harness_launch_tests {
         let mut m = manifest("goose");
         m.chat_argv.clear();
         assert!(acp_launch_spec(&m, Path::new("/tmp/ws")).is_none());
+    }
+}
+
+#[cfg(test)]
+mod connected_agent_tests {
+    use super::*;
+    use spirit_core::LocalAgentView;
+
+    fn view(state: &str, node: Option<&str>) -> LocalAgentView {
+        LocalAgentView {
+            state: state.to_owned(),
+            node: node.map(str::to_owned),
+            protocol: None,
+            last_heartbeat: None,
+            last_error: None,
+            cache_entries: 0,
+            cache_bytes: 0,
+            cache_oldest_at: None,
+            surfaces: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_connected_agent_with_a_node_feeds_the_chat_provider_and_disconnect_clears_it() {
+        let dir =
+            std::env::temp_dir().join(format!("ss246-connected-agent-{}", std::process::id()));
+        let (state, _events) = AppState::new(dir.clone()).expect("state");
+        assert_eq!(state.connected_agent(), None);
+
+        state.sync_connected_agent(&view("connected", Some("macbook")));
+        assert_eq!(
+            state.connected_agent(),
+            Some(ConnectedAgentNode::local("macbook"))
+        );
+
+        // Re-pairing can report another node; the slot follows it.
+        state.sync_connected_agent(&view("connected", Some("studio")));
+        assert_eq!(
+            state.connected_agent(),
+            Some(ConnectedAgentNode::local("studio"))
+        );
+
+        for status in ["disconnected", "reconnecting", "not_enrolled"] {
+            state.sync_connected_agent(&view("connected", Some("macbook")));
+            state.sync_connected_agent(&view(status, Some("macbook")));
+            assert_eq!(state.connected_agent(), None, "{status} must clear it");
+        }
+        state.sync_connected_agent(&view("connected", None));
+        assert_eq!(state.connected_agent(), None);
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

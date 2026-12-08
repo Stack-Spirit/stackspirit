@@ -120,7 +120,7 @@ impl EngineSupervisor {
         self.status.choice = choice;
     }
 
-    /// Selects a model locally. This never writes to VOWP.
+    /// Selects a model locally. This never writes to StackSpirit.
     pub fn select_model(&mut self, model: ModelChoice) {
         self.status.selected_model = Some(model);
     }

@@ -11,7 +11,7 @@ This is the prototype of `vowp session ingest <id> --lease <token>`:
 * checks the lease file while idle and pushes `lease.revoked` on takeover.
 
 It is deliberately not a second store implementation: the log format mirrors
-`vowp-store::session_log` (one EventEnvelope per line, seq starts at 1, torn tail
+`stackspirit-store::session_log` (one EventEnvelope per line, seq starts at 1, torn tail
 is truncated) so F1 can port the semantics into the real Rust code.
 """
 

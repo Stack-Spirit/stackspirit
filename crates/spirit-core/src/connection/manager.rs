@@ -14,9 +14,9 @@ use crate::engine::EngineStatus;
 use crate::engine::gate::GateSnapshot;
 use crate::error::{SpiritError, SpiritErrorCode};
 use crate::host::profile::HostId;
+use crate::stackspirit::StackspiritClient;
 use crate::time::Timestamp;
 use crate::view::FleetView;
-use crate::vowp::VowpClient;
 use crate::wire::{CapacityReportDoc, FleetStatus, WireWarning};
 
 /// An event emitted to the UI. Revisions increase monotonically across all kinds.
@@ -209,7 +209,7 @@ impl ConnectionManager {
 
     /// Runs the poll loop until `disconnect` cancels it. One poll runs at a time; the
     /// loop sleeps for the scheduler's delay between attempts.
-    pub async fn run_poll_loop(&self, client: std::sync::Arc<dyn VowpClient>) {
+    pub async fn run_poll_loop(&self, client: std::sync::Arc<dyn StackspiritClient>) {
         loop {
             let delay = self.next_poll_delay();
             let mut token = self.guard().cancel.clone();
@@ -313,7 +313,7 @@ impl ConnectionManager {
     /// current stage, the manager stays `Disconnected`, and no fleet event is emitted.
     pub async fn connect(
         &self,
-        client: &dyn VowpClient,
+        client: &dyn StackspiritClient,
         host_id: HostId,
     ) -> Result<ConnectionSnapshot, SpiritError> {
         let mut token = {
@@ -333,8 +333,8 @@ impl ConnectionManager {
         } {
             Ok(probe) => probe,
             Err(error) => {
-                let stage = if error.code == SpiritErrorCode::VowpMissing {
-                    ConnectStage::CheckingVowp
+                let stage = if error.code == SpiritErrorCode::StackspiritMissing {
+                    ConnectStage::CheckingStackspirit
                 } else {
                     ConnectStage::OpeningSsh
                 };
@@ -342,13 +342,13 @@ impl ConnectionManager {
             }
         };
 
-        self.set_connecting(&host_id, ConnectStage::CheckingVowp)?;
+        self.set_connecting(&host_id, ConnectStage::CheckingStackspirit)?;
         if !probe.protocol_compatible {
-            let error = SpiritError::vowp_incompatible(
-                "vowp version",
+            let error = SpiritError::stackspirit_incompatible(
+                "stackspirit version",
                 format!("version {} is not compatible", probe.version),
             );
-            return Err(self.fail(&host_id, ConnectStage::CheckingVowp, error));
+            return Err(self.fail(&host_id, ConnectStage::CheckingStackspirit, error));
         }
 
         self.set_connecting(&host_id, ConnectStage::ReadingSnapshot)?;
@@ -414,7 +414,7 @@ impl ConnectionManager {
     /// and start the longer backoff.
     pub async fn poll_once(
         &self,
-        client: &dyn VowpClient,
+        client: &dyn StackspiritClient,
     ) -> Result<Option<FleetView>, SpiritError> {
         let (host_id, since, cancelled) = {
             let inner = self.guard();
@@ -546,7 +546,7 @@ impl ConnectionManager {
     /// a late report cannot publish fresh data after the connection is gone.
     pub async fn refresh_capacity(
         &self,
-        client: &dyn VowpClient,
+        client: &dyn StackspiritClient,
     ) -> Result<Option<FleetView>, SpiritError> {
         let mut token = self.guard().cancel.clone();
         let report = match tokio::select! {

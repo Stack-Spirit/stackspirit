@@ -22,7 +22,7 @@ def chrome(cv, idx, title, prog=None):
     cv.rect(8, 5, 3, 7, "main")
     cv.rect(12, 7, 3, 5, "light")
     cv.rect(16, 3, 3, 9, "pale")
-    cv.text(24, 5, "VOWP", "light", shadow=None)
+    cv.text(24, 5, "StackSpirit", "light", shadow=None)
     cv.text(56, 5, "switch harness, keep the session", "dim2", shadow=None)
     if idx:
         cv.text(W - 8, 5, f"{idx:02d} · {title}", "pale", shadow=None, align="right")
@@ -218,7 +218,7 @@ def s_switch(cv, t, still=False):
 
     # terminal on the home
     panel(cv, 16, 158, 360, 128, title="terminal · your home", tone="green", fill="black")
-    cmd = f"$ vowp session switch {SID} --to cli:agy"
+    cmd = f"$ stackspirit session switch {SID} --to cli:agy"
     n = 99 if still else int((t - 0.8) * 28)
     cv.typed(26, 172, cmd, n, "white", cursor=False)
     row = 0
@@ -266,7 +266,7 @@ def _rung_state(i, t):
 
 def s_ladder(cv, t, still=False):
     grid_bg(cv)
-    panel(cv, 16, 30, 300, 156, title="vowp.toml", tone="green", fill="black")
+    panel(cv, 16, 30, 300, 156, title="stackspirit.toml", tone="green", fill="black")
     budget = 10 ** 6 if still else int((t - 0.3) * 60)
     for i, (s, col) in enumerate(_TOML):
         if budget <= 0:
@@ -321,7 +321,7 @@ def s_outro(cv, t, still=False):
     cv.text(xb, 144, b, "light", scale=3, shadow="deep")
     cv.rect(xb + int(text_w(b, 3) * r2), 140, 460, 30, "bg")
     if on(t, 1.6) or still:
-        ctext(cv, 198, "VOWP · an open-source framework for always-on AI agents", "pale")
+        ctext(cv, 198, "StackSpirit · an open-source framework for always-on AI agents", "pale")
     if on(t, 2.0) or still:
         chip_row(cv, 222, (("universal sessions", "green"), ("any harness", "blue"),
                            ("any model", "violet"), ("your own machine", "amber")))

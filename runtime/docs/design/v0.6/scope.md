@@ -14,18 +14,18 @@ tree and both have a direct cost for an operator and for a UI client.
 
 **Chunks are accumulated, not published.** `AcpTurn::on_update` appends every
 `agent_message_chunk` to an in-memory string and returns no events
-(`crates/vowp-adapters/src/acp/mapping.rs`, the `agent_message_chunk` arm). `AcpTurn::finish`
+(`crates/stackspirit-adapters/src/acp/mapping.rs`, the `agent_message_chunk` arm). `AcpTurn::finish`
 then emits the single `assistant.message` for the accumulated text (none when the server sent no
 text). The unit test
 `message_chunks_accumulate_into_one_message` and the integration test
 `acp_clean_turn_emits_events_in_order` pin that behaviour. There is no `assistant.chunk` event in
-`EventType` (`crates/vowp-protocol/src/event.rs`), and `AdapterCapabilities` has no streaming
-flag (`crates/vowp-protocol/src/adapter.rs`).
+`EventType` (`crates/stackspirit-protocol/src/event.rs`), and `AdapterCapabilities` has no streaming
+flag (`crates/stackspirit-protocol/src/adapter.rs`).
 
 **Permissions end the turn.** `AcpTurn::on_permission` emits a `note` and an
 `error{kind: Refused}` and records the refusal. The driver answers the JSON-RPC request with
 `{"outcome":{"outcome":"cancelled"}}` and stops waiting
-(`crates/vowp-adapters/src/acp/run.rs`, the `session/request_permission` branch). The tests
+(`crates/stackspirit-adapters/src/acp/run.rs`, the `session/request_permission` branch). The tests
 `permission_request_is_a_note_and_a_refusal` and `acp_permission_request_is_never_approved` pin
 that answer and the absence of an `optionId`. This is safe — it never auto-approves — but there
 is no typed permission event and no way for the owner to answer.
@@ -34,18 +34,18 @@ The consequences are concrete:
 
 - A text-only ACP answer writes no session event until the turn ends. The home's stall judge uses
   the session row's `updated_at` (`step_stalls` in
-  `crates/vowp-core/src/loops/supervisor.rs`; `StallJudge::judge` in
-  `crates/vowp-graph/src/guards.rs`), so a healthy turn longer than the 20-minute
+  `crates/stackspirit-core/src/loops/supervisor.rs`; `StallJudge::judge` in
+  `crates/stackspirit-graph/src/guards.rs`), so a healthy turn longer than the 20-minute
   `stall_minutes` bound can be judged stalled while the server is still streaming text. The
   operator sees a static board and then one large message; `vowp chat` prints only
-  `assistant.message`/tool/error/note (`crates/vowp-cli/src/chat/mod.rs`, `print_new_events`), and
-  the web session timeline reads the same log (`crates/vowp-daemon/src/app.rs`, `events`), so an
+  `assistant.message`/tool/error/note (`crates/stackspirit-cli/src/chat/mod.rs`, `print_new_events`), and
+  the web session timeline reads the same log (`crates/stackspirit-daemon/src/app.rs`, `events`), so an
   event that is not written is not shown in either place.
 - Any ACP tool that asks for permission is refused and the turn ends as `Error`. The owner
   cannot approve; the work is lost. A UI client has only `note`/`error` to render and no typed
   request to turn into a choice. The generic inbox already has an `approval` kind
-  (`crates/vowp-protocol/src/inbox.rs`) and a working `vowp inbox answer` path
-  (`crates/vowp-cli/src/cmd/inbox.rs`), but ACP never creates an item.
+  (`crates/stackspirit-protocol/src/inbox.rs`) and a working `vowp inbox answer` path
+  (`crates/stackspirit-cli/src/cmd/inbox.rs`), but ACP never creates an item.
 
 ## Goal and non-goals
 
@@ -104,40 +104,40 @@ slice.
 
 This is the one repo-wide slice. Adding an `EventType` variant changes the
 `session_events.type` CHECK in the embedded global schema
-(`crates/vowp-store/src/schema/global.sql`) and the parity test
-(`crates/vowp-store/tests/schema_enums.rs`). A protocol-only commit would leave
+(`crates/stackspirit-store/src/schema/global.sql`) and the parity test
+(`crates/stackspirit-store/tests/schema_enums.rs`). A protocol-only commit would leave
 `cargo test --workspace` red, so the type addition and the index schema must land together. The
 file list is broad, but the work is one mechanical version move plus the type definitions.
 
 **Owns:**
 
 ```text
-crates/vowp-protocol/src/event.rs
-crates/vowp-protocol/src/adapter.rs
-crates/vowp-protocol/tests/events.rs
-crates/vowp-store/src/db.rs
-crates/vowp-store/src/lib.rs
-crates/vowp-store/src/migrate.rs
-crates/vowp-store/src/schema/global.sql
-crates/vowp-store/tests/agent.rs
-crates/vowp-store/tests/migrate.rs
-crates/vowp-store/tests/migration.rs
-crates/vowp-store/tests/migration_v8.rs
-crates/vowp-store/tests/metrics.rs
-crates/vowp-store/tests/misc.rs
-crates/vowp-store/tests/offload.rs
-crates/vowp-store/tests/schema_enums.rs
-crates/vowp-store/tests/split.rs
-crates/vowp-cli/tests/up.rs
+crates/stackspirit-protocol/src/event.rs
+crates/stackspirit-protocol/src/adapter.rs
+crates/stackspirit-protocol/tests/events.rs
+crates/stackspirit-store/src/db.rs
+crates/stackspirit-store/src/lib.rs
+crates/stackspirit-store/src/migrate.rs
+crates/stackspirit-store/src/schema/global.sql
+crates/stackspirit-store/tests/agent.rs
+crates/stackspirit-store/tests/migrate.rs
+crates/stackspirit-store/tests/migration.rs
+crates/stackspirit-store/tests/migration_v8.rs
+crates/stackspirit-store/tests/metrics.rs
+crates/stackspirit-store/tests/misc.rs
+crates/stackspirit-store/tests/offload.rs
+crates/stackspirit-store/tests/schema_enums.rs
+crates/stackspirit-store/tests/split.rs
+crates/stackspirit-cli/tests/up.rs
 docs/design/types.md
-docs/design/crates/vowp-store.md
+docs/design/crates/stackspirit-store.md
 docs/design/schema/global.sql
 docs/reference/schema/event-envelope.md
 ```
 
 **What changes:**
 
-- Add three `EventType` names and their payloads in `crates/vowp-protocol/src/event.rs`:
+- Add three `EventType` names and their payloads in `crates/stackspirit-protocol/src/event.rs`:
   - `assistant.chunk` → `AssistantChunk { text: String }`.
   - `permission.request` → `PermissionRequest { request_id: String,
     tool_call_id: Option<String>, title: String, kind: Option<String>,
@@ -153,13 +153,13 @@ docs/reference/schema/event-envelope.md
   - All optional fields are `#[serde(default)]`; required fields stay required. The payloads
     contain no raw tool input, so a command or path cannot smuggle a secret into the typed
     event. The adapter's display-only `raw` value follows the existing `redact`/cap rules
-    (`crates/vowp-adapters/src/acp/mapping.rs`, `raw_value`).
+    (`crates/stackspirit-adapters/src/acp/mapping.rs`, `raw_value`).
 - Update `EventBody::{event_type, to_value, from_parts, summary}` and
   `EventEnvelope::new` for the new types. `assistant.chunk`, `permission.request` and
   `permission.resolved` are non-replayable, like `assistant.reasoning`; the summary strings stay
   under the existing 200-character cap.
 - Add `AdapterEventCapabilities { emits_streaming_chunks, requests_permissions }` and a defaulted
-  `Adapter::event_capabilities()` in `crates/vowp-protocol/src/adapter.rs`. This is a separate
+  `Adapter::event_capabilities()` in `crates/stackspirit-protocol/src/adapter.rs`. This is a separate
   type rather than two new fields on `AdapterCapabilities`: adding fields would break every
   full `AdapterCapabilities { … }` literal in the adapters and tests, while a defaulted method
   keeps the existing contract source-compatible.
@@ -167,18 +167,18 @@ docs/reference/schema/event-envelope.md
   a default `Err(AdapterError::Unsupported("permission_requests"))`. `PermissionAnswer` carries
   `outcome` and an optional `option_id`. `send()` keeps its existing `live_input` meaning and is
   not reused for permissions.
-- Move the embedded global schema to version 8: update `crates/vowp-store/src/schema/global.sql`
+- Move the embedded global schema to version 8: update `crates/stackspirit-store/src/schema/global.sql`
   (`session_events.type` CHECK and `PRAGMA user_version = 8`), `GLOBAL_SCHEMA_VERSION = 8`,
-  add `migrate_v07`/`migrate_v07_if_needed` in `crates/vowp-store/src/migrate.rs` and call it from
-  `Store::open_global_unbound` in `crates/vowp-store/src/db.rs`. The migration backs up the
+  add `migrate_v07`/`migrate_v07_if_needed` in `crates/stackspirit-store/src/migrate.rs` and call it from
+  `Store::open_global_unbound` in `crates/stackspirit-store/src/db.rs`. The migration backs up the
   global DB, rebuilds `session_events` with the new CHECK, copies every row and index, verifies
   row counts, integrity and foreign keys, and sets `user_version = 8`. `session_events` is a
   rebuildable index, but the migration must not drop rows; `vowp reindex` remains the recovery
   path.
-- Do **not** edit `crates/vowp-store/src/schema/001_init.sql` or `docs/design/schema.sql`. Those
-  freeze the v0.1 database and `crates/vowp-store/tests/migrate.rs` asserts they stay
+- Do **not** edit `crates/stackspirit-store/src/schema/001_init.sql` or `docs/design/schema.sql`. Those
+  freeze the v0.1 database and `crates/stackspirit-store/tests/migrate.rs` asserts they stay
   byte-identical. Retarget the protocol test's SQL parity check at the current embedded global
-  schema (or leave the parity proof to `vowp-store/tests/schema_enums.rs`) instead of changing
+  schema (or leave the parity proof to `stackspirit-store/tests/schema_enums.rs`) instead of changing
   the frozen file.
 - Update only the assertions that mean "the current global schema" to `GLOBAL_SCHEMA_VERSION`;
   keep the historical v7 targets in the v6 → v7 migration tests as literals. A new
@@ -186,7 +186,7 @@ docs/reference/schema/event-envelope.md
   survives and a new event type is accepted by the CHECK.
 - Regenerate `docs/reference/schema/event-envelope.md` from the binary. Update
   `docs/design/types.md` with the payloads and the compatibility rules, and
-  `docs/design/crates/vowp-store.md` with the v8 migration.
+  `docs/design/crates/stackspirit-store.md` with the v8 migration.
 - Compatibility rules to write down in `docs/design/types.md`:
   1. `EventEnvelope` and every existing payload keep their shape; new payload fields are
      `#[serde(default)]`; readers ignore unknown fields (pinned by
@@ -194,16 +194,16 @@ docs/reference/schema/event-envelope.md
   2. `EventType` remains a closed enum; `EventType::parse` still rejects unknown names (pinned
      by `event_type_strings_stable`). `PROTOCOL_VERSION` stays 1 because the envelope did not
      change; mixed-version log reads are a separate opaque-event change if the owner wants them.
-  3. `is_tail_event` in `crates/vowp-core/src/session/bundle.rs` does not gain the new types, so
+  3. `is_tail_event` in `crates/stackspirit-core/src/session/bundle.rs` does not gain the new types, so
      a v0.6 bundle tail stays readable by older binaries.
   4. The three new types are `replayable = false`. The capsule writer already filters
-     `replayable` events (`crates/vowp-core/src/session/capsule.rs`), so capsule input does not
+     `replayable` events (`crates/stackspirit-core/src/session/capsule.rs`), so capsule input does not
      change.
   5. The Rust enum and the index CHECK move together, and `vowp reindex` must index the new
      types.
 
-**Gates:** `cargo test -p vowp-protocol --test events`, `cargo test -p vowp-store --test
-schema_enums`, `cargo test -p vowp-store --test migration_v8`, `python3
+**Gates:** `cargo test -p stackspirit-protocol --test events`, `cargo test -p stackspirit-store --test
+schema_enums`, `cargo test -p stackspirit-store --test migration_v8`, `python3
 docs/reference/check-reference.py`, `bash docs/tests/run.sh`.
 
 **What must fail if the work is absent:** `event_body_roundtrip_every_type` (its sample count)
@@ -217,11 +217,11 @@ missing or unparsable.
 **Owns:**
 
 ```text
-crates/vowp-adapters/src/acp/mod.rs
-crates/vowp-adapters/src/acp/mapping.rs
-crates/vowp-adapters/src/acp/run.rs
-crates/vowp-adapters/tests/acp.rs
-crates/vowp-adapters/tests/fakes/fake_acp.py
+crates/stackspirit-adapters/src/acp/mod.rs
+crates/stackspirit-adapters/src/acp/mapping.rs
+crates/stackspirit-adapters/src/acp/run.rs
+crates/stackspirit-adapters/tests/acp.rs
+crates/stackspirit-adapters/tests/fakes/fake_acp.py
 docs/design/adapters.md
 docs/design/v0.2/acp-adapter.md
 ```
@@ -276,8 +276,8 @@ docs/design/v0.2/acp-adapter.md
   core-owned, and that a real ACP server, auth, native resume, a dedicated permission UI and live
   pause remain planned.
 
-**Gates:** `cargo test -p vowp-adapters --lib 'acp::'`, `cargo test -p vowp-adapters --test acp`,
-`cargo test -p vowp-core --test adapter_contract`.
+**Gates:** `cargo test -p stackspirit-adapters --lib 'acp::'`, `cargo test -p stackspirit-adapters --test acp`,
+`cargo test -p stackspirit-core --test adapter_contract`.
 
 **What must fail if the work is absent:** the chunk assertions in the clean-turn test have no
 events to match; the no-answer test sees an immediate `cancelled` response; the approve/reject
@@ -289,10 +289,10 @@ events.
 **Owns:**
 
 ```text
-crates/vowp-core/src/session/mod.rs
-crates/vowp-core/src/session/service.rs
-crates/vowp-core/src/session/permission.rs
-crates/vowp-core/tests/permission.rs
+crates/stackspirit-core/src/session/mod.rs
+crates/stackspirit-core/src/session/service.rs
+crates/stackspirit-core/src/session/permission.rs
+crates/stackspirit-core/tests/permission.rs
 ```
 
 **What changes:**
@@ -306,7 +306,7 @@ crates/vowp-core/tests/permission.rs
   exact `optionId` strings. The body and options are passed through
   `crate::vault::redact_text`; no raw tool input is inserted. The job is running, so this path
   does not park it. It uses `store.insert_inbox`, the same row the existing `vowp inbox ask`
-  command writes (`crates/vowp-cli/src/cmd/inbox.rs`); `InboxItem` already has no session/run
+  command writes (`crates/stackspirit-cli/src/cmd/inbox.rs`); `InboxItem` already has no session/run
   column, so the pending mapping stays in the runner's memory.
 - If the turn has no `job_id` or the session has no project, no approval path exists. The module
   appends `permission.resolved{outcome: unavailable}` and
@@ -336,9 +336,9 @@ crates/vowp-core/tests/permission.rs
   cancellation path finishes `Killed`. If the cancel token fires (a supervisor stop or a
   takeover that cancels the run), it does the same best-effort answer and never resumes the old
   turn.
-- The module reuses `TurnRequest.job_id` (`crates/vowp-protocol/src/services.rs`) and the
+- The module reuses `TurnRequest.job_id` (`crates/stackspirit-protocol/src/services.rs`) and the
   existing store methods `insert_inbox`, `inbox_item`, `answer_inbox` and `dismiss_inbox`
-  (`crates/vowp-store/src/repo_misc.rs`). No new store column, endpoint or lock is added.
+  (`crates/stackspirit-store/src/repo_misc.rs`). No new store column, endpoint or lock is added.
 - Tests:
   - `permission_approval_resumes_the_same_turn`: start an ACP fake in permission mode, run
     `run_turn` on a job-bound session in a thread, poll the store for the open item, answer it
@@ -361,8 +361,8 @@ crates/vowp-core/tests/permission.rs
     `optionId` until the store answer is written.
 - `session::permission` stays small and typed; no `unwrap`/`expect` in library code.
 
-**Gates:** `cargo test -p vowp-core --test permission`, `cargo test -p vowp-core --test
-session_run`, `cargo test -p vowp-core --test adapter_contract`.
+**Gates:** `cargo test -p stackspirit-core --test permission`, `cargo test -p stackspirit-core --test
+session_run`, `cargo test -p stackspirit-core --test adapter_contract`.
 
 **What must fail if the work is absent:** if core auto-approves or auto-cancels, the approval
 test never reaches `end_turn` or the fake log names an option before the store answer; if the
@@ -374,7 +374,7 @@ option.
 
 The minimal approval path needs no CLI code: `vowp inbox answer <id> <text>` already stores
 arbitrary text and `vowp inbox show` prints the item's options
-(`crates/vowp-cli/src/cmd/inbox.rs`, `answer` and `show`). The approval item's body therefore
+(`crates/stackspirit-cli/src/cmd/inbox.rs`, `answer` and `show`). The approval item's body therefore
 names the exact option ids, and the owner can type one. `--approve`/`--reject` are accepted only
 when the request has one unambiguous allow or reject option; core enforces that. If the owner
 wants a first-class shorthand, this slice adds it:
@@ -382,9 +382,9 @@ wants a first-class shorthand, this slice adds it:
 **Owns:**
 
 ```text
-crates/vowp-cli/src/cmd/inbox.rs
-crates/vowp-cli/src/cli.rs
-crates/vowp-cli/tests/inbox.rs
+crates/stackspirit-cli/src/cmd/inbox.rs
+crates/stackspirit-cli/src/cli.rs
+crates/stackspirit-cli/tests/inbox.rs
 docs/design/cli.md
 docs/reference/cli.md
 ```
@@ -392,7 +392,7 @@ docs/reference/cli.md
 **What changes:** add `vowp inbox answer <id> --option <option-id>` (or make `--approve` choose
 the single allow option and reject an ambiguous request), teach `inbox show` to label ACP options
 with their `optionId`, and document the exact-option answer in `docs/design/cli.md`. Regenerate
-`docs/reference/cli.md`. Gates: `cargo test -p vowp-cli --test inbox`, `python3
+`docs/reference/cli.md`. Gates: `cargo test -p stackspirit-cli --test inbox`, `python3
 docs/reference/check-reference.py`.
 
 Do not add a dedicated browser permission page in this cycle; the existing `/inbox` write is the
@@ -406,7 +406,7 @@ following proofs. A test is only accepted if it fails when the feature is absent
 | Behaviour | Test | What must fail if absent |
 |---|---|---|
 | Chunks are canonical and ordered | updated `acp_clean_turn_emits_events_in_order`; new `acp_message_chunks_are_coalesced` | no `assistant.chunk` rows, or the concatenated chunk text differs from the final message |
-| Chunks do not change the final message or cost | `acp_clean_turn_emits_events_in_order`, `acp_message_chunks_are_coalesced`, the existing `crates/vowp-core/tests/ledger_record.rs` cost tests | final text lost, a second `assistant.message`, or a changed `cost` token total |
+| Chunks do not change the final message or cost | `acp_clean_turn_emits_events_in_order`, `acp_message_chunks_are_coalesced`, the existing `crates/stackspirit-core/tests/ledger_record.rs` cost tests | final text lost, a second `assistant.message`, or a changed `cost` token total |
 | Typed permission request | updated `acp_permission_request_emits_a_typed_event` | the adapter still emits only `note`/`error`, or the fields/options are missing |
 | No auto-approval | `acp_permission_is_not_answered_until_the_caller_answers`, core `permission_request_is_never_self_approved` | the fake log has a response/`optionId` before the caller answers |
 | Approval resumes the turn | core `permission_approval_resumes_the_same_turn` | no `permission.resolved{approved}`, no `end_turn`, item not `Answered` |
@@ -444,8 +444,8 @@ documentation gates for this draft; they must pass before the scope itself is ac
    different duration or a config key is an owner decision.
 3. **Do streaming chunks change the transcript mirror or cost accounting?** No cost change:
    chunks carry no tokens, and the final `cost` event still comes from the `session/prompt`
-   usage (`crates/vowp-adapters/src/acp/mapping.rs`, `finish`). The app transcript mirror
-   (`crates/vowp-core/src/surface/mirror.rs`) mirrors opencode/Claude app transcripts, not ACP
+   usage (`crates/stackspirit-adapters/src/acp/mapping.rs`, `finish`). The app transcript mirror
+   (`crates/stackspirit-core/src/surface/mirror.rs`) mirrors opencode/Claude app transcripts, not ACP
    adapter streams, so it is unaffected. The web session timeline reads the log and will see
    chunk rows; it must treat them as provisional and replace/coalesce them with the final
    `assistant.message`, or text will duplicate. That UI work is not in this cycle. The log and
@@ -453,7 +453,7 @@ documentation gates for this draft; they must pass before the scope itself is ac
    `cargo test --workspace` are the guard rails.
 4. **Is ACP revision 1's chunk shape stable enough to pin?** The current adapter consumes only
    `sessionUpdate: "agent_message_chunk"` with a text content block
-   (`crates/vowp-adapters/src/acp/mapping.rs`); the fake covers text only. This scope pins that
+   (`crates/stackspirit-adapters/src/acp/mapping.rs`); the fake covers text only. This scope pins that
    minimum and ignores non-text content. If revision 1's field names or chunk granularity are
    not stable, the adapter may need a negotiated version or a per-server compatibility shim;
    that is a design question for the owner before the adapter slice is accepted.
@@ -467,7 +467,7 @@ documentation gates for this draft; they must pass before the scope itself is ac
    timeout, cancellation and lease takeover. The core tests above are the guard; the adapter's
    own tests are not enough.
 7. **Restart, takeover and orphan items.** `InboxItem` has no session/run column
-   (`crates/vowp-protocol/src/inbox.rs`), so the pending request is an in-memory mapping in the
+   (`crates/stackspirit-protocol/src/inbox.rs`), so the pending request is an in-memory mapping in the
    runner. A supervisor restart or a lease takeover loses the child; the item can remain open.
    The first cycle accepts an orphaned item and records the loss in the session log if possible.
    Persisting pending permissions across a restart is a larger design (a new store column and a

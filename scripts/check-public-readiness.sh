@@ -149,13 +149,15 @@ ALLOWED_HOME_SEGMENTS = {
     "projects": "documented relative home directory",
     "stackspirit": "documented StackSpirit service account",
     "test": "placeholder test user",
+    "u": "short placeholder used by path-scrubbing tests",
     "user": "conventional placeholder",
-    "vowp": "documented service account",
-    "vowp-vault": "documented vault helper account",
+    "vowp": "documented VOWP service account",
+    "vowp-vault": "documented VOWP vault helper account",
+    "stackspirit-vault": "documented vault helper account",
     "you": "conventional placeholder in documentation",
 }
 
-# File-like names after /home/ (for example <dest>/home/vowp.db) are relative
+# File-like names after /home/ (for example <dest>/home/stackspirit.db) are relative
 # paths in a fixture, not accounts. The scanner only treats /home/ as absolute
 # when it is not preceded by another path character; this suffix check handles
 # the remaining angle-bracket forms.
@@ -286,6 +288,7 @@ def allowed_email(value):
         return True
     return (
         domain in ALLOWED_EMAIL_DOMAINS
+        or any(domain.endswith("." + d) for d in ALLOWED_EMAIL_DOMAINS)
         or domain.endswith(".stackspirit.io")
         or domain.endswith(".invalid")
         or domain.endswith(".example")

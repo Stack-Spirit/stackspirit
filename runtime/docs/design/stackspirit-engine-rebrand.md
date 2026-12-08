@@ -24,7 +24,7 @@ The programme uses `v6-*` as job ids, not as product versions. The workspace cur
 | MCP server | `serverInfo.name` becomes `stackspirit-engine`; the 15 tool names stay frozen | Clients namespace tools by their configured server key, not by `serverInfo`; tool names are a user-visible API. |
 | MCP config key | New orchestrators use `stackspirit`; existing files keep their present key | Changing an existing key silently breaks saved tool permissions and prompts. |
 | systemd/launchd | New hosts get `stackspirit.service` / `dev.stackspirit.agent`; existing units keep their name and are updated in place | Two enabled units for one supervisor or one agent is an outage, not a migration. |
-| Crates | Keep `vowp-*` package names and `vowp_*` library names | They are internal, published on crates.io, and renaming them adds workspace churn without a user-facing gain. |
+| Crates | **Owner override (ss-234):** rename to `stackspirit-*` packages and `stackspirit_*` library names | StackSpirit is open source and every file is public, so internal crate names must be StackSpirit names. The `vowp-*` crate names stay frozen on crates.io at their last release; new `stackspirit-*` packages publish going forward. The original "keep `vowp-*` through v6" decision (ss-226) is superseded. |
 | On-disk data names | Keep `vowp.db`, `project.db`, `.vowp/`, tmux `vowp-*` names and the existing wire format strings | These are data and protocol identifiers, not marketing surfaces. Renaming them is a v7 decision with a real migration. |
 | Public VOWP | `syver777/vowp` remains the VOWP-branded open-source release | The private engine is a downstream product; no private branding is pushed to the public tree by this plan. |
 
@@ -35,17 +35,17 @@ a plain `sed` rename unsafe:
 
 | Surface | Current implementation | What breaks if it is renamed blindly |
 |---|---|---|
-| CLI binary | Root package `vowp-cli`, `[[bin]] name = "vowp"`, clap name `vowp` in `crates/vowp-cli/src/cli.rs` | Every stored command, shell script, systemd unit and release smoke test. |
-| Daemon | `crates/vowp-daemon` with `[[bin]] name = "vowp-daemon"`; the supervisor parses `vowp-daemon: listening on …` in `crates/vowp-cli/src/cmd/up.rs` | A new startup line silently disables the web window for an older supervisor. |
-| Home resolution | `NodePaths::from_env` reads `VOWP_HOME`, else `$HOME/.vowp` (`crates/vowp-store/src/paths.rs`) | A new default moves a live home and strands `~/.vowp` data. |
-| Project config | `vowp.toml` is joined directly in `crates/vowp-cli/src/ctx.rs`, `crates/vowp-core/src/capacity/reload.rs`, `crates/vowp-core/src/loops/supervisor.rs`, `crates/vowp-core/src/surface/mcp.rs`, `crates/vowp-cli/src/mcp/backend.rs` and several commands | Partial fallback gives two configs to two subsystems. |
-| Agent state | `AgentConfig::default_state_dir` reads `VOWP_AGENT_HOME`, else `$HOME/.vowp-agent` (`crates/vowp-agent/src/config.rs`) | A moved state directory loses the node key and paired surface tokens. |
-| Control state | `~/.vowp-control`, `VOWP_CONTROL_HOME`; `control.json.remote_home` stores the home path (`crates/vowp-cli/src/node_ctx.rs`, `crates/vowp-cli/src/remote.rs`) | A control machine that cannot find its cache cannot route commands. |
-| MCP server | `serverInfo.name` is `vowp` in `crates/vowp-cli/src/mcp/mod.rs`; orchestrator files register `mcp.vowp` / `mcpServers.vowp` with the command `vowp mcp` | Renaming the config key changes `mcp__vowp__*` tool names and invalidates saved permissions. |
-| MCP tools | 15 names: `fleet_status`, `fleet_queue`, `inbox_list`, `capacity_report`, `session_tail`, `inbox_answer`, `job_add`, `job_pause`, `job_retry`, `capacity_set`, `tunnel_open`, `tunnel_close`, `secret_request`, `session_handoff`, `session_resume` (`crates/vowp-cli/src/mcp/tools.rs`) | A tool rename is a breaking API change for every prompt and permission file. |
-| Agent transport | Agent SSH forced command is `vowp agent gateway --stdio` (`crates/vowp-agent/src/transport.rs`); `--node` re-executes remote `vowp` (`crates/vowp-cli/src/remote.rs`); setup installs and checks `~/.local/bin/vowp` | A host with only `stackspirit` cannot be reached by an existing agent or control machine. |
-| systemd | `scripts/vowp.service` and its embedded copy `crates/vowp-cli/src/setup/vowp.service`: `ExecStart=%h/.local/bin/vowp up --foreground`, `Environment=VOWP_HOME=%h/.vowp` | Replacing the unit under a different name can leave the old enabled unit running too. |
-| Agent service | `dev.vowp.agent` / `dev.vowp.agent.plist`; `vowp-agent.service`; `VOWP_AGENT_HOME` (`crates/vowp-agent/src/service.rs`) | A renamed unit plus an old enabled unit means two agents with one node key. |
+| CLI binary | Root package `stackspirit-cli`, `[[bin]] name = "vowp"`, clap name `vowp` in `crates/stackspirit-cli/src/cli.rs` | Every stored command, shell script, systemd unit and release smoke test. |
+| Daemon | `crates/stackspirit-daemon` with `[[bin]] name = "vowp-daemon"`; the supervisor parses `vowp-daemon: listening on …` in `crates/stackspirit-cli/src/cmd/up.rs` | A new startup line silently disables the web window for an older supervisor. |
+| Home resolution | `NodePaths::from_env` reads `VOWP_HOME`, else `$HOME/.vowp` (`crates/stackspirit-store/src/paths.rs`) | A new default moves a live home and strands `~/.vowp` data. |
+| Project config | `vowp.toml` is joined directly in `crates/stackspirit-cli/src/ctx.rs`, `crates/stackspirit-core/src/capacity/reload.rs`, `crates/stackspirit-core/src/loops/supervisor.rs`, `crates/stackspirit-core/src/surface/mcp.rs`, `crates/stackspirit-cli/src/mcp/backend.rs` and several commands | Partial fallback gives two configs to two subsystems. |
+| Agent state | `AgentConfig::default_state_dir` reads `VOWP_AGENT_HOME`, else `$HOME/.vowp-agent` (`crates/stackspirit-agent/src/config.rs`) | A moved state directory loses the node key and paired surface tokens. |
+| Control state | `~/.vowp-control`, `VOWP_CONTROL_HOME`; `control.json.remote_home` stores the home path (`crates/stackspirit-cli/src/node_ctx.rs`, `crates/stackspirit-cli/src/remote.rs`) | A control machine that cannot find its cache cannot route commands. |
+| MCP server | `serverInfo.name` is `vowp` in `crates/stackspirit-cli/src/mcp/mod.rs`; orchestrator files register `mcp.vowp` / `mcpServers.vowp` with the command `vowp mcp` | Renaming the config key changes `mcp__vowp__*` tool names and invalidates saved permissions. |
+| MCP tools | 15 names: `fleet_status`, `fleet_queue`, `inbox_list`, `capacity_report`, `session_tail`, `inbox_answer`, `job_add`, `job_pause`, `job_retry`, `capacity_set`, `tunnel_open`, `tunnel_close`, `secret_request`, `session_handoff`, `session_resume` (`crates/stackspirit-cli/src/mcp/tools.rs`) | A tool rename is a breaking API change for every prompt and permission file. |
+| Agent transport | Agent SSH forced command is `vowp agent gateway --stdio` (`crates/stackspirit-agent/src/transport.rs`); `--node` re-executes remote `vowp` (`crates/stackspirit-cli/src/remote.rs`); setup installs and checks `~/.local/bin/vowp` | A host with only `stackspirit` cannot be reached by an existing agent or control machine. |
+| systemd | `scripts/vowp.service` and its embedded copy `crates/stackspirit-cli/src/setup/vowp.service`: `ExecStart=%h/.local/bin/vowp up --foreground`, `Environment=VOWP_HOME=%h/.vowp` | Replacing the unit under a different name can leave the old enabled unit running too. |
+| Agent service | `dev.vowp.agent` / `dev.vowp.agent.plist`; `vowp-agent.service`; `VOWP_AGENT_HOME` (`crates/stackspirit-agent/src/service.rs`) | A renamed unit plus an old enabled unit means two agents with one node key. |
 | Data | `vowp.db`, `projects/<name>/project.db`, session logs, `.vowp/jobs`, `.vowp/checkpoints` | The DB and job contract are on disk; a rename is a migration, not branding. |
 | Wire formats | `vowp-agent/1`, `vowp-snapshot/1`, `vowp-bundle-v1`, `/api/v1/*`, `.vowp-bundle.json` | StackSpirit Desktop, agents and the public VOWP release all depend on these strings. |
 | tmux | Socket `vowp-<fnv1a(canonical home)>`, sessions `vowp-home` and `vowp-<project>`, `VOWP_TMUX_SOCKET` | Changing the socket strands every existing window and makes `attach` look at an empty server. |
@@ -72,8 +72,8 @@ stackspirit --help           StackSpirit Engine: local-first supervisor for AI c
 vowp --help                  VOWP: local-first supervisor for AI coding agents
 ```
 
-Implementation rule: `crates/vowp-cli/src/main.rs` is the `stackspirit` entry point and a thin
-`crates/vowp-cli/src/bin/vowp.rs` wrapper passes a legacy product identity to the same `run`
+Implementation rule: `crates/stackspirit-cli/src/main.rs` is the `stackspirit` entry point and a thin
+`crates/stackspirit-cli/src/bin/vowp.rs` wrapper passes a legacy product identity to the same `run`
 function. The version output shape for `vowp` must not change; the existing
 `scripts/release/version-test.rs` continues to assert it. A new test asserts the `stackspirit`
 shape and asserts that both command trees are identical.
@@ -290,19 +290,23 @@ The `clientInfo` name sent by the CLI-side MCP proxy changes from `vowp-control`
 
 ### 3.7 Crates, versions and internal names
 
-The workspace keeps:
+**Owner override (ss-234).** An earlier version of this section kept the `vowp-*` crate names
+through v6. The owner has overridden that: StackSpirit is open source and every file is publicly
+viewable, so no VOWP naming may linger in code that ships as StackSpirit. The workspace now uses:
 
-- package names `vowp-protocol`, `vowp-store`, `vowp-graph`, `vowp-tmux`, `vowp-adapters`,
-  `vowp-agent`, `vowp-core`, `vowp-daemon`, `vowp-cli`;
-- library names `vowp_protocol`, `vowp_store`, and so on;
+- package names `stackspirit-protocol`, `stackspirit-store`, `stackspirit-graph`, `stackspirit-tmux`,
+  `stackspirit-adapters`, `stackspirit-agent`, `stackspirit-core`, `stackspirit-daemon`,
+  `stackspirit-cli`;
+- library names `stackspirit_protocol`, `stackspirit_store`, and so on;
 - the existing module and type names.
 
-The reason is not nostalgia. These crates are published on crates.io, the public VOWP repository
-builds the same workspace, and every rename would touch the lockfile, release scripts and public
-lineage without changing what an owner sees. Branding belongs in the product shell: binary names,
-help text, service descriptions, documentation and packaging.
+The `vowp-*` crate names are frozen on crates.io at their last published release and are not
+yanked; new `stackspirit-*` packages publish going forward. Everything in the compatibility table
+above is unchanged by the rename: the `vowp` and `vowp-daemon` binary targets, the wire strings
+(`vowp-agent/1`, `vowp-snapshot/1`, `vowp-bundle-v1`), on-disk names, `VOWP_*` environment
+fallbacks, `vowp.toml`, legacy unit paths, the `vowp` MCP key migration and the 15 MCP tool names.
 
-A small `vowp_protocol::brand` module is the single source for the product name, binary names,
+A small `stackspirit_protocol::brand` module is the single source for the product name, binary names,
 config names, directory names, environment names and MCP identity. The CLI and daemon re-export or
 use those constants; no new global string table is scattered through the tree. `Product` is a
 two-value enum (`StackSpirit`, `Vowp`) used for display names only; it does not change behavior.
@@ -638,16 +642,16 @@ key or daemon line. This is the safe first step because it is additive.
 
 ```text
 Cargo.toml
-crates/vowp-protocol/src/brand.rs              (new)
-crates/vowp-protocol/src/lib.rs
-crates/vowp-cli/src/main.rs
-crates/vowp-cli/src/bin/vowp.rs                (new wrapper)
-crates/vowp-cli/src/lib.rs
-crates/vowp-cli/src/cli.rs
-crates/vowp-cli/tests/branding.rs              (new)
-crates/vowp-daemon/Cargo.toml
-crates/vowp-daemon/src/main.rs
-crates/vowp-daemon/src/bin/stackspirit-daemon.rs (new wrapper, if the wrapper shape is used)
+crates/stackspirit-protocol/src/brand.rs              (new)
+crates/stackspirit-protocol/src/lib.rs
+crates/stackspirit-cli/src/main.rs
+crates/stackspirit-cli/src/bin/vowp.rs                (new wrapper)
+crates/stackspirit-cli/src/lib.rs
+crates/stackspirit-cli/src/cli.rs
+crates/stackspirit-cli/tests/branding.rs              (new)
+crates/stackspirit-daemon/Cargo.toml
+crates/stackspirit-daemon/src/main.rs
+crates/stackspirit-daemon/src/bin/stackspirit-daemon.rs (new wrapper, if the wrapper shape is used)
 scripts/release/version-test.rs
 ```
 
@@ -655,7 +659,7 @@ scripts/release/version-test.rs
 
 - Add `stackspirit` and `vowp` bin targets; both call one entry point with a `Product` value.
 - Add `stackspirit-daemon` and keep `vowp-daemon`; both call one daemon entry.
-- Add the brand constants in `vowp_protocol::brand` (product name, binary names, legacy names,
+- Add the brand constants in `stackspirit_protocol::brand` (product name, binary names, legacy names,
   config names, directory names, env names, MCP identity). No path resolver uses them yet.
 - `stackspirit --help`/`--version` use the new display identity. `vowp --help`/`--version` remain
   byte-for-byte compatible with the current output, including the version test's expected line.
@@ -677,8 +681,8 @@ different command tree; the daemon line test fails if the primary daemon invents
 the `vowp` version test fails if the compatibility output changed.
 
 **Gates.** `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`,
-`cargo test -p vowp-cli --test branding`, `cargo test -p vowp-cli --test surface`,
-`cargo test -p vowp-cli --test version`, `cargo test -p vowp-daemon`, `cargo test --workspace`,
+`cargo test -p stackspirit-cli --test branding`, `cargo test -p stackspirit-cli --test surface`,
+`cargo test -p stackspirit-cli --test version`, `cargo test -p stackspirit-daemon`, `cargo test --workspace`,
 `python3 docs/reference/check-reference.py`, `report`.
 
 ### 6.2 `v6-3-stackspirit-home-config-compatibility`
@@ -690,51 +694,51 @@ any data during normal upgrades. This is the bridge release's second half.
 
 ```text
 Cargo.toml
-crates/vowp-protocol/src/brand.rs
-crates/vowp-store/src/paths.rs
-crates/vowp-store/src/lib.rs
-crates/vowp-cli/src/ctx.rs
-crates/vowp-cli/src/node_ctx.rs
-crates/vowp-cli/src/agent_exec.rs
-crates/vowp-cli/src/chat/agent.rs
-crates/vowp-cli/src/cmd/home.rs                 (new)
-crates/vowp-cli/src/cmd/mod.rs
-crates/vowp-cli/src/cmd/init.rs
-crates/vowp-cli/src/cmd/migrate.rs
-crates/vowp-cli/src/cmd/doctor.rs
-crates/vowp-cli/src/cmd/gc.rs
-crates/vowp-cli/src/cmd/offload.rs
-crates/vowp-cli/src/cmd/orchestrator.rs
-crates/vowp-cli/src/cmd/project.rs
-crates/vowp-cli/src/cmd/session.rs
-crates/vowp-cli/src/cmd/surface.rs
-crates/vowp-cli/src/cmd/agent.rs
-crates/vowp-cli/src/mcp/backend.rs
-crates/vowp-cli/src/setup/mod.rs
-crates/vowp-cli/src/setup/commands.rs
-crates/vowp-cli/src/setup/verify.rs
-crates/vowp-cli/src/cli.rs
-crates/vowp-agent/src/config.rs
-crates/vowp-core/src/deps.rs
-crates/vowp-core/src/agent/dispatch.rs
-crates/vowp-core/src/agent/result.rs
-crates/vowp-core/src/capacity/reload.rs
-crates/vowp-core/src/loops/supervisor.rs
-crates/vowp-core/src/surface/mcp.rs
-crates/vowp-core/src/vault/mod.rs
-crates/vowp-daemon/src/config.rs
-crates/vowp-cli/tests/home.rs                   (new)
-crates/vowp-cli/tests/init.rs
-crates/vowp-cli/tests/project_path.rs
-crates/vowp-cli/tests/agent.rs
-crates/vowp-cli/tests/doctor.rs
-crates/vowp-cli/tests/setup.rs
-crates/vowp-store/tests/migrate.rs
-crates/vowp-core/tests/deps.rs
-crates/vowp-core/tests/capacity_reload.rs
-crates/vowp-core/tests/node_supervisor.rs
-crates/vowp-core/tests/agent.rs
-crates/vowp-core/tests/vault.rs
+crates/stackspirit-protocol/src/brand.rs
+crates/stackspirit-store/src/paths.rs
+crates/stackspirit-store/src/lib.rs
+crates/stackspirit-cli/src/ctx.rs
+crates/stackspirit-cli/src/node_ctx.rs
+crates/stackspirit-cli/src/agent_exec.rs
+crates/stackspirit-cli/src/chat/agent.rs
+crates/stackspirit-cli/src/cmd/home.rs                 (new)
+crates/stackspirit-cli/src/cmd/mod.rs
+crates/stackspirit-cli/src/cmd/init.rs
+crates/stackspirit-cli/src/cmd/migrate.rs
+crates/stackspirit-cli/src/cmd/doctor.rs
+crates/stackspirit-cli/src/cmd/gc.rs
+crates/stackspirit-cli/src/cmd/offload.rs
+crates/stackspirit-cli/src/cmd/orchestrator.rs
+crates/stackspirit-cli/src/cmd/project.rs
+crates/stackspirit-cli/src/cmd/session.rs
+crates/stackspirit-cli/src/cmd/surface.rs
+crates/stackspirit-cli/src/cmd/agent.rs
+crates/stackspirit-cli/src/mcp/backend.rs
+crates/stackspirit-cli/src/setup/mod.rs
+crates/stackspirit-cli/src/setup/commands.rs
+crates/stackspirit-cli/src/setup/verify.rs
+crates/stackspirit-cli/src/cli.rs
+crates/stackspirit-agent/src/config.rs
+crates/stackspirit-core/src/deps.rs
+crates/stackspirit-core/src/agent/dispatch.rs
+crates/stackspirit-core/src/agent/result.rs
+crates/stackspirit-core/src/capacity/reload.rs
+crates/stackspirit-core/src/loops/supervisor.rs
+crates/stackspirit-core/src/surface/mcp.rs
+crates/stackspirit-core/src/vault/mod.rs
+crates/stackspirit-daemon/src/config.rs
+crates/stackspirit-cli/tests/home.rs                   (new)
+crates/stackspirit-cli/tests/init.rs
+crates/stackspirit-cli/tests/project_path.rs
+crates/stackspirit-cli/tests/agent.rs
+crates/stackspirit-cli/tests/doctor.rs
+crates/stackspirit-cli/tests/setup.rs
+crates/stackspirit-store/tests/migrate.rs
+crates/stackspirit-core/tests/deps.rs
+crates/stackspirit-core/tests/capacity_reload.rs
+crates/stackspirit-core/tests/node_supervisor.rs
+crates/stackspirit-core/tests/agent.rs
+crates/stackspirit-core/tests/vault.rs
 ```
 
 **What changes.**
@@ -776,10 +780,10 @@ one silently; a test that runs `init` on an existing `vowp.toml` fails if a seco
 the move test fails if `--dry-run` writes or if a live-lock move proceeds.
 
 **Gates.** `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`,
-`cargo test -p vowp-store --test migrate`, `cargo test -p vowp-cli --test home`,
-`cargo test -p vowp-cli --test init`, `cargo test -p vowp-cli --test project_path`,
-`cargo test -p vowp-cli --test agent`, `cargo test -p vowp-cli --test setup`,
-`cargo test -p vowp-cli --test tmux_isolation`, `cargo test --workspace`, `report`.
+`cargo test -p stackspirit-store --test migrate`, `cargo test -p stackspirit-cli --test home`,
+`cargo test -p stackspirit-cli --test init`, `cargo test -p stackspirit-cli --test project_path`,
+`cargo test -p stackspirit-cli --test agent`, `cargo test -p stackspirit-cli --test setup`,
+`cargo test -p stackspirit-cli --test tmux_isolation`, `cargo test --workspace`, `report`.
 
 ### 6.3 `v6-4-stackspirit-mcp-namespace`
 
@@ -789,17 +793,17 @@ every existing tool name and every existing orchestrator config.
 **Owns.**
 
 ```text
-crates/vowp-cli/src/mcp/mod.rs
-crates/vowp-cli/src/mcp/backend.rs
-crates/vowp-cli/src/mcp/tools.rs
-crates/vowp-cli/src/mcp/proxy.rs
-crates/vowp-core/src/surface/orchestrator.rs
-crates/vowp-agent/src/orchestrator.rs
-crates/vowp-adapters/src/acp/run.rs
-crates/vowp-cli/tests/mcp.rs
-crates/vowp-cli/tests/orchestrator.rs
-crates/vowp-agent/tests/orchestrator.rs
-crates/vowp-adapters/tests/acp.rs
+crates/stackspirit-cli/src/mcp/mod.rs
+crates/stackspirit-cli/src/mcp/backend.rs
+crates/stackspirit-cli/src/mcp/tools.rs
+crates/stackspirit-cli/src/mcp/proxy.rs
+crates/stackspirit-core/src/surface/orchestrator.rs
+crates/stackspirit-agent/src/orchestrator.rs
+crates/stackspirit-adapters/src/acp/run.rs
+crates/stackspirit-cli/tests/mcp.rs
+crates/stackspirit-cli/tests/orchestrator.rs
+crates/stackspirit-agent/tests/orchestrator.rs
+crates/stackspirit-adapters/tests/acp.rs
 ```
 
 **What changes.**
@@ -830,8 +834,8 @@ new-orchestrator test fails if the key stays `vowp`; the resume test fails if an
 rewritten; the tools test fails if a tool name or count changes.
 
 **Gates.** `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`,
-`cargo test -p vowp-cli --test mcp`, `cargo test -p vowp-cli --test orchestrator`,
-`cargo test -p vowp-agent --test orchestrator`, `cargo test -p vowp-adapters --test acp`,
+`cargo test -p stackspirit-cli --test mcp`, `cargo test -p stackspirit-cli --test orchestrator`,
+`cargo test -p stackspirit-agent --test orchestrator`, `cargo test -p stackspirit-adapters --test acp`,
 `cargo test --workspace`, `report`.
 
 ### 6.4 `v6-5-stackspirit-service-and-daemon-units`
@@ -842,25 +846,25 @@ daemon identity without duplicating a running service.
 **Owns.**
 
 ```text
-crates/vowp-agent/src/service.rs
-crates/vowp-cli/src/cmd/agent.rs
-crates/vowp-cli/src/cmd/doctor.rs
-crates/vowp-cli/src/cmd/up.rs
-crates/vowp-cli/src/setup/commands.rs
-crates/vowp-cli/src/setup/mod.rs
-crates/vowp-cli/src/setup/vowp.service
-crates/vowp-cli/src/setup/stackspirit.service
-crates/vowp-daemon/src/config.rs
-crates/vowp-daemon/src/main.rs
-crates/vowp-daemon/src/bin/stackspirit-daemon.rs
+crates/stackspirit-agent/src/service.rs
+crates/stackspirit-cli/src/cmd/agent.rs
+crates/stackspirit-cli/src/cmd/doctor.rs
+crates/stackspirit-cli/src/cmd/up.rs
+crates/stackspirit-cli/src/setup/commands.rs
+crates/stackspirit-cli/src/setup/mod.rs
+crates/stackspirit-cli/src/setup/vowp.service
+crates/stackspirit-cli/src/setup/stackspirit.service
+crates/stackspirit-daemon/src/config.rs
+crates/stackspirit-daemon/src/main.rs
+crates/stackspirit-daemon/src/bin/stackspirit-daemon.rs
 scripts/vowp.service
 scripts/stackspirit.service
-crates/vowp-agent/tests/service.rs
-crates/vowp-cli/tests/agent.rs
-crates/vowp-cli/tests/doctor.rs
-crates/vowp-cli/tests/setup.rs
-crates/vowp-cli/tests/up.rs
-crates/vowp-daemon/tests/pwa.rs
+crates/stackspirit-agent/tests/service.rs
+crates/stackspirit-cli/tests/agent.rs
+crates/stackspirit-cli/tests/doctor.rs
+crates/stackspirit-cli/tests/setup.rs
+crates/stackspirit-cli/tests/up.rs
+crates/stackspirit-daemon/tests/pwa.rs
 ```
 
 **What changes.**
@@ -896,9 +900,9 @@ fails if one name is missing; the daemon discovery test fails if the new sibling
 startup-line test fails if the new supervisor does not accept the new prefix.
 
 **Gates.** `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`,
-`cargo test -p vowp-agent --test service`, `cargo test -p vowp-cli --test agent`,
-`cargo test -p vowp-cli --test doctor`, `cargo test -p vowp-cli --test setup`,
-`cargo test -p vowp-cli --test up`, `cargo test -p vowp-daemon`, `cargo test --workspace`,
+`cargo test -p stackspirit-agent --test service`, `cargo test -p stackspirit-cli --test agent`,
+`cargo test -p stackspirit-cli --test doctor`, `cargo test -p stackspirit-cli --test setup`,
+`cargo test -p stackspirit-cli --test up`, `cargo test -p stackspirit-daemon`, `cargo test --workspace`,
 `report`.
 
 ### 6.5 `v6-6-stackspirit-packaging-and-release`
@@ -991,8 +995,8 @@ docs/tests/**
 docs/reference/generate.py
 docs/reference/check-reference.py
 framework/**
-crates/vowp-cli/src/framework.rs
-crates/vowp-cli/src/setup/verify.rs
+crates/stackspirit-cli/src/framework.rs
+crates/stackspirit-cli/src/setup/verify.rs
 ```
 
 **What changes.**
@@ -1016,7 +1020,7 @@ crates/vowp-cli/src/setup/verify.rs
 - `bash docs/tests/run.sh` passes; links and every documented command resolve.
 - `python3 docs/reference/check-reference.py` passes, including the new `home` command if it was
   added in v6-3.
-- `cargo build -p vowp-cli --bin stackspirit` followed by `python3 docs/reference/generate.py
+- `cargo build -p stackspirit-cli --bin stackspirit` followed by `python3 docs/reference/generate.py
   --check` passes.
 - Every `stackspirit` example in the user docs is either a command that exists in `cli.rs` or is
   visibly marked planned.

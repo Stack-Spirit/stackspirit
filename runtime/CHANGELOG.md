@@ -179,7 +179,7 @@ workspace crates pass `scripts/release/check-packages.sh`.
   calls, `vowp agent pair` uses the live agent socket instead of superseding it, a local opencode
   host auto-wires its bridge, and unsent bridge frames are included in the pending spool count.
   The real-gateway multi-project E2E proof is
-  [`crates/vowp-cli/tests/agent.rs`](crates/vowp-cli/tests/agent.rs).
+  [`crates/stackspirit-cli/tests/agent.rs`](crates/stackspirit-cli/tests/agent.rs).
 
 The design is in [`docs/design/v0.4/local-orchestrator.md`](docs/design/v0.4/local-orchestrator.md);
 the Phase 3 proof table is in [`docs/roadmap.md`](docs/roadmap.md#v04-local-orchestrator). The owner

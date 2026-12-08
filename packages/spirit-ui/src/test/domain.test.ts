@@ -78,7 +78,7 @@ describe("fleet domain", () => {
     expect(northnoir.queueTruncated).toBe(false);
 
     fixture.fleet.lanes.queue_cap = 1;
-    const capped = selectFleet(fixture.fleet, "vowp");
+    const capped = selectFleet(fixture.fleet, "stackspirit");
     expect(capped.queueShown).toBe(2);
     expect(capped.queueTruncated).toBe(true);
   });
@@ -89,7 +89,7 @@ describe("fleet domain", () => {
     expect(base).toBeDefined();
     if (!base) return;
     fixture.fleet.lanes.ready = [
-      { ...base, project: "vowp", job_id: "duplicate-id", title: "vowp title" },
+      { ...base, project: "stackspirit", job_id: "duplicate-id", title: "stackspirit title" },
       {
         ...base,
         project: "northnoir",
@@ -97,11 +97,11 @@ describe("fleet domain", () => {
         title: "northnoir title",
       },
     ];
-    expect(findJobTitle(fixture.fleet, "vowp", "duplicate-id")).toBe("vowp title");
+    expect(findJobTitle(fixture.fleet, "stackspirit", "duplicate-id")).toBe("stackspirit title");
     expect(findJobTitle(fixture.fleet, "northnoir", "duplicate-id")).toBe(
       "northnoir title",
     );
-    expect(findJobTitle(fixture.fleet, "vowp-asif", "duplicate-id")).toBeNull();
+    expect(findJobTitle(fixture.fleet, "stackspirit-asif", "duplicate-id")).toBeNull();
   });
 
   it("renders three busy of eight and a plain-language summary", () => {
@@ -111,7 +111,7 @@ describe("fleet domain", () => {
     expect(ring.idle).toBe(5);
     expect(ring.overTarget).toBe(0);
     expect(ring.summary).toMatch(/8 worker slots, 3 busy, 5 idle/);
-    expect(ring.summary).toMatch(/target advised by VOWP is 8/);
+    expect(ring.summary).toMatch(/target advised by StackSpirit is 8/);
   });
 
   it("aggregates slots above twelve and never shrinks below twelve slots", () => {
@@ -131,7 +131,7 @@ describe("fleet domain", () => {
     const ring = workerRingModel(fixture.fleet);
     expect(ring.targetZero).toBe(true);
     expect(ring.slots).toHaveLength(0);
-    expect(ring.summary).toContain("No workers allowed — VOWP target is 0");
+    expect(ring.summary).toContain("No workers allowed — StackSpirit target is 0");
   });
 
   it("shows busy greater than target as an inconsistency", () => {
@@ -148,7 +148,7 @@ describe("fleet domain", () => {
     expect(jobStateChip("quarantined")).toEqual({ label: "Unknown", tone: "unknown" });
   });
 
-  it("matches VOWP's legal job action matrix", () => {
+  it("matches StackSpirit's legal job action matrix", () => {
     const fixture = scenario("fresh-single");
     const card = fixture.fleet.lanes.review_fix[0];
     expect(card).toBeDefined();
@@ -188,7 +188,7 @@ describe("capacity domain", () => {
   it("selects an exact estimate before pooled, default, and largest measured", () => {
     const estimates = [
       {
-        project: "vowp",
+        project: "stackspirit",
         job_kind: "build",
         harness: "opencode",
         model: "deepseek/deepseek-flash",
@@ -235,7 +235,7 @@ describe("capacity domain", () => {
     ];
     expect(
       selectEstimate(estimates, {
-        project: "vowp",
+        project: "stackspirit",
         jobKind: "build",
         harness: "opencode",
         model: "deepseek/deepseek-flash",
@@ -271,7 +271,7 @@ describe("capacity domain", () => {
     expect(estimate).toBeDefined();
     if (!estimate) return;
     const withEstimate = ramWithEstimate(ram, [estimate], {
-      project: "vowp",
+      project: "stackspirit",
       jobKind: "build",
       harness: "opencode",
       model: null,
@@ -295,7 +295,7 @@ describe("capacity domain", () => {
     const fixture = scenario("provider-limit");
     const groups = groupWaiting([
       ...fixture.fleet.capacity.waiting,
-      { project: "vowp", job: "x", code: "quota?", detail: "x", since: fixture.fleet.generated_at },
+      { project: "stackspirit", job: "x", code: "quota?", detail: "x", since: fixture.fleet.generated_at },
     ]);
     expect(groups[0]?.code).toBe("provider");
     expect(groups[0]?.label).toBe("Provider limit");

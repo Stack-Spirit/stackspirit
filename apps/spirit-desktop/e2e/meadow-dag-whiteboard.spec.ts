@@ -22,7 +22,7 @@ async function openStructure(page: Page, theme: "light" | "dark") {
   await page.goto(`/?scenario=dag&theme=${theme}`);
   await page.getByTestId("sidebar-connect").click();
   const sidebar = page.getByRole("navigation", { name: "Sessions" });
-  await sidebar.getByRole("button", { name: /^vowp/ }).click();
+  await sidebar.getByRole("button", { name: /^stackspirit/ }).click();
   await sidebar.getByRole("button", { name: /^Workers/ }).click();
   await expect(page.getByTestId("dag-map")).toBeVisible();
 }

@@ -52,7 +52,7 @@ Exported by `stackspirit schema SessionSwitchRequest` and generated from the pro
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "Request body for `POST /api/v1/sessions/{id}/switch`.\n\n`to` uses the same `vowp session switch --to` executor syntax the CLI parses. The server\nrejects an invalid executor with `400`, defaults `reason` to [`SwitchReason::User`] and\ndefaults `force` to false. A running session needs `force` before it may be drained and\nstopped. The response is the completed [`Switch`]; no separate response type is introduced.",
+  "description": "Request body for `POST /api/v1/sessions/{id}/switch`.\n\n`to` uses the same `stackspirit session switch --to` executor syntax the CLI parses. The server\nrejects an invalid executor with `400`, defaults `reason` to [`SwitchReason::User`] and\ndefaults `force` to false. A running session needs `force` before it may be drained and\nstopped. The response is the completed [`Switch`]; no separate response type is introduced.",
   "properties": {
     "force": {
       "default": false,

@@ -70,7 +70,7 @@ pub fn keygen_output() -> String {
 }
 
 pub fn fleet_status_json() -> Vec<u8> {
-    include_str!("../../../spirit-core/fixtures/vowp/fleet-status-fresh.json")
+    include_str!("../../../spirit-core/fixtures/stackspirit/fleet-status-fresh.json")
         .as_bytes()
         .to_vec()
 }

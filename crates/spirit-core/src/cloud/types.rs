@@ -2,7 +2,7 @@
 //!
 //! The shapes mirror `runtime/docs/design/relay-and-packaging.md` §6.4 and the
 //! TypeScript contracts already rendered by the shared Account UI. They are
-//! deliberately separate from the local VOWP wire model: the cloud client talks
+//! deliberately separate from the local StackSpirit wire model: the cloud client talks
 //! only to `api.stackspirit.io` / `relay.stackspirit.io`, while host, SSH and
 //! provider-secret data stay on the owner's device.
 //!

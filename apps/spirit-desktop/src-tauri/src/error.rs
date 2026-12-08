@@ -1,4 +1,4 @@
-//! Safe command errors. Raw VOWP stderr never crosses this boundary.
+//! Safe command errors. Raw StackSpirit stderr never crosses this boundary.
 
 use spirit_core::engine::KeychainError;
 use spirit_core::error::{SpiritError, SpiritErrorCode};

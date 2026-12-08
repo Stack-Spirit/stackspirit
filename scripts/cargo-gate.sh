@@ -14,5 +14,5 @@ repo_root=$(CDPATH= cd -- "$script_dir/.." && pwd)
 
 cd "$repo_root"
 
-node scripts/fetch-engine.mjs
+scripts/node.sh scripts/fetch-engine.mjs
 exec cargo "$@"

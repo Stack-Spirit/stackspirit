@@ -4,6 +4,7 @@ mod commands;
 mod error;
 mod events;
 mod harnesses;
+mod settings;
 mod state;
 mod tools;
 
@@ -99,6 +100,9 @@ pub fn run() {
             app.manage(state);
             app.manage(harnesses::HarnessConnects::default());
             app.manage(tools::ToolsRuntime::default());
+            app.manage(commands::terminal::TerminalRuntime::new(
+                app.handle().clone(),
+            ));
             // SIGTERM/SIGINT: stop the sidecar, then leave through Tauri's normal exit.
             let reveal = app.handle().clone();
             tauri::async_runtime::spawn(async move {
@@ -127,6 +131,15 @@ pub fn run() {
             harnesses::harnesses_delete_custom,
             harnesses::harnesses_probe,
             harnesses::harnesses_connect_start,
+            harnesses::harnesses_connect_finish,
+            settings::scan_clis,
+            settings::load_cached_clis,
+            settings::load_cached_harnesses,
+            settings::rescan_clis,
+            settings::probe_harnesses,
+            settings::disconnect_harness,
+            settings::list_harness_mcps,
+            settings::toggle_harness_mcp,
             tools::tools_list,
             tools::tools_probe,
             tools::tools_connect,
@@ -175,6 +188,7 @@ pub fn run() {
             commands::chat::chat_attach,
             commands::chat::chat_send,
             commands::chat::chat_set_model,
+            commands::chat::chat_compact,
             commands::chat::chat_stop,
             commands::chat::chat_reply_permission,
             commands::chat::chat_log,
@@ -202,6 +216,17 @@ pub fn run() {
             commands::local_orchestrator::local_orchestrator_resume,
             commands::local_orchestrator::local_orchestrator_move,
             commands::projects::project_add,
+            commands::brain::brain_status,
+            commands::brain::brain_snapshot,
+            commands::brain::brain_recall,
+            commands::brain::brain_graph,
+            commands::brain::brain_reflect,
+            commands::brain::brain_install,
+            commands::brain::brain_model,
+            commands::brain::brain_model_set,
+            commands::headroom::headroom_status,
+            commands::headroom::headroom_toggle,
+            commands::headroom::headroom_install,
             commands::history::project_history,
             commands::history::project_gc_preview,
             commands::history::project_gc_apply,
@@ -213,6 +238,12 @@ pub fn run() {
             commands::files::files_upload,
             commands::files::files_download,
             commands::terminal::session_terminal_read,
+            commands::terminal::terminal_info,
+            commands::terminal::terminal_open,
+            commands::terminal::terminal_write,
+            commands::terminal::terminal_resize,
+            commands::terminal::terminal_close,
+            commands::terminal::terminal_handoff,
         ])
         // Window close releases this process's writer children; focus/resume re-verifies
         // a lease that may have gone stale while the app slept. Both hooks are bounded
@@ -240,6 +271,9 @@ pub fn run() {
                 }
                 if let Some(tools) = app.try_state::<tools::ToolsRuntime>() {
                     tools.stop_all();
+                }
+                if let Some(terminals) = app.try_state::<commands::terminal::TerminalRuntime>() {
+                    terminals.close_all();
                 }
                 if let Some(state) = app.try_state::<AppState>() {
                     // Release any held writer/attach child with the bounded shutdown hook

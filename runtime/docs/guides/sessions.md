@@ -1,6 +1,6 @@
 # Sessions and surfaces
 
-A **session** is one conversation with a stable VOWP id. It lives on the home: one append-only
+A **session** is one conversation with a stable StackSpirit id. It lives on the home: one append-only
 `log.jsonl`, one canonical event sequence and one capsule lineage. A **surface** is where you are
 talking to it right now: `stackspirit chat` in a terminal, the opencode desktop app, a Claude app, a phone
 over SSH, or the MCP tools an app calls. One surface holds the session's **lease** at a time; every
@@ -50,10 +50,44 @@ what the `job-<id>` tmux window runs, read-only.
 Session ids are ULIDs accepted by a unique prefix of at least six characters. An ambiguous prefix
 exits 2 and lists the candidates. Jobs need the full slug.
 
-A session that has been compacted by `stackspirit gc --apply` no longer has a full log. `session tail` and
+A session that has been compacted by `stackspirit gc --apply` (closed-session compaction) no longer has a full log. `session tail` and
 `session show --events` exit 3 with `session compacted to capsule <id>; use 'session show
 --capsule'`. `session show --capsule` and `session export` still work; export writes an empty event
 tail and says so.
+
+## Compact a long session
+
+```sh
+stackspirit session compact <id>
+stackspirit session compact <id> --keep-turns 20
+stackspirit --json session compact <id>
+```
+
+Status: implemented; owner verification pending.
+
+`session compact` keeps a long session small without a model call. The last `--keep-turns` turns
+(user messages, assistant messages and notes; default 12, at most 1000) stay verbatim. Every older
+turn is folded into one cumulative **rolling capsule** with `trigger: compact`. The session's intent
+(its title, or the first user message when there is no title) is carried into the capsule. Turn text
+is secret-redacted before it is folded.
+
+- **Lease required.** Like every session write, the command needs the live lease
+  (`STACKSPIRIT_LEASE_TOKEN`). The MCP tool `session_compact` takes an optional `session` (only the
+  bound session may be compacted) and an optional `keep_turns`, and also needs the lease.
+- **Repeatable.** A later compaction starts from the previous compact capsule and supersedes it, so
+  summaries do not stack. When no older turn is left to fold, the command reports that there is
+  nothing to compact and writes nothing.
+- **The log is kept.** `log.jsonl` is never deleted or rewritten (only the normal `capsule` event is
+  appended). `session tail` and `session show --events` keep working. The command sets
+  `compacted_at` and updates the session's last capsule.
+- **Where the summary shows up.** `session_context` and `session_resume` return the rolling summary
+  plus the recent tail.
+
+This is not the same as `stackspirit gc --apply`. Closed-session compaction runs only on closed
+sessions 30 days after their last update, writes a final capsule and **deletes** `log.jsonl`. Rolling
+compaction runs on a live session on request and preserves the log. Because both set `compacted_at`,
+that field alone does not say the log is gone; a missing `log.jsonl` is the signal that a session was
+compacted by `gc`, and it is the only case where `session tail` and `session show --events` refuse.
 
 ## Create and chat
 
@@ -120,7 +154,7 @@ One surface holds the lease. The rules are deliberately simple:
   `stackspirit chat <id> --takeover`.
 - A surface that exits normally releases the lease.
 
-VOWP cannot close another vendor's window. The cut-off is enforced where the power is: the VOWP MCP
+StackSpirit cannot close another vendor's window. The cut-off is enforced where the power is: the StackSpirit MCP
 tools and the chat surface check the lease before every write. Inside one app's own multi-device
 session (for example opencode desktop and opencode on the phone) there is one conversation, so
 nothing needs cutting off.
@@ -132,8 +166,8 @@ The product surfaces are the apps people already use:
 | Surface | How it joins | What it can write |
 |---|---|---|
 | `stackspirit chat` | A terminal on the home, a control machine or a phone over SSH. | Turns, slash commands and capsules through the lease. |
-| opencode | An opencode server on the home; the desktop joins through an SSH tunnel and `opencode pair`, the phone runs `opencode --server ...` over SSH. | Its own session; VOWP MCP tools where the app exposes them. |
-| Claude app | Claude Code Remote Control on the home, where a claude.ai login exists; it connects outbound to claude.ai and the desktop or phone joins there. | The same session; VOWP MCP tools after the project-local `.mcp.json` approval. |
+| opencode | An opencode server on the home; the desktop joins through an SSH tunnel and `opencode pair`, the phone runs `opencode --server ...` over SSH. | Its own session; StackSpirit MCP tools where the app exposes them. |
+| Claude app | Claude Code Remote Control on the home, where a claude.ai login exists; it connects outbound to claude.ai and the desktop or phone joins there. | The same session; StackSpirit MCP tools after the project-local `.mcp.json` approval. |
 | `stackspirit mcp` | A stdio MCP server started by the app. | The write tools, each checked against the current lease. |
 
 `stackspirit orchestrator new` creates the project-local app config, starts the host and prints the exact
@@ -202,12 +236,12 @@ lose its handoff.
 
 ```sh
 stackspirit session export <id>
-stackspirit session export <id> --out planner.vowp-bundle.json --tail 50
-stackspirit session import planner.vowp-bundle.json
-stackspirit session import planner.vowp-bundle.json --node <node-name> --cwd /srv/project
+stackspirit session export <id> --out planner.stackspirit-bundle.json --tail 50
+stackspirit session import planner.stackspirit-bundle.json
+stackspirit session import planner.stackspirit-bundle.json --node <node-name> --cwd /srv/project
 ```
 
-`export` writes one JSON file (`format: "vowp-bundle-v1"`, default `./<id>.vowp-bundle.json`) with a
+`export` writes one JSON file (`format: "stackspirit-bundle-v1"`, default `./<id>.stackspirit-bundle.json`) with a
 fresh capsule, the last 20 replayable events (up to 500 with `--tail`), the switch lineage, small
 blobs inlined and a sha256 checksum.
 
@@ -220,7 +254,7 @@ empty event tail and says so.
 `import --same-id` keeps the bundle's session id instead of creating a child:
 
 ```sh
-stackspirit session import planner.vowp-bundle.json --same-id
+stackspirit session import planner.stackspirit-bundle.json --same-id
 ```
 
 The import is refused with exit 4 when that id already exists locally (a session row or a session
@@ -233,7 +267,7 @@ Common rejections:
 
 | Error | Meaning |
 |---|---|
-| `unknown bundle format` | The `format` field is not `vowp-bundle-v1`. |
+| `unknown bundle format` | The `format` field is not `stackspirit-bundle-v1`. |
 | `bundle too new` | `protocol_version` is newer than this binary. |
 | `checksum mismatch` | The JSON was edited or truncated. Nothing was created. |
 
@@ -262,7 +296,7 @@ same id <id>`; `--json` prints `{"node","source_session","same_id_session"}`.
 `pull --full` copies the whole `sessions/<id>/` directory instead of the bundle: the full event
 log, every blob, the capsule files and `adapters.json`. It always keeps the source id (there is no
 child and `--full` cannot be combined with `--same-id`). The files arrive as a
-`vowp-session-dir-v1` manifest plus raw bytes, are written into a private staging directory and
+`stackspirit-session-dir-v1` manifest plus raw bytes, are written into a private staging directory and
 checked against the manifest's byte sizes and sha256 digests before the directory is renamed into
 `sessions/<id>/`. The resulting directory contains `manifest.json` for inspection. A failed copy,
 digest mismatch, corrupt log or over-cap directory leaves no final `sessions/<id>/` and no staging
@@ -277,7 +311,7 @@ If `--same-id` or `--full` finds the source id already present locally, the pull
 silently refuse or merge. It prints both heads and exits 4 (conflict):
 
 ```text
-vowp: session 01KA… exists locally and on vps; refusing to overwrite or merge
+stackspirit: session 01KA… exists locally and on vps; refusing to overwrite or merge
 local:  01KA… on laptop: seq 12, last user.message at 2026-11-12T09:14:02.118Z, state idle, executor opencode:…
 remote: 01KA… on vps: seq 15, last assistant.message at 2026-11-12T09:20:41.006Z, state idle, executor claude-code:…
 choose which side advances; no merge performed
@@ -315,7 +349,7 @@ calls; other line types are skipped. It reads transcripts read-only and never wr
 files. The importer stores a byte cursor (offset plus the last complete line's id) in the home
 database under `watch:<native session id>`, so a later pass imports only newly completed lines. A
 partial final line waits for its newline, and a transcript that shrank below the cursor restarts at
-zero. One Claude native uuid maps to one canonical VOWP session (`role=user`, title from the first
+zero. One Claude native uuid maps to one canonical StackSpirit session (`role=user`, title from the first
 user message); later passes append only new events and never create a second session.
 
 `--once` makes one incremental pass. `--follow` polls every two seconds until Ctrl-C, importing
@@ -337,7 +371,7 @@ from cron with `--once` for repeated scans.
 
 What survives a switch: the canonical log, the capsule, the last turns as plain text, and the
 lineage. What does not: the harness's native tool-call history and reasoning. That is deliberate;
-replaying a native session into a different harness is not reliable, and VOWP never fakes it.
+replaying a native session into a different harness is not reliable, and StackSpirit never fakes it.
 
 Next: [Using your phone](phone.md) for the SSH surface, or
 [Control machines and extra machines](multi-node.md) for the machine-to-machine side.

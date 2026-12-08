@@ -70,7 +70,7 @@ test("a Waiting local-orchestrator gate keeps every start action disabled", asyn
   );
   await expect(panel.getByTestId("local-orchestrator-create")).toBeDisabled();
   await expect(panel.getByTestId("local-orchestrator-pair")).toBeDisabled();
-  await expect(panel.getByTestId("local-orchestrator-row-vowp-local")).toHaveCount(0);
+  await expect(panel.getByTestId("local-orchestrator-row-stackspirit-local")).toHaveCount(0);
   await expectNoWcagViolations(page);
 });
 
@@ -82,11 +82,11 @@ test("an Incompatible local-orchestrator gate names the protocol and stays disab
   const card = page.getByTestId("gate-card-local");
   await expect(card.getByText("Incompatible", { exact: true })).toBeVisible();
   await expect(card.getByRole("button", { name: "Run locally" })).toBeDisabled();
-  await expect(card.getByText(/vowp-agent\/0/).first()).toBeVisible();
+  await expect(card.getByText(/stackspirit-agent\/0/).first()).toBeVisible();
 
   const panel = page.getByTestId("local-orchestrator-panel");
   await expect(panel.getByTestId("local-orchestrator-reason")).toContainText(
-    "vowp-agent/0",
+    "stackspirit-agent/0",
   );
   await expect(panel.getByTestId("local-orchestrator-create")).toBeDisabled();
   await expect(panel.getByTestId("local-orchestrator-pair")).toBeDisabled();

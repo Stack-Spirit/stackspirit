@@ -44,7 +44,7 @@ Exported by `stackspirit schema OrchestratorAttach` and generated from the proto
         },
         {
           "const": "chat",
-          "description": "The `vowp chat` fallback.",
+          "description": "The `stackspirit chat` fallback.",
           "type": "string"
         }
       ]
@@ -356,8 +356,8 @@ Exported by `stackspirit schema OrchestratorAttach` and generated from the proto
           "type": "string"
         },
         {
-          "const": "running",
-          "description": "A turn or run is in progress.",
+          "const": "working",
+          "description": "A turn or run is in progress (the model is running).",
           "type": "string"
         },
         {
@@ -376,12 +376,12 @@ Exported by `stackspirit schema OrchestratorAttach` and generated from the proto
       "oneOf": [
         {
           "const": "chat",
-          "description": "The `vowp chat` fallback.",
+          "description": "The `stackspirit chat` fallback.",
           "type": "string"
         },
         {
           "const": "opencode",
-          "description": "An opencode app or server.",
+          "description": "An opencode app or server of an unrecorded mode (the legacy value; display `OpenCode`).",
           "type": "string"
         },
         {
@@ -391,7 +391,7 @@ Exported by `stackspirit schema OrchestratorAttach` and generated from the proto
         },
         {
           "const": "mcp",
-          "description": "A `vowp mcp` server.",
+          "description": "A `stackspirit mcp` server.",
           "type": "string"
         },
         {
@@ -406,12 +406,47 @@ Exported by `stackspirit schema OrchestratorAttach` and generated from the proto
         },
         {
           "const": "agent",
-          "description": "A v0.4 local surface attached through a `vowp agent`.",
+          "description": "A v0.4 local surface attached through a `stackspirit agent`.",
           "type": "string"
         },
         {
           "const": "desktop_ui",
           "description": "A desktop UI that talks to an orchestrator's app engine itself.\n\nWire spelling `desktop_ui`; the store and the CLI spell it `desktop-ui`.",
+          "type": "string"
+        },
+        {
+          "const": "desktop",
+          "description": "The StackSpirit Desktop app holding a session after Take over.",
+          "type": "string"
+        },
+        {
+          "const": "opencode_desktop",
+          "description": "The OpenCode desktop app.",
+          "type": "string"
+        },
+        {
+          "const": "opencode_cli",
+          "description": "The OpenCode CLI or TUI (`opencode run`, `opencode --session`).",
+          "type": "string"
+        },
+        {
+          "const": "opencode_web",
+          "description": "The OpenCode web app.",
+          "type": "string"
+        },
+        {
+          "const": "antigravity",
+          "description": "Google Antigravity, an external MCP desktop client.",
+          "type": "string"
+        },
+        {
+          "const": "claude_desktop",
+          "description": "Claude Desktop, an external MCP desktop client.",
+          "type": "string"
+        },
+        {
+          "const": "cursor",
+          "description": "Cursor, an external MCP desktop client.",
           "type": "string"
         }
       ]
@@ -422,7 +457,7 @@ Exported by `stackspirit schema OrchestratorAttach` and generated from the proto
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "The grant `vowp orchestrator attach` returns after it creates a desktop-UI surface.\n\n`token` is the surface's lease token, shown once. The custom [`fmt::Debug`] redacts it.\nAn attach grant never goes into a card, snapshot, log or error. `expires_at` is when the\nlease goes stale if the attach process stops heartbeating (`heartbeat_at` plus 60 s).",
+  "description": "The grant `stackspirit orchestrator attach` returns after it creates a desktop-UI surface.\n\n`token` is the surface's lease token, shown once. The custom [`fmt::Debug`] redacts it.\nAn attach grant never goes into a card, snapshot, log or error. `expires_at` is when the\nlease goes stale if the attach process stops heartbeating (`heartbeat_at` plus 60 s).",
   "properties": {
     "endpoint": {
       "$ref": "#/$defs/OrchestratorEndpoint",

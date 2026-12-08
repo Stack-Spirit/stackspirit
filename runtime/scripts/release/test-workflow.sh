@@ -7,7 +7,7 @@ set -euo pipefail
 ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
 WORKFLOW=${WORKFLOW:-$ROOT/.github/workflows/release.yml}
 CHECK=$ROOT/scripts/release/check-release.sh
-TMP=$(mktemp -d "${TMPDIR:-/tmp}/vowp-test-workflow.XXXXXX")
+TMP=$(mktemp -d "${TMPDIR:-/tmp}/stackspirit-test-workflow.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT HUP INT TERM
 
 failures=0
@@ -88,12 +88,10 @@ check("build matrix is exactly the four targets",
 
 # artifact contents and smoke tests
 for needle, label in [
-    ("package-archive.sh", "archives"), ("--product stackspirit", "private stackspirit archive"),
+    ("package-archive.sh", "archives"), ("--product stackspirit", "stackspirit archive"),
     ("build-npm-packages.sh", "npm tarballs"), ("build-pypi-wheels.sh", "wheels"),
     ("SHA256SUMS", "SHA256SUMS"), ("npx -y \"stackspirit@$VERSION\" --version", "npx --version smoke"),
-    ("npx -y -p \"stackspirit@$VERSION\" vowp --version", "npx vowp-name smoke"),
     ("\"method\":\"initialize\"", "mcp initialize smoke"), ("uvx \"stackspirit@$VERSION\" --version", "uvx --version smoke"),
-    ("uvx --from \"stackspirit==$VERSION\" vowp --version", "uvx vowp-name smoke"),
     ("check-release.sh", "version check"), ("docs/release/", "release notes from docs/release"),
     ("attest-build-provenance", "attestation"), ("packaging/homebrew/update.sh", "homebrew artifact"),
 ]:
@@ -138,7 +136,7 @@ make_tree() {
     printf '{"name":"@stackspirit/%s","version":"%s"}\n' "$key" "$v" > "$d/packaging/npm/platforms/$key/package.json"
   done
   printf '[project]\nname = "stackspirit"\nversion = "%s"\n' "$v" > "$d/packaging/pypi/stackspirit/pyproject.toml"
-  printf 'class Vowp < Formula\n  version "__VOWP_VERSION__"\nend\n' > "$d/packaging/homebrew/vowp.rb"
+  printf 'class Stackspirit < Formula\n  version "__STACKSPIRIT_VERSION__"\nend\n' > "$d/packaging/homebrew/stackspirit.rb"
 }
 good=$TMP/good
 make_tree "$good" 1.2.3
@@ -173,7 +171,7 @@ for key in linux-x64 linux-arm64 darwin-x64 darwin-arm64; do
   mutate_tree "npm platform $key version mismatch" "packaging/npm/platforms/$key/package.json" 's/1\.2\.3/1.2.9/'
 done
 mutate_tree "PyPI version mismatch" packaging/pypi/stackspirit/pyproject.toml 's/1\.2\.3/1.2.9/'
-mutate_tree "Homebrew literal version mismatch" packaging/homebrew/vowp.rb 's/__VOWP_VERSION__/1.2.9/'
+mutate_tree "Homebrew literal version mismatch" packaging/homebrew/stackspirit.rb 's/__STACKSPIRIT_VERSION__/1.2.9/'
 t=$TMP/missing; make_tree "$t" 1.2.3; rm "$t/packaging/npm/platforms/darwin-arm64/package.json"
 expect_reject "a missing platform package" --root "$t" --version 1.2.3 --tag v1.2.3
 

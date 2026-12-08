@@ -6,7 +6,7 @@
 //! no pipeline, redirection, `;` or `&&` is ever used.
 //!
 //! This module is crate-private on purpose. It is not part of the read contract, it is
-//! never exposed to the renderer, and none of its errors carry the remote path. VOWP's
+//! never exposed to the renderer, and none of its errors carry the remote path. StackSpirit's
 //! export summary is parsed separately so the path never enters a view type.
 
 use std::fmt;
@@ -180,7 +180,7 @@ fn helper_failure(label: &str, status: i32) -> SpiritError {
         SpiritErrorCode::Remote,
         format!("the remote ASIF helper step {label} exited {status}"),
     )
-    .with_hint("Check the SSH connection and the host's VOWP installation, then retry.")
+    .with_hint("Check the SSH connection and the host's StackSpirit installation, then retry.")
 }
 
 fn cleanup_failure(status: Option<i32>) -> SpiritError {
@@ -192,7 +192,7 @@ fn cleanup_failure(status: Option<i32>) -> SpiritError {
         SpiritErrorCode::Remote,
         format!("the remote ASIF temp directory could not be removed: {detail}"),
     )
-    .with_hint("Remove the leftover private temp directory on the VOWP host.")
+    .with_hint("Remove the leftover private temp directory on the StackSpirit host.")
 }
 
 fn parse_single_line(stdout: &[u8]) -> Result<String, SpiritError> {
@@ -284,7 +284,7 @@ fn validate_child_name(name: &str) -> Result<(), SpiritError> {
 /// Replaces a known remote path in an error message and hint.
 ///
 /// This is the final guard that keeps the remote temp path out of every typed error,
-/// even when VOWP echoes the `--out` argument in its own error message.
+/// even when StackSpirit echoes the `--out` argument in its own error message.
 pub(crate) fn scrub_paths(mut error: SpiritError, paths: &[&str]) -> SpiritError {
     for path in paths {
         // A single-character path such as `/` would mangle every separator in the

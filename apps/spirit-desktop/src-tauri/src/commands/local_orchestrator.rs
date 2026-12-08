@@ -2,11 +2,11 @@
 //!
 //! Every rule lives in `spirit-core`: the backend guard re-checks the current gate,
 //! the connected Mac agent, the validated node and the project path map before any
-//! VOWP command runs. This module only:
+//! StackSpirit command runs. This module only:
 //!
 //! - resolves the gate snapshot that belongs to the current host connection,
 //! - maps renderer inputs to validated core requests,
-//! - runs the home-side command through the connected [`VowpClient`] and the Mac-side
+//! - runs the home-side command through the connected [`StackspiritClient`] and the Mac-side
 //!   command through the local [`LocalAgentClient`], and
 //! - returns safe view models. Absolute Mac paths, surface tokens, token files and
 //!   key fingerprints never cross this boundary.
@@ -25,16 +25,16 @@ use spirit_core::engine::local::{
     LocalOrchestratorAction, LocalOrchestratorGuard, LocalOrchestratorState,
 };
 use spirit_core::error::{SpiritError, SpiritErrorCode};
+use spirit_core::stackspirit::local::{
+    agent_socket_path, agent_state_dir, bind_orchestrator_surface,
+};
+use spirit_core::stackspirit::{
+    AgentPairRequest, AgentPairing, LocalAgentClient, OrchestratorMoveTarget, StackspiritClient,
+    SurfacePairingView,
+};
 use spirit_core::time::Timestamp;
 use spirit_core::view::{
     AgentPathView, LocalAgentView, LocalOrchestratorView, LocalSurfaceView, OrchestratorView,
-};
-use spirit_core::vowp::local::{
-    agent_socket_path, agent_state_dir, bind_orchestrator_surface, find_paired_surface,
-};
-use spirit_core::vowp::{
-    AgentPairRequest, AgentPairing, LocalAgentClient, OrchestratorMoveTarget, SurfacePairingView,
-    VowpClient,
 };
 use spirit_core::wire::{
     AgentPathAddRequest, NodeCard, OrchestratorApp, OrchestratorCard, OrchestratorNewRequest,
@@ -139,7 +139,7 @@ impl SurfaceRotateInput {
     }
 }
 
-/// A requested `vowp orchestrator new` app host.
+/// A requested `stackspirit orchestrator new` app host.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct OrchestratorNewInput {
@@ -150,7 +150,7 @@ pub struct OrchestratorNewInput {
     /// Project to bind, when any.
     #[serde(default)]
     pub project: Option<String>,
-    /// Orchestrator name; VOWP defaults it from the project.
+    /// Orchestrator name; StackSpirit defaults it from the project.
     #[serde(default)]
     pub name: Option<String>,
     /// Replace an orchestrator with the same name.
@@ -300,7 +300,7 @@ fn safe_paths_error(message: &str) -> String {
             if word.starts_with('/')
                 || word.starts_with("~/")
                 || word.contains("known_hosts")
-                || word.contains(".vowp-agent")
+                || word.contains(".stackspirit-agent")
                 || word.contains("id_rsa")
                 || word.contains("id_ed25519")
             {
@@ -330,6 +330,7 @@ pub async fn local_orchestrator_overview(
     let core = state.core().await;
 
     let agent = core.agent_status(local.as_ref()).await?;
+    state.sync_connected_agent(&agent);
 
     let mut node = None;
     if let LocalOrchestratorGate::Ready {
@@ -379,7 +380,9 @@ pub async fn local_orchestrator_overview(
 pub async fn local_agent_status(state: State<'_, AppState>) -> CommandResult<LocalAgentView> {
     let local = state.local_agent();
     let core = state.core().await;
-    core.agent_status(local.as_ref()).await
+    let view = core.agent_status(local.as_ref()).await?;
+    state.sync_connected_agent(&view);
+    Ok(view)
 }
 
 /// Redeems a home surface pairing code on the Mac.
@@ -458,7 +461,7 @@ pub async fn local_surface_list(
     core.surface_list(client.as_ref(), node.as_deref()).await
 }
 
-/// Rotates one surface token. The old token is only valid for VOWP's overlap.
+/// Rotates one surface token. The old token is only valid for StackSpirit's overlap.
 #[tauri::command]
 pub async fn local_surface_rotate(
     state: State<'_, AppState>,
@@ -486,7 +489,7 @@ pub async fn local_surface_revoke(
     core.surface_revoke(client.as_ref(), &surface).await
 }
 
-/// Creates a local app host through `vowp orchestrator new --node ...`.
+/// Creates a local app host through `stackspirit orchestrator new --node ...`.
 #[tauri::command]
 pub async fn local_orchestrator_new(
     state: State<'_, AppState>,
@@ -566,60 +569,93 @@ pub async fn local_orchestrator_move(
     core.orchestrator_move(client.as_ref(), &name, target).await
 }
 
-/// Ensures the real VOWP universal orchestrator session for `project` on the connected VPS
+/// Ensures the real StackSpirit universal orchestrator session for `project` on the connected VPS
 /// and wires it to this Mac: the home record, a paired `opencode` surface, the local agent's
 /// `orchestrators/<project>/config.json` binding, and a running app host.
 ///
 /// Returns `Ok(None)` when no host or enrolled local node is connected, so the caller falls
-/// back to the bundled engine without VOWP context. The returned session is passed straight
+/// back to the bundled engine without StackSpirit context. The returned session is passed straight
 /// into `LocalChatProvider::provision_orchestrator_with`.
 pub(crate) async fn ensure_project_orchestrator(
     state: &AppState,
     project: &str,
 ) -> Result<Option<KnownOrchestratorSession>, SpiritError> {
     let gates = set_probed_gates(state, LocalOrchestratorAction::OrchestratorNew).await;
-    let LocalOrchestratorGate::Ready {
-        node: Some(node), ..
-    } = &gates.local_orchestrator
-    else {
+    let local = state.local_agent();
+    let node_name = match &gates.local_orchestrator {
+        LocalOrchestratorGate::Ready {
+            node: Some(node), ..
+        } => Some(node.to_string()),
+        _ => match local.status().await {
+            Ok(status)
+                if status.connection == spirit_core::wire::AgentConnectionState::Connected =>
+            {
+                status.node.filter(|n| !n.trim().is_empty())
+            }
+            _ => None,
+        },
+    };
+    let Some(node_name) = node_name else {
+        if project == "global" {
+            return Err(SpiritError::new(
+                SpiritErrorCode::Gate,
+                "This Mac's local agent is not connected yet; check Settings → Engine and retry.",
+            ));
+        }
         return Ok(None);
     };
-    let Ok(client) = state.client() else {
-        return Ok(None);
+    let client = match state.client() {
+        Ok(client) => client,
+        Err(error) => {
+            if project == "global" {
+                return Err(error);
+            }
+            return Ok(None);
+        }
     };
     let Some(state_dir) = agent_state_dir() else {
+        if project == "global" {
+            return Err(SpiritError::new(
+                SpiritErrorCode::Engine,
+                "Could not resolve the local agent state directory.",
+            ));
+        }
         return Ok(None);
     };
-    let local = state.local_agent();
     ensure_on_client(
         client.as_ref(),
         local.as_ref(),
         &state_dir,
-        &node.to_string(),
+        &node_name,
         project,
     )
     .await
     .map(Some)
 }
 
-/// Finds the home orchestrator card for `project`.
+/// Finds the home orchestrator card for `project` (or `"global"` for the global orchestrator).
 async fn find_card(
-    client: &dyn VowpClient,
+    client: &dyn StackspiritClient,
     project: &str,
 ) -> Result<Option<OrchestratorCard>, SpiritError> {
     let cards = client.orchestrator_list().await?;
+    if project == "global" {
+        return Ok(cards
+            .into_iter()
+            .find(|card| card.project.is_none() && card.name == "global"));
+    }
     Ok(spirit_core::service::select_project_orchestrator(&cards, project).cloned())
 }
 
 /// Makes sure the project's orchestrator exists, owns a paired and bound surface, runs on
 /// `node` and is live.
 ///
-/// `vowp orchestrator new --node` persists the home record (with its fresh `session_id`)
-/// before `vowp-agent` tries to start the app, and the agent refuses with `surface_missing`
+/// `stackspirit orchestrator new --node` persists the home record (with its fresh `session_id`)
+/// before `stackspirit-agent` tries to start the app, and the agent refuses with `surface_missing`
 /// or `surface_ambiguous` while no surface is paired for the new session. That refusal is
 /// therefore recovered by re-reading the list; pairing, binding and `resume` follow.
 async fn ensure_on_client(
-    client: &dyn VowpClient,
+    client: &dyn StackspiritClient,
     local: &dyn LocalAgentClient,
     state_dir: &Path,
     node: &str,
@@ -628,10 +664,11 @@ async fn ensure_on_client(
     let mut card = match find_card(client, project).await? {
         Some(card) => card,
         None => {
+            let is_global = project == "global";
             let request = OrchestratorNewRequest {
                 node: node.to_owned(),
                 app: OrchestratorApp::Opencode,
-                project: Some(project.to_owned()),
+                project: (!is_global).then(|| project.to_owned()),
                 name: Some(project.to_owned()),
                 force: false,
             };
@@ -671,30 +708,38 @@ async fn ensure_on_client(
     })
 }
 
-/// Returns the active `opencode` surface bound to `session` on this Mac, pairing one when
-/// none exists: home `surface pair`, then the Mac's `agent pair` with the one-time code on
-/// stdin. The code is never logged, stored or returned.
+/// Returns the dedicated StackSpirit Desktop surface (`chat` kind, app `stackspirit`) bound
+/// to `session` on this Mac, pairing one when none exists: home `surface pair`, then the
+/// Mac's `agent pair` with the one-time code on stdin. The code is never logged, stored or
+/// returned.
+///
+/// An `opencode` surface bound to the same session (such as the user's standalone OpenCode
+/// Desktop) is never reused: the embedded MCP acts as the returned surface, so sharing it
+/// would take that surface's writer lease over.
 async fn ensure_paired_surface(
-    client: &dyn VowpClient,
+    client: &dyn StackspiritClient,
     local: &dyn LocalAgentClient,
     state_dir: &Path,
     node: &str,
     session: &str,
 ) -> Result<String, SpiritError> {
-    if let Some(surface) = find_paired_surface(state_dir, session) {
-        let listed = client.surface_list(Some(node)).await?;
-        if listed.iter().any(|entry| {
-            entry.id == surface && entry.kind == SurfaceKind::Opencode && !entry.is_revoked()
-        }) {
-            return Ok(surface);
-        }
+    let listed = client.surface_list(Some(node)).await?;
+    let mut candidates: Vec<String> = listed
+        .iter()
+        .filter(|entry| entry.kind == SurfaceKind::Chat && !entry.is_revoked())
+        .filter(|entry| surface_bound_to(state_dir, &entry.id, session))
+        .map(|entry| entry.id.clone())
+        .collect();
+    candidates.sort();
+    if let Some(surface) = candidates.pop() {
+        return Ok(surface);
     }
     let pairing = client
         .surface_pair(SurfacePairRequest {
             session: session.to_owned(),
             node: node.to_owned(),
-            kind: SurfaceKind::Opencode,
-            app: Some("opencode".to_owned()),
+            kind: SurfaceKind::Chat,
+            app: Some("stackspirit".to_owned()),
             replace: None,
         })
         .await?;
@@ -702,21 +747,31 @@ async fn ensure_paired_surface(
         pairing.code().clone(),
         pairing.surface.clone(),
         pairing.session.clone(),
-        Some("opencode".to_owned()),
+        Some("stackspirit".to_owned()),
     );
     local.pair(&request).await?;
     Ok(pairing.surface)
+}
+
+/// Whether the local agent state binds `surface` to `session` (and it is not revoked).
+fn surface_bound_to(state_dir: &Path, surface: &str, session: &str) -> bool {
+    // `find_paired_surface` only reports the newest binding; check this one directly.
+    let dir = state_dir.join("surfaces").join(surface);
+    let bound = std::fs::read_to_string(dir.join("session")).unwrap_or_default();
+    let state = std::fs::read_to_string(dir.join("state")).unwrap_or_default();
+    bound.trim() == session && !matches!(state.trim(), "needs_pair" | "revoked")
 }
 
 #[cfg(test)]
 mod ensure_tests {
     use super::*;
     use spirit_core::fixtures::{Scenario, capacity_report, fleet_status};
-    use spirit_core::vowp::{MockLocalAgentClient, MockVowpClient};
+    use spirit_core::stackspirit::{MockLocalAgentClient, MockStackspiritClient};
     use spirit_core::wire::{AgentPairOutput, OrchestratorCard, SurfacePairOutput};
 
     const SESSION: &str = "01JCF5WQ8ZK3M2V7N4P6R8T0AE";
     const SURFACE: &str = "01JCF5WQ8ZK3M2V7N4P6R8T0AF";
+    const OPENCODE_SURFACE: &str = "01JCF5WQ8ZK3M2V7N4P6R8T0ZZ";
     const CODE: &str = "one-time-code-never-logged";
 
     /// A private scratch agent-state directory removed on drop (the desktop crate has no
@@ -746,8 +801,8 @@ mod ensure_tests {
         }
     }
 
-    fn mock(cards: Vec<OrchestratorCard>) -> MockVowpClient {
-        MockVowpClient::new(
+    fn mock(cards: Vec<OrchestratorCard>) -> MockStackspiritClient {
+        MockStackspiritClient::new(
             fleet_status(Scenario::Idle).expect("status"),
             capacity_report(Scenario::Idle).expect("capacity"),
         )
@@ -760,7 +815,7 @@ mod ensure_tests {
             "surface": SURFACE, "node": "mac", "session": SESSION, "kind": "opencode",
             "app": "opencode", "code": CODE,
             "expires_at": "2026-12-01T00:00:00.000Z",
-            "command": "vowp agent pair --code-file -",
+            "command": "stackspirit agent pair --code-file -",
         }))
         .unwrap()
     }
@@ -797,9 +852,61 @@ mod ensure_tests {
 
     fn listed_surface() -> spirit_core::wire::SurfaceEntry {
         serde_json::from_value(serde_json::json!({
-            "id": SURFACE, "node": "mac", "kind": "opencode", "state": "attached",
+            "id": SURFACE, "node": "mac", "kind": "chat", "state": "attached",
         }))
         .unwrap()
+    }
+
+    fn opencode_surface() -> spirit_core::wire::SurfaceEntry {
+        serde_json::from_value(serde_json::json!({
+            "id": OPENCODE_SURFACE, "node": "mac", "kind": "opencode", "state": "attached",
+        }))
+        .unwrap()
+    }
+
+    fn mark_opencode_paired(state_dir: &Path) {
+        let dir = state_dir.join("surfaces").join(OPENCODE_SURFACE);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("session"), format!("{SESSION}\n")).unwrap();
+    }
+
+    #[tokio::test]
+    async fn never_reuses_an_opencode_surface_bound_to_the_session() {
+        let state = TempState::new();
+        mark_opencode_paired(state.path());
+        let client =
+            mock(vec![card("running", Some("mac"))]).with_surfaces(vec![opencode_surface()]);
+        let local = agent();
+        let surface = ensure_paired_surface(&client, &local, state.path(), "mac", SESSION)
+            .await
+            .unwrap();
+        assert_eq!(surface, SURFACE);
+        assert_ne!(surface, OPENCODE_SURFACE);
+        let pairs = client.surface_pair_calls();
+        assert_eq!(pairs.len(), 1);
+        assert_eq!(pairs[0].kind, SurfaceKind::Chat);
+        assert_eq!(pairs[0].app.as_deref(), Some("stackspirit"));
+        assert_eq!(local.pair_calls()[0].app.as_deref(), Some("stackspirit"));
+    }
+
+    #[tokio::test]
+    async fn reuses_the_chat_surface_even_when_a_newer_opencode_surface_is_bound() {
+        let state = TempState::new();
+        mark_paired(state.path());
+        mark_opencode_paired(state.path());
+        // The helper reports the newest binding, which is the standalone one.
+        assert_eq!(
+            spirit_core::stackspirit::local::find_paired_surface(state.path(), SESSION).as_deref(),
+            Some(OPENCODE_SURFACE)
+        );
+        let client = mock(Vec::new()).with_surfaces(vec![opencode_surface(), listed_surface()]);
+        let local = agent();
+        let surface = ensure_paired_surface(&client, &local, state.path(), "mac", SESSION)
+            .await
+            .unwrap();
+        assert_eq!(surface, SURFACE);
+        assert!(client.surface_pair_calls().is_empty());
+        assert!(local.pair_calls().is_empty());
     }
 
     #[tokio::test]
@@ -819,12 +926,12 @@ mod ensure_tests {
         let pairs = client.surface_pair_calls();
         assert_eq!(pairs.len(), 1);
         assert_eq!(pairs[0].session, SESSION);
-        assert_eq!(pairs[0].kind, SurfaceKind::Opencode);
+        assert_eq!(pairs[0].kind, SurfaceKind::Chat);
         let agent_pairs = local.pair_calls();
         assert_eq!(agent_pairs.len(), 1);
         assert_eq!(agent_pairs[0].surface, SURFACE);
         assert_eq!(agent_pairs[0].session, SESSION);
-        assert_eq!(agent_pairs[0].app.as_deref(), Some("opencode"));
+        assert_eq!(agent_pairs[0].app.as_deref(), Some("stackspirit"));
         // The code only travels in the request object (stdin on the real client).
         assert!(!format!("{agent_pairs:?}").contains(CODE));
 
@@ -874,7 +981,7 @@ mod ensure_tests {
         let state = TempState::new();
         let client = mock(Vec::new()).with_orchestrator_new_refusal(SpiritError::new(
             SpiritErrorCode::Engine,
-            "vowp orchestrator new failed",
+            "stackspirit orchestrator new failed",
         ));
         let err = ensure_on_client(&client, &agent(), state.path(), "mac", "stackspirit")
             .await

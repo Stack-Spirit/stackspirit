@@ -1,6 +1,6 @@
 # Owner verification — StackSpirit Desktop MVP (D1–D4)
 
-> **Owner-run checklist.** Every build, GUI, SSH, VOWP, and OS-keychain step below is
+> **Owner-run checklist.** Every build, GUI, SSH, StackSpirit, and OS-keychain step below is
 > **owner-run**. None of them was executed on the Linux worker that wrote this document.
 > A result recorded here is evidence from the owner's machine, not a worker claim.
 >
@@ -30,7 +30,7 @@ Related documents:
 3. Record one row per step in the evidence table (§6). Use the step IDs below.
 4. Allowed results: `PASS`, `FAIL`, `BLOCKED`, `N/A (reason)`, `NOT RUN`.
    - `PASS` means the expected result was observed in the release/debug build using the
-     real bridge and a real VOWP home.
+     real bridge and a real StackSpirit home.
    - A result observed in **Preview data** mode (`VITE_SPIRIT_MOCK=1` or the MockBridge)
      is not owner verification. Stop and rerun from the packaged app.
 5. Every required step names the evidence to save. Redact before saving.
@@ -65,7 +65,7 @@ themselves stay in the OS keychain.
 
 - D1–D4 Desktop MVP: host add/verify/connect/disconnect, fleet canvas, worker ring, job
   lanes, capacity rail, inbox, session metadata, StackSpirit Engine onboarding, included
-  models, BYOK in the OS keychain, external harness detection, and the two VOWP capability
+  models, BYOK in the OS keychain, external harness detection, and the two StackSpirit capability
   gates.
 - macOS is the **primary** target and every macOS step is required.
 - Linux is **secondary**: one Linux build path is required, and the native desktop smoke
@@ -79,7 +79,7 @@ themselves stay in the OS keychain.
 - A signed Windows installer.
 - A real OS-keychain round trip in CI (the worker/CI uses `FakeKeychain`).
 - Live D5 `.asif.zip` export/import and live D6 local-orchestrator execution. Both remain
-  gated on VOWP milestones and both action flags stay false in this build.
+  gated on StackSpirit milestones and both action flags stay false in this build.
 - The Web and CLI surfaces (`apps/spirit-web`, `crates/spirit-cli`). They have their own
   gates.
 - Pixel-perfect visual regression and a full accessibility audit. Smoke-level keyboard
@@ -94,9 +94,9 @@ themselves stay in the OS keychain.
 | Node | **Node 22.x LTS** (the container pins Node 22.23.5) and npm 10+ | Vite, Vitest, Playwright, Tauri CLI, and the engine fetch script |
 | Tauri | Tauri 2 CLI, installed by `npm ci` through `@tauri-apps/cli` 2.12.x | `npx tauri build` |
 | Linux packages | GTK 3, WebKitGTK 4.1, JavaScriptCore GTK 4.1, Soup 3 dev packages, or Docker | Native Linux host compile |
-| SSH | SSH key or agent access to a real VOWP home | Live host add, fingerprint, connect, fleet, capacity, inbox |
-| VOWP | `vowp` on the remote `PATH`, with a readable snapshot | Host probe and live data |
-| Disposable test home | A throwaway VOWP home or test VPS | Inbox answer and changed-host-key checks are destructive |
+| SSH | SSH key or agent access to a real StackSpirit home | Live host add, fingerprint, connect, fleet, capacity, inbox |
+| StackSpirit | `stackspirit` on the remote `PATH`, with a readable snapshot | Host probe and live data |
+| Disposable test home | A throwaway StackSpirit home or test VPS | Inbox answer and changed-host-key checks are destructive |
 | Provider key | One **throwaway** provider key, used only for the BYOK test | Real save/verify/delete against the OS keychain |
 | Disk | About 1 GB for npm/Rust artifacts plus 65–80 MB for the fetched engine sidecar | Build and bundle |
 | Network | GitHub release access for the first sidecar fetch; provider access only for BYOK verification | Fetch the pinned engine; verify a throwaway key |
@@ -111,7 +111,7 @@ themselves stay in the OS keychain.
   the test. The leak check in §5.1 uses a generated canary string, not a credential.
   StackSpirit never reads or stores an SSH private key; the host form accepts an identity
   file path only.
-- Do not run the changed-host-key check or answer a real inbox item on a production VOWP
+- Do not run the changed-host-key check or answer a real inbox item on a production StackSpirit
   home. Use a disposable test home.
 - Keep evidence outside the repository checkout. Never commit screenshots, raw `hosts.json`,
   `known_hosts`, keychain exports, or terminal logs that contain a real value.
@@ -344,12 +344,12 @@ or §2.3. Never use Preview data.
 **F1. Add the VPS profile.**
 
 - Do: open **Hosts** → **Add your VPS**. Fill **Label**, **Host**, **User**, **Port**,
-  and optionally **Identity file**, **VOWP home**, and **Default project**.
-  Use a disposable or test VOWP home. The identity field is a path only; StackSpirit never
+  and optionally **Identity file**, **StackSpirit home**, and **Default project**.
+  Use a disposable or test StackSpirit home. The identity field is a path only; StackSpirit never
   reads or stores the private key.
 - Expected: invalid input is rejected inline when you click **Next: verify host key**
   (label 1–64 characters, host without a scheme/`@`/spaces, user token, port 1–65535,
-  VOWP home absolute or empty, default project a slug or empty). The wizard stays on
+  StackSpirit home absolute or empty, default project a slug or empty). The wizard stays on
   step 1 until the draft is valid.
 - Evidence: redacted screenshot of step 1; note the validation cases you tried.
 
@@ -368,12 +368,12 @@ or §2.3. Never use Preview data.
 **F3. Test and save.**
 
 - Do: let the probe run. Expected checklist labels, in order: **Host key matches**,
-  **SSH reachable**, **VOWP found**, **Snapshot readable**, **Supervisor running**.
+  **SSH reachable**, **StackSpirit found**, **Snapshot readable**, **Supervisor running**.
 - Expected: checks 1–4 show **Passed**; **Save host** is enabled. Check 5 is
   informational: a stopped supervisor still allows save and connect, and the host card
   then reads **Connected · supervisor stopped**. The toast says
   `<label> saved. Connect when you are ready.` The host card shows the label,
-  `user@host:port`, last connected, host-key algorithm, and VOWP home.
+  `user@host:port`, last connected, host-key algorithm, and StackSpirit home.
 - Evidence: redacted screenshot of the checklist and host card; record the five stages.
 
 Failure recovery:
@@ -382,8 +382,8 @@ Failure recovery:
 |---|---|
 | SSH unreachable | Check the host, port, SSH agent/key, and network. The form values are preserved |
 | Host key mismatch | Stop. Follow §5.2; do not re-pin until the new fingerprint is verified out of band |
-| VOWP not found | Run `vowp --version` on the host and fix the remote `PATH` |
-| Snapshot unreadable | Run `vowp --json fleet status` manually; check the VOWP version and home path |
+| StackSpirit not found | Run `stackspirit --version` on the host and fix the remote `PATH` |
+| Snapshot unreadable | Run `stackspirit --json fleet status` manually; check the StackSpirit version and home path |
 | Supervisor stopped | Informational only; save and connect, then expect the stopped-supervisor copy |
 
 ### 3.2 Connect
@@ -404,19 +404,19 @@ Failure recovery:
   chip and latency.
 
 Failure recovery: authentication error → check the SSH agent and identity path; host-key
-error → §5.2; VOWP error → rerun the host probe; no snapshot → check the VOWP home and
+error → §5.2; StackSpirit error → rerun the host probe; no snapshot → check the StackSpirit home and
 version.
 
 ### 3.3 Fleet canvas, worker ring, and job lanes
 
 **F5. Read the fleet story without opening a terminal.**
 
-- VPS root card: **VPS root**, the VOWP home (redact), a supervisor badge, **Projects**,
-  **Running**, **Queue**, **Limits**, and `VOWP <version>` plus `last tick ... ago`.
+- VPS root card: **VPS root**, the StackSpirit home (redact), a supervisor badge, **Projects**,
+  **Running**, **Queue**, **Limits**, and `StackSpirit <version>` plus `last tick ... ago`.
 - Worker ring: center shows `<busy> / <target> workers`; below it the accessible summary
-  `<target> worker slots, <busy> busy, <idle> idle, target advised by VOWP is <n>, <n>
+  `<target> worker slots, <busy> busy, <idle> idle, target advised by StackSpirit is <n>, <n>
   other runs.` The ring draws up to the target, shows over-target and stalled badges, and
-  shows verifier runs separately. A target of 0 says **No workers allowed — VOWP target is
+  shows verifier runs separately. A target of 0 says **No workers allowed — StackSpirit target is
   0** and still shows any visible worker cards honestly.
 - Running workers: header `<n> visible`; each card shows job id, kind, title when known,
   executor badge (harness · provider/model · variant when available), state
@@ -427,15 +427,15 @@ version.
 - Job lanes: exactly five sections — **Running**, **Ready**, **Review & Fix**,
   **Parked & Blocked**, **Done**. Header counts come from `jobs_by_state`, not from the
   visible cards. Empty lanes say **No jobs**; the Done lane explains that it is summarized
-  from `jobs_by_state`. If VOWP truncates the queue, the lane says
+  from `jobs_by_state`. If StackSpirit truncates the queue, the lane says
   **showing the first 200 jobs**.
 - Project switcher: **All projects** is the default; selecting a project filters lanes and
   worker cards but not the node-wide capacity rail.
 - Unknown job state: the chip reads **Unknown** and the raw state remains available in the
   tooltip/drawer; it is never labeled as running, ready, or done.
 
-Expected: every value above is visible and matches the last VOWP snapshot. Nothing is
-blank merely because the view has not loaded, and nothing is invented when VOWP omits it.
+Expected: every value above is visible and matches the last StackSpirit snapshot. Nothing is
+blank merely because the view has not loaded, and nothing is invented when StackSpirit omits it.
 
 Evidence: redacted full-canvas screenshot; record the ring summary, lane counts, and any
 honest empty/unknown states from §3.8. If a lane count disagrees with the cards, record the
@@ -445,17 +445,17 @@ snapshot raw drawer and fail the check.
 
 **F6. Read the capacity rail and the raw-document drawer.**
 
-- Brake: either **No brake active** with “VOWP is admitting runs subject to target and
-  provider limits”, or **VOWP brake** with **brake active**, its since time, and each
+- Brake: either **No brake active** with “StackSpirit is admitting runs subject to target and
+  provider limits”, or **StackSpirit brake** with **brake active**, its since time, and each
   reason. New runs wait; running runs continue.
 - Target advisor: current **Worker target**, **Mode** (`Auto`/`Fixed`), and
-  **VOWP advises N** or **VOWP has no advice yet**. The advice action is
+  **StackSpirit advises N** or **StackSpirit has no advice yet**. The advice action is
   **Apply advised** when there is headroom and **Match advised** when the target is above
   advice; it is disabled when there is no advice. Setting a target above advice opens
   **Confirm owner override** and requires an explicit confirmation.
 - Home disk: **Home disk free** against the floor, a source badge
   (**capacity report**, **snapshot**, or **no sample**), the state copy, and **Unknown**
-  when no host sample exists. A separate **Worktrees free** gauge appears only when VOWP
+  when no host sample exists. A separate **Worktrees free** gauge appears only when StackSpirit
   reports a different worktree value.
 - Memory: **Memory available** against the reserve and running p90. When the capacity
   report is loaded, show the per-worker p90 with source and samples, or **Not enough
@@ -469,9 +469,9 @@ snapshot raw drawer and fail the check.
 - Provider limits and caps: separate from disk/RAM/CPU. Empty says **No provider limits
   reported.** Provider caps appear only when the capacity report is loaded; otherwise the
   panel says the caps load with the report.
-- Freshness footer: `Capacity data from VOWP · HH:MM:SS · fresh` or
+- Freshness footer: `Capacity data from StackSpirit · HH:MM:SS · fresh` or
   `· stale · retrying in Ns`, and **capacity detail unavailable — retrying** when the
-  report is missing. Clicking it opens the read-only **Raw VOWP document** drawer with
+  report is missing. Clicking it opens the read-only **Raw StackSpirit document** drawer with
   `generated_at`, `fetched_at`, source, parse warnings, and parsed documents.
 
 Expected: each panel honestly reports its source and unknown/empty state. A capacity
@@ -486,11 +486,11 @@ available/reserve, CPU pressure, target/advice, brake state, and limits.
 
 - Do: click the inbox bell. The drawer shows **Open** and **All** tabs with counts.
 - If an open item exists on a disposable test home: select it, read the body and suggested
-  options, type an answer, and click **Send answer**. Expected: VOWP receives the answer,
+  options, type an answer, and click **Send answer**. Expected: StackSpirit receives the answer,
   the item moves to **All** as **answered**, the open count decrements, and the snapshot
   refreshes. The job does not move optimistically.
 - If no open item exists: expected **Inbox is clear** (with “Questions and review requests
-  from VOWP appear here.”) or **No inbox items** on the All tab. Do not create an item on a
+  from StackSpirit appear here.”) or **No inbox items** on the All tab. Do not create an item on a
   production home.
 - If the connection is stale or disconnected, the drawer shows a warning and answer
   controls are disabled with **Refresh before answering.**
@@ -509,9 +509,9 @@ disposable item exists, record `N/A (no disposable inbox item)` rather than inve
 - Expected in the drawer: the raw executor and display string are shown when present;
   otherwise “No executor recorded (shell, gate or merge run).” **Session:** shows the id or
   **not reported**. There is no live terminal and no log streaming.
-- Do, worker-card check (separate): find the same job in **Running workers**. When VOWP
+- Do, worker-card check (separate): find the same job in **Running workers**. When StackSpirit
   reports a session id, the card footer shows the first 10 characters of it, with the
-  full id in the tooltip; when VOWP omits it, the card shows no session id at all. The
+  full id in the tooltip; when StackSpirit omits it, the card shows no session id at all. The
   card is a read-only label, not a control.
 - This build exposes session metadata in the job drawer and worker card; it does **not**
   ship a standalone sessions drawer from `docs/PLAN.md` §8.6. Do not record a standalone
@@ -536,7 +536,7 @@ disposable item exists, record `N/A (no disposable inbox item)` rather than inve
 
 **F10. Stale state (only if you can safely interrupt the test host).**
 
-- Do: while connected, interrupt connectivity to the test VOWP home (for example, stop
+- Do: while connected, interrupt connectivity to the test StackSpirit home (for example, stop
   the test SSH server) and wait for three failed polls, or until the app shows **Stale**.
 - Expected: amber status, **Stale**, last data dimmed, **stale**/retrying copy, and writes
   disabled until a refresh succeeds. If the transport closes instead, the app shows
@@ -561,7 +561,7 @@ the specified language and does not invent a value.
 | Capacity report absent | Rail | **Snapshot capacity; the detailed report is not loaded.**; detail panels say **Capacity detail unavailable — retrying.** |
 | No host sample | Disk/RAM/CPU | Gauge **Unknown** and the matching state copy (**No disk sample yet.** etc.) |
 | No RAM per-worker estimate | Memory | **Not enough samples for a per-worker estimate.**; do not invent slots |
-| No target advice | Target advisor | **VOWP has no advice yet**; **Apply advised** disabled |
+| No target advice | Target advisor | **StackSpirit has no advice yet**; **Apply advised** disabled |
 | No provider limits | Limits | **No provider limits reported.** |
 | No provider caps | Limits | Caps load with the capacity report; hide them rather than guessing |
 | No inbox items | Inbox | **Inbox is clear** / **No inbox items** |
@@ -699,11 +699,11 @@ failure of the no-silent-fallback rule.
 
 - Do: open **Engine** → **Capability gates** with a live connection. The app auto-probes on
   connect/first view; click **Re-probe** if needed. Open **Details** on each card.
-- Expected on the current VOWP home: both cards show **Waiting**, not a green **Ready**.
+- Expected on the current StackSpirit home: both cards show **Waiting**, not a green **Ready**.
   If the probe cannot reach the home, expect **Unreachable** with a retry hint; reconnect
   and re-probe before recording a result.
   - **Local orchestrator** (`LocalOrchestratorGate`): description “Run global and project
-    orchestrators on this Mac.”; detail `Waiting for VOWP Phase 2/3 · detected <version>`;
+    orchestrators on this Mac.”; detail `Waiting for StackSpirit Phase 2/3 · detected <version>`;
     a **Missing:** line listing **exactly the probe’s missing capabilities** (not a
     hardcoded superset). The gating milestones are Phase 2 (`v4-local-2e/2f/2g`) and
     Phase 3 (`v4-local-3*`). The full Phase 3 capability set is
@@ -712,18 +712,18 @@ failure of the no-silent-fallback rule.
     proves none may report all six; a home that proves some must report only the unproven
     subset (the probe may also report an earlier missing node/offload label).
   - **.asif.zip sessions** (`AsifGate`): description “Download and import portable session
-    packages.”; detail `Waiting for VOWP ASIF · detected <version>`; missing
+    packages.”; detail `Waiting for StackSpirit ASIF · detected <version>`; missing
     **v4-asif-core** and **v4-asif-cli**.
   - Actions **Run locally**, **Export .asif.zip**, and **Import .asif.zip** are disabled.
     The adjacent reason is visible, not only a tooltip. On a waiting gate it names the
     missing milestones. On a **Ready** gate it must still say **Not implemented in this
     build** while the D4 feature flags are false (`features.local_orchestrator_actions`
     and `features.asif_actions`). A green gate never enables a dead action.
-  - **Details** shows the state badge, detected VOWP version, `probed <time>`, the exact
+  - **Details** shows the state badge, detected StackSpirit version, `probed <time>`, the exact
     missing list, probe evidence (commands, exit codes, versions only — no response body,
     path, key, or token), the local-agent state for the local gate, and the “not
     implemented in this build” explanation.
-- If your VOWP home reports **Ready**: verify both action buttons remain disabled and the
+- If your StackSpirit home reports **Ready**: verify both action buttons remain disabled and the
   reason says not implemented in this build. This is the correct D4 state; D5/D6 flip the
   corresponding flag only when their action ships. If your home is waiting, do not fake a
   Ready result; the Ready+disabled path is covered by the automated D4 suite.
@@ -739,12 +739,12 @@ fail (the gate must not block the rest of the app).
 
 **E6. Verify the connection requirement.**
 
-- Do: disconnect from the VOWP home and open **Engine** → **Capability gates**. Then
+- Do: disconnect from the StackSpirit home and open **Engine** → **Capability gates**. Then
   reconnect and probe again.
 - Expected while disconnected or stale: the view shows **Capability gates not probed**
   (or the last snapshot is hidden), **Re-probe**/**Probe gates** are disabled, and the
-  visible reason is **Connect to a VOWP home before probing capability gates.** or
-  **The VOWP connection is stale. Reconnect before probing capability gates.**
+  visible reason is **Connect to a StackSpirit home before probing capability gates.** or
+  **The StackSpirit connection is stale. Reconnect before probing capability gates.**
 - Expected while connected: **Re-probe** is enabled; clicking it shows **Probing**, then a
   new result with a new `probed <time>` in Details. The result is scoped to this
   connection: disconnecting and reconnecting must not display the previous host’s Ready
@@ -764,11 +764,13 @@ unless you choose to.
 
 - Do: with a harness you installed and signed in to yourself, work through these:
   1. OpenCode remains the default harness, and Setup still uses the bundled OpenCode
-     engine and never moves to a harness. The Settings **Chat transport** default
-     applies only to **new** Local chats, never to existing sessions or the Setup
-     Assistant.
-  2. Select the installed and authenticated ACP harness, open **Local chat**, and
-     complete one turn.
+     engine and never moves to a harness. The current Settings UI has **no chat
+     transport selector** (removed by the `ui-32` overhaul), so Setup and the app-owned
+     **Local chat** continue on the bundled OpenCode default.
+  2. Binding Local chat to an ACP harness is **owner-run / blocked** unless you still
+     have an older captured chat setting or a future UI provides a control; do not look
+     for a Settings control. If you can bind one, open **Local chat** and complete one
+     turn. Otherwise record steps 2-5 as `NOT RUN (blocked: no binding path)`.
   3. The harness chip names the harness this chat is bound to.
   4. Trigger a tool action that needs approval. An explicit permission card appears and
      the turn stays paused. **Reject** blocks the action; **Allow once** runs it once and
@@ -787,6 +789,247 @@ unless you choose to.
 Failure recovery: Enter or a timeout allows an action → fail; an action runs after
 **Reject** → fail; a gated harness starts a child process → fail; any token, native
 id, path or endpoint visible → fail (treat as a leak and follow §5.1).
+
+### 4.8 Harness continuity owner checks (currently unexecuted)
+
+Status: **owner-run, currently unexecuted.** No continuity step below has been run
+against a real harness or a real MCP client, so none is recorded as passed. Every step
+starts `NOT RUN`. A unit test or a fake-harness test is not owner evidence. This section
+is the only place the owner records continuity evidence; the tier gate in
+[`HARNESS-CONTINUITY.md`](HARNESS-CONTINUITY.md) points here. Keep session ids, tokens,
+paths and host names in a private evidence note, never in this document.
+
+**H2. Native resume end to end.** Status: `NOT RUN`.
+
+- Do: with OpenCode or Claude Code that you installed and signed in to yourself:
+  1. Start a session and complete one turn. Note the native session id in the private
+     evidence note only.
+  2. End the process or the app.
+  3. Resume from the stored id and complete a second turn. Confirm the second turn reached
+     the same native session id.
+  4. Break resume (for example rename the stored id) and try again. Confirm the app falls
+     back to the lower tier and says so honestly.
+- Only a pass here may back a **"Continues natively"** sentence. Until then no such
+  sentence is shown or claimed.
+- Evidence: harness name and `--version` only; the exact fallback wording shown in the
+  app (record `NOT RUN` until captured); a redacted screenshot of each turn. No native id
+  in this document.
+
+**H3. MCP bridge through a real MCP client.** Status: `NOT RUN`.
+
+- Do: with Claude Desktop (or another MCP client) configured against the StackSpirit MCP
+  server:
+  1. Call `session_context` with the default window and again with `turns=50`. Confirm the
+     tail is bounded: `truncated`, `tail_seq` and `last_turn_seq` agree with the visible
+     history.
+  2. Confirm vault values and key-shaped words appear as `[redacted]`.
+  3. Call `session_append` once, then retry with the same `idempotency_key`. The retry
+     must return `duplicate: true` and the original `seq`, with no second event.
+  4. Confirm the stored event records the actor and the `raw.bridge` origin.
+  5. Confirm a surface token without `session.write:<session>` can read context but is
+     refused on append.
+  6. Confirm an append without the live lease is refused.
+- If the desktop app has no MCP client, use the CLI/runtime path and record the exact
+  command with redacted output.
+- Evidence: redacted client output or command transcript; MCP client name and version
+  only. Use step IDs `H2` and `H3` in the §6.1 table.
+
+Failure recovery: a wrong tier claim → fail; a leaked secret → fail (follow §5.1); a
+duplicate append (a second event, or no `duplicate: true`) → fail; a missing or dishonest
+fallback message → fail. Fix the cause, then re-run the whole step and record the new
+result.
+
+### 4.9 Compaction owner checks (currently unexecuted)
+
+Status: **owner-run, currently unexecuted.** Every item below is **NOT RUN** until you
+record a result. Unit tests and fake endpoints are not evidence. Compaction folds older
+turns into a summary; it must not delete the session or stop the engine. Keep session ids,
+tokens, paths and hosts in a private evidence note only.
+
+**C1. CLI.** **NOT RUN**
+- `stackspirit session compact <id>` with the writer lease held: succeeds. **NOT RUN**
+- The same without the lease: refused cleanly. **NOT RUN**
+- `--keep-turns N` (default 12, `0` allowed, an absurd value rejected): the tail keeps N turns. **NOT RUN**
+- The raw log is retained (not truncated) and `session_context` returns the summary plus the tail. **NOT RUN**
+
+**C2. MCP.** **NOT RUN**
+- `session_compact` against a bound session succeeds. **NOT RUN**
+- A foreign or unbound session is refused. **NOT RUN**
+
+**C3. Desktop (Local chat and orchestrator).** **NOT RUN**
+- Type `/compact` in a Local chat: the session compacts, no literal "/compact" message is sent. **NOT RUN**
+- Context-ring **Compact session** button on a Local chat: shows "Compacting…", then finishes. **NOT RUN**
+- The context ring and usage stats refresh afterwards; the chat is still usable. **NOT RUN**
+- A read-only session (lease held elsewhere) or a permission-denied/ACP-harness session refuses cleanly with a typed message; the button is disabled or the error is shown. **NOT RUN**
+- An orchestrator session with the lease compacts and attempts the best-effort `session compact` capsule sync; a sync failure does not fail the compaction. **NOT RUN**
+
+**C4. Security.** **NOT RUN**
+- No token, native session id, path or endpoint appears in the UI, logs or errors for any step above. **NOT RUN**
+
+Evidence: redacted command transcripts and screenshots; harness/engine name and `--version`
+only. Use step IDs `C1`–`C4` in the §6.1 table. Failure recovery: a deleted session, a stopped
+engine, a sent literal `/compact` or any leaked token, id, path or endpoint → fail (leaks
+follow §5.1).
+
+---
+
+### 4.10 Settings overhaul owner checks (currently unexecuted)
+
+Status: **owner-run, currently unexecuted.** Every item below is **NOT RUN** until you
+record a result. The Settings UI is implemented, but unit tests, the preview `MockBridge`
+and Preview data are not owner evidence; run from the packaged app with the real bridge.
+Do not reuse another section's results. Keep tokens, secret values, paths and hosts in a
+private evidence note only.
+
+**ST1. OpenCode (pinned harness).** **NOT RUN**
+- OpenCode is listed first. **NOT RUN**
+- It shows Connected on both This Mac and Server. **NOT RUN**
+- It has no Disconnect button and no target dropdown. **NOT RUN**
+- Its provider manager still opens and works. **NOT RUN**
+
+**ST2. Other harnesses.** **NOT RUN**
+- Each shows an inline icon, popularity order, capability badges and machine badges. **NOT RUN**
+- The target dropdown defaults to **Both**; **Server** is offered only when a server is connected. **NOT RUN**
+- Connect works on Both, on This Mac and on Server. **NOT RUN**
+- Disconnect persists after closing and reopening Settings. **NOT RUN**
+- Rescan updates the states. **NOT RUN**
+
+**ST3. Your CLIs.** **NOT RUN**
+- One unified list with `Mac:` / `Server:` pills. **NOT RUN**
+- It loads cached state first, then Rescan refreshes it. **NOT RUN**
+- Add CLI works. **NOT RUN**
+- Set up / Fix in Chat opens a pre-filled chat. **NOT RUN**
+
+**ST4. Your MCPs.** **NOT RUN**
+- Per-harness attachment chips/toggles are shown. **NOT RUN**
+- This Mac and Server are shown, with transport summaries. **NOT RUN**
+- No token, env or header value appears. **NOT RUN**
+
+**ST5. Connect to StackSpirit.** **NOT RUN**
+- One universal `mcpServers` snippet is shown. **NOT RUN**
+- Copy config copies it. **NOT RUN**
+- The Local/Account OAuth toggle works. **NOT RUN**
+- Ask Chat opens a chat. **NOT RUN**
+- The `stackspirit` CLI check reports a result. **NOT RUN**
+- There are no per-harness connect buttons. **NOT RUN**
+
+**ST6. Security.** **NOT RUN**
+- No token, secret value, absolute path or raw command output appears in the UI, logs or errors for any step above. **NOT RUN**
+
+Evidence: redacted screenshots or transcripts; harness name and `--version` only. Use step
+IDs `ST1`–`ST6` in the §6.1 table. Any leaked token, secret value, absolute path or raw
+command output → fail (leaks follow §5.1).
+
+### 4.11 Shared Brain owner checks (currently unexecuted)
+
+Status: **owner-run, currently unexecuted.** Every item below is **NOT RUN** until you
+record a result. See [`SHARED-BRAIN.md`](SHARED-BRAIN.md). Unit tests, fake command runners
+and the preview `MockBridge` are not owner evidence. Do not reuse another section's results.
+Keep tokens, secret values and paths in a private evidence note only.
+
+**SB1. CLI/MCP status, recall and reflect.** **NOT RUN**
+- `stackspirit --json brain status` reports a scope, `mode` and counts. **NOT RUN**
+- `brain retain "<note>" --kind fact` then `brain recall "<word>"` returns it. **NOT RUN**
+- `brain reflect` and `brain snapshot` succeed. **NOT RUN**
+- MCP `brain_recall` works from a worker; `brain_retain`/`brain_reflect` are refused for a worker. **NOT RUN**
+
+**SB2. Hook capture.** **NOT RUN**
+- After a session compaction, a `compaction` entry appears in recall. **NOT RUN**
+- After a job completes, a `job_report` entry appears. **NOT RUN**
+
+**SB3. Desktop Brain tab (real bridge).** **NOT RUN**
+- The Brain tab shows on an orchestrator session; status and snapshot load. **NOT RUN**
+- Recall search returns hits; Reflect updates the result. **NOT RUN**
+- `Install Hindsight` acts only on click. **NOT RUN**
+- The Brain tab opens on Documents, with a `Documents | Graph` switcher. **NOT RUN**
+- Opening Graph loads the real knowledge graph (loading state, then the graph, or the empty or error-with-Retry state). **NOT RUN**
+- Selecting a node shows its detail; a recall highlights and dims nodes; the type filters narrow the graph. **NOT RUN**
+- Drag-to-pan, wheel zoom, and the +/−/Fit/Reset controls work. **NOT RUN**
+
+**SB4. Fail-open and no leakage.** **NOT RUN**
+- With Hindsight absent, recall still answers from the local index and the tab reads
+  `Hot-tier fallback`. **NOT RUN**
+- Live Hindsight command shapes and the lexical fallback behavior are recorded as observed. **NOT RUN**
+- A retained canary secret never appears in recall, the UI, logs or errors; no path or token leaks. **NOT RUN**
+
+Evidence: redacted transcripts and screenshots. Use step IDs `SB1`–`SB4` in the §6.1 table.
+
+### 4.12 Headroom owner checks (currently unexecuted)
+
+Status: **owner-run, currently unexecuted.** Every item below is **NOT RUN** until you
+record a result. See [`HEADROOM.md`](HEADROOM.md). Provider routing is not wired in the
+working tree, so expect `Configured · not routing` and no savings; a preview/`MockBridge`
+state is not evidence. Do not reuse another section's results.
+
+**HR1. CLI.** **NOT RUN**
+- `stackspirit --json headroom status` reports `installed`, `healthy`, `routing`. **NOT RUN**
+- `install` (needs `uv`), `enable`, `disable` and `stats` behave as documented. **NOT RUN**
+
+**HR2. Fail-open.** **NOT RUN**
+- With Headroom absent, killed and slow, `status` returns promptly and chat/worker calls are unaffected. **NOT RUN**
+
+**HR3. Settings card.** **NOT RUN**
+- States read correctly (`Configured · not routing` when enabled and healthy, with routing unwired). **NOT RUN**
+- The toggle persists; Install runs only on click. **NOT RUN**
+
+**HR4. Composer line.** **NOT RUN**
+- The composer savings line is absent unless the state is `Active` with real stats. **NOT RUN**
+
+**HR5. Loopback and leakage.** **NOT RUN**
+- The proxy listens on `127.0.0.1` only. **NOT RUN**
+- No key, token or absolute path appears in the UI, CLI output, logs or errors. **NOT RUN**
+
+Evidence: redacted transcripts and screenshots. Use step IDs `HR1`–`HR5` in the §6.1 table.
+
+### 4.13 Universal Sessions / Home Chat owner checks (currently unexecuted)
+
+Status: **owner-run, currently unexecuted.** Every item below is **NOT RUN** until you
+record a result. See [`UNIVERSAL-SESSIONS.md`](UNIVERSAL-SESSIONS.md). The hermetic E2E tests
+(`crates/spirit-core/tests/universal_sessions_e2e.rs`, `runtime/crates/stackspirit-cli/tests/mcp_handoff.rs`)
+use fakes and are not owner evidence. Do not reuse another section's results or pre-fill evidence.
+
+Prerequisites: the built Desktop app, a real Home with `stackspirit` and `opencode serve`
+on the remote `PATH`, a real VPS repo (throwaway or non-sensitive), a real Hindsight install,
+and at least two real nodes. Keep tokens, secret values and paths in a private evidence note.
+
+**On any failure record:** the exact command (or UI step), its full output with secrets
+redacted, the exit code, and a timestamp (UTC). Do not paraphrase.
+
+**UC1. Real Home `opencode serve` + Desktop Home chat.** **NOT RUN**
+- Open a Home orchestrator in Desktop Chat; it attaches through the Home bridge (no local-engine fallback). **NOT RUN**
+- A reply streams incrementally. **NOT RUN**
+- Stop mid-turn aborts the turn and the composer is usable again. **NOT RUN**
+- Attach an image; the turn accepts it. **NOT RUN**
+- Drop the connection mid-turn (sleep or network off), restore it; the transcript catches up from the Home log with no duplicates or gaps. **NOT RUN**
+- With the bridge unreachable, attach shows `chat_home_unreachable`, not a local session. **NOT RUN**
+
+**UC2. Two-step takeover on a real OpenCode turn.** **NOT RUN**
+- While a real turn runs on surface A, `session_resume(takeover: true)` from surface B is refused and asks for `stop_active`. **NOT RUN**
+- `session_resume(takeover: true, stop_active: true)` aborts, waits for the turn to settle, and B becomes owner. **NOT RUN**
+- With a non-stoppable external surface active (e.g. Claude Desktop MCP), `stop_active: true` is rejected with a typed error. **NOT RUN**
+
+**UC3. Brain model picker and Hindsight sync.** **NOT RUN**
+- `stackspirit brain model default` then `show`; the managed profile `~/.hindsight/profiles/stackspirit.env` exists with `managed-by: stackspirit`. **NOT RUN**
+- Change the model in the Desktop Brain model picker; the profile updates. **NOT RUN**
+- `stackspirit brain doctor` reports healthy on the real Hindsight install. **NOT RUN**
+- `brain model local-only` switches to `local_only` and removes the managed profile. **NOT RUN**
+
+**UC4. `orchestrator_move --home --keep-running` and placement history.** **NOT RUN**
+- `stackspirit orchestrator move --home --keep-running` keeps the orchestrator running on Home with its capabilities preserved. **NOT RUN**
+- Placement/move history lists the move across real nodes. **NOT RUN**
+- Moving to an offline target returns the typed error and leaves placement unchanged. **NOT RUN**
+
+**UC5. Read-only workspace tools on a real VPS repo.** **NOT RUN**
+- `workspace_list`, `workspace_read`, `workspace_grep` return real repo content. **NOT RUN**
+- `.env` and other secret files are blocked. **NOT RUN**
+- `..` traversal outside the workspace root is blocked. **NOT RUN**
+- A planted canary secret in an allowed file is redacted in output. **NOT RUN**
+
+**UC6. Harness capabilities.** **NOT RUN**
+- `stackspirit harness ls --json` and `harness info <name> --json` match your real installed harnesses. **NOT RUN**
+- MCP `harness_capabilities` reports the same `placement`, `remote_chat_mode` and capability flags. **NOT RUN**
+
+Evidence: redacted transcripts and screenshots. Use step IDs `UC1`–`UC6` in the §6.1 table.
 
 ---
 
@@ -918,7 +1161,7 @@ app-private entry but connection works → fail (the app is not using the privat
   profile's field names, sorted by `jq`:
 
   ```text
-  created_at,default_project,host_key,id,identity_file,label,last_connected_at,ssh,updated_at,vowp_home
+  created_at,default_project,host_key,id,identity_file,label,last_connected_at,ssh,updated_at,stackspirit_home
   ```
 
   and then the pin's field names `algorithm,pinned_at,sha256`. A field you left empty is
@@ -937,15 +1180,15 @@ a canary match in app data → fail and delete the entry.
 **S5. In D4, no engine data crosses the SSH boundary.**
 
 - Do:
-  1. Disconnect from the VOWP home and complete engine setup (included model or BYOK)
+  1. Disconnect from the StackSpirit home and complete engine setup (included model or BYOK)
      while disconnected. Expected: the engine starts and the model/keychain operations
      work locally; no VPS is required.
   2. Reconnect and perform fleet/capacity/inbox reads. Expected: only the documented read
-     commands run (`vowp --json fleet status`, `vowp --json capacity report`,
-     `vowp --json fleet queue`, `vowp --json fleet inbox --all`); none of them takes a
-     provider key or an engine model. Engine setup and model selection make no VOWP write.
-  3. On a disposable home, compare the VOWP configuration before and after the engine
-     steps. No provider/model entry may be added by StackSpirit. VOWP may write its own
+     commands run (`stackspirit --json fleet status`, `stackspirit --json capacity report`,
+     `stackspirit --json fleet queue`, `stackspirit --json fleet inbox --all`); none of them takes a
+     provider key or an engine model. Engine setup and model selection make no StackSpirit write.
+  3. On a disposable home, compare the StackSpirit configuration before and after the engine
+     steps. No provider/model entry may be added by StackSpirit. StackSpirit may write its own
      runtime state; distinguish that from a profile/config change.
 - Expected: D4 sends **no** engine/provider/model data to the VPS. In a later D6 build,
   only provider/model **names** may cross; a key value never does. A provider key in a
@@ -986,7 +1229,7 @@ per step. The example row is a shape, not a result.
 | | | | | |
 
 Suggested IDs: `M1`–`M7` for §2.2, `L1`/`L2` for §2.3 Path A/B, `W1` for §2.4,
-`F1`–`F10` for §3, `E1`–`E6` and `H1` for §4, `S1`–`S6` for §5.
+`F1`–`F10` for §3, `E1`–`E6`, `H1`–`H3`, `C1`–`C4`, `SB1`–`SB4` (§4.11) and `HR1`–`HR5` (§4.12) for §4, `S1`–`S6` for §5.
 
 **Redaction reminder:** before saving any evidence, replace the real host name/IP with
 `<vps-host>`, the SSH user with `<ssh-user>`, absolute paths with `<path>`, fingerprints
@@ -998,7 +1241,7 @@ screenshot, a report, or a commit.
 
 Keep evidence outside the repository checkout, for example in an encrypted local folder
 or a private note. Do not commit screenshots, `hosts.json`, `known_hosts`, keychain
-exports, terminal transcripts, or crash reports. The `.vowp` directory is local and
+exports, terminal transcripts, or crash reports. The `.stackspirit` directory is local and
 ignored by this repository, but that is not a license to store secrets there.
 
 ### 6.3 Known limitations
@@ -1011,7 +1254,7 @@ ignored by this repository, but that is not a license to store secrets there.
   Windows, or Linux desktop session proves the real keychain. A headless Linux Secret
   Service is not covered.
 - **Live D5/D6 actions:** `.asif.zip` export/import and local-orchestrator execution are
-  gated on VOWP milestones. Both action flags are false; the gate cards stay disabled even
+  gated on StackSpirit milestones. Both action flags are false; the gate cards stay disabled even
   when a probe says Ready. This checklist does not test the live actions.
 - **Standalone sessions drawer:** this build exposes session metadata in the job drawer
   and worker card; it does not ship the separate sessions drawer described in
@@ -1019,8 +1262,8 @@ ignored by this repository, but that is not a license to store secrets there.
 - **Linux packaging and visual inspection:** the container has no display or platform
   credential store. It proves the host compile and UI gates, not a packaged `.deb`/AppImage,
   a visual window, or a keychain round trip. Packaged Linux bundles remain CI-only.
-- **Gate Ready:** a release build cannot force Ready without real VOWP capability. Current
-  VOWP is expected to show Waiting. The Ready+disabled path is covered by the automated D4
+- **Gate Ready:** a release build cannot force Ready without real StackSpirit capability. Current
+  StackSpirit is expected to show Waiting. The Ready+disabled path is covered by the automated D4
   suite, not by this owner smoke.
 - **Inbox answer:** requires a disposable home with an open item. Without one, record
   `N/A (no disposable inbox item)`; do not create data in a production home.
@@ -1032,6 +1275,22 @@ ignored by this repository, but that is not a license to store secrets there.
 - **App-data reset:** first-run verification may require a fresh profile. Moving or
   deleting the app-data directory does not delete OS keychain entries; delete test keys
   explicitly and restore any profile you still need.
+
+### 6.4 Automated baseline (not owner evidence)
+
+Final automated baseline, recorded 2026-12-06 at fix commit `97fcd9d3`
+(`style: rustfmt fixes and drop constant assertion in headroom test`), merged on `main`
+via `ss-325-final-gate-cleanup`. Result: **17/17 pass**.
+
+- **Setup (2):** engine fetch; `npm ci --ignore-scripts`.
+- **JS/TS (5):** typecheck; lint; UI tests (842); desktop tests (27); MCP app tests (34).
+- **Desktop Rust (3):** `fmt --check`; `clippy -D warnings`; `spirit-core` tests.
+- **Runtime Rust (3):** `fmt --check`; core and CLI tests; `clippy -D warnings`.
+- **Docs and release hygiene (4):** doc-link check (393 files); public-readiness scan
+  (0 blocked); runtime docs tests; reference check.
+
+Automated tests are not owner evidence; packaged-app, device, keychain, live-host and
+real-sidecar checks remain **NOT RUN**.
 
 ---
 
@@ -1050,7 +1309,7 @@ The Desktop MVP is **owner-verified** only when all of the following are true:
 4. Any exception is written down with the exact blocker, what was attempted, the evidence,
    the owner/date, and the residual risk. An exception records a gap; it does **not**
    convert a failed check into a pass.
-5. The app was run through the real Tauri bridge and a real VOWP home, not Preview data.
+5. The app was run through the real Tauri bridge and a real StackSpirit home, not Preview data.
 
 Additional rules:
 
@@ -1075,6 +1334,7 @@ macOS build (M1–M7):   PASS / FAIL / BLOCKED
 Functional (F1–F10):   PASS / FAIL / BLOCKED
 Engine/D4 (E1–E6):     PASS / FAIL / BLOCKED
 Harness chat (H1):     NOT RUN / PASS / FAIL / BLOCKED (separate from D1–D4)
+Settings (ST1–ST6):    NOT RUN / PASS / FAIL / BLOCKED (separate from D1–D4)
 Security (S1–S6):      PASS / FAIL / BLOCKED
 Linux build path:      L1 native / L2 container / not run
 Windows (optional):    N/A / PASS / FAIL

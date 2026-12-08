@@ -15,7 +15,7 @@ Exported by `stackspirit schema AgentFrame` and generated from the protocol type
       "oneOf": [
         {
           "const": "user",
-          "description": "The human using VOWP.",
+          "description": "The human using StackSpirit.",
           "type": "string"
         },
         {
@@ -25,7 +25,7 @@ Exported by `stackspirit schema AgentFrame` and generated from the protocol type
         },
         {
           "const": "system",
-          "description": "VOWP itself (session framing, limits, cost, switches, capsules).",
+          "description": "StackSpirit itself (session framing, limits, cost, switches, capsules).",
           "type": "string"
         },
         {
@@ -375,7 +375,7 @@ Exported by `stackspirit schema AgentFrame` and generated from the protocol type
         },
         {
           "const": "price-table",
-          "description": "Estimated from `[providers.*.prices]` in `vowp.toml`.",
+          "description": "Estimated from `[providers.*.prices]` in `stackspirit.toml`.",
           "type": "string"
         },
         {
@@ -492,7 +492,7 @@ Exported by `stackspirit schema AgentFrame` and generated from the protocol type
       "properties": {
         "harness": {
           "$ref": "#/$defs/HarnessKind",
-          "description": "Harness that produced the event; [`HarnessKind::Vowp`] for VOWP's own events."
+          "description": "Harness that produced the event; [`HarnessKind::Stackspirit`] for StackSpirit's own events."
         },
         "model": {
           "description": "Model name as the harness knows it.",
@@ -643,8 +643,8 @@ Exported by `stackspirit schema AgentFrame` and generated from the protocol type
           "type": "string"
         },
         {
-          "const": "vowp",
-          "description": "Events VOWP itself writes (system events, shell and gate runs).",
+          "const": "stackspirit",
+          "description": "Events StackSpirit itself writes (system events, shell and gate runs).",
           "type": "string"
         }
       ]
@@ -763,7 +763,7 @@ Exported by `stackspirit schema AgentFrame` and generated from the protocol type
         },
         {
           "const": "chat",
-          "description": "The `vowp chat` fallback.",
+          "description": "The `stackspirit chat` fallback.",
           "type": "string"
         }
       ]
@@ -957,12 +957,37 @@ Exported by `stackspirit schema AgentFrame` and generated from the protocol type
       ],
       "type": "object"
     },
+    "OwnerStatus": {
+      "description": "The outcome the home reports for one owner publish, heartbeat or release.",
+      "oneOf": [
+        {
+          "const": "held",
+          "description": "The published surface holds the session on the home.",
+          "type": "string"
+        },
+        {
+          "const": "released",
+          "description": "The published owner was cleared.",
+          "type": "string"
+        },
+        {
+          "const": "conflict",
+          "description": "A live owner refused a publish without takeover.",
+          "type": "string"
+        },
+        {
+          "const": "lost",
+          "description": "The home no longer records this surface as the owner.",
+          "type": "string"
+        }
+      ]
+    },
     "PathRef": {
-      "description": "A project-relative path the agent resolves locally.\n\nThe wire form is one short string: `project:vowp`, `worktree:vowp/<job>` or\n`subdir:vowp/src`. Parsing rejects `..`, absolute paths, backslashes, NUL, an empty\nproject and an empty subdirectory, and normalises repeated `/` and `.` components.",
+      "description": "A project-relative path the agent resolves locally.\n\nThe wire form is one short string: `project:stackspirit`, `worktree:stackspirit/<job>` or\n`subdir:stackspirit/src`. Parsing rejects `..`, absolute paths, backslashes, NUL, an empty\nproject and an empty subdirectory, and normalises repeated `/` and `.` components.",
       "type": "string"
     },
     "ProjectName": {
-      "description": "Project name slug, for example `vowp`.\n\n`_node` is the reserved project that owns project-less session runs.",
+      "description": "Project name slug, for example `stackspirit`.\n\n`_node` is the reserved project that owns project-less session runs.",
       "type": "string"
     },
     "RemoteEvent": {
@@ -1556,6 +1581,26 @@ Exported by `stackspirit schema AgentFrame` and generated from the protocol type
         {
           "const": "crash",
           "description": "The harness process crashed.",
+          "type": "string"
+        }
+      ]
+    },
+    "SurfaceActivity": {
+      "description": "What the owner of a session is doing right now.",
+      "oneOf": [
+        {
+          "const": "idle",
+          "description": "No turn is running.",
+          "type": "string"
+        },
+        {
+          "const": "working",
+          "description": "A turn or run is in progress (the model is running).",
+          "type": "string"
+        },
+        {
+          "const": "waiting",
+          "description": "The session is blocked, waiting for an answer or a limit to clear.",
           "type": "string"
         }
       ]
@@ -2531,6 +2576,146 @@ Exported by `stackspirit schema AgentFrame` and generated from the protocol type
         "type",
         "reason",
         "holder"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "Agent -> home: a node-local desktop attach acquired the session; publish it as the owner.\n\nThe frame carries no token: the authenticated node connection is the authority. The\nhome records a `desktop` surface labelled `StackSpirit Desktop · <node>` (or `label`),\ntakes the session lease with a new owner epoch and answers [`Self::OwnerState`].",
+      "properties": {
+        "activity": {
+          "$ref": "#/$defs/SurfaceActivity",
+          "default": "idle",
+          "description": "Initial activity stored with the owner row; `idle` from an older agent."
+        },
+        "label": {
+          "description": "Optional friendly label; the home derives one when absent.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "mode": {
+          "$ref": "#/$defs/LeaseMode",
+          "description": "`takeover` replaces a live owner; `acquire` refuses with a conflict."
+        },
+        "session": {
+          "$ref": "#/$defs/SessionId",
+          "description": "Session the attach holds."
+        },
+        "surface": {
+          "$ref": "#/$defs/SurfaceId",
+          "description": "Surface the node-local attach holds."
+        },
+        "type": {
+          "const": "owner_publish",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "surface",
+        "session",
+        "mode"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "Agent -> home: the node-local attach is still alive; keep the owner row fresh and store\nits current activity.",
+      "properties": {
+        "activity": {
+          "$ref": "#/$defs/SurfaceActivity",
+          "default": "idle",
+          "description": "What the attach is doing now; `idle` from an older agent."
+        },
+        "session": {
+          "$ref": "#/$defs/SessionId",
+          "description": "Session the attach holds."
+        },
+        "surface": {
+          "$ref": "#/$defs/SurfaceId",
+          "description": "Surface the node-local attach holds."
+        },
+        "type": {
+          "const": "owner_heartbeat",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "surface",
+        "session"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "Agent -> home: the node-local attach ended; clear the published owner.",
+      "properties": {
+        "session": {
+          "$ref": "#/$defs/SessionId",
+          "description": "Session the attach held."
+        },
+        "surface": {
+          "$ref": "#/$defs/SurfaceId",
+          "description": "Surface the node-local attach held."
+        },
+        "type": {
+          "const": "owner_release",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "surface",
+        "session"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "Home -> agent: the answer to one owner publish, heartbeat or release.",
+      "properties": {
+        "epoch": {
+          "description": "Owner epoch after the operation; 0 when none.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "holder": {
+          "description": "Human-visible owner after the operation, when one exists.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "message": {
+          "description": "Human-readable detail for a refusal or loss.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "session": {
+          "$ref": "#/$defs/SessionId",
+          "description": "Session the answer is about."
+        },
+        "status": {
+          "$ref": "#/$defs/OwnerStatus",
+          "description": "Outcome."
+        },
+        "surface": {
+          "$ref": "#/$defs/SurfaceId",
+          "description": "Surface the answer is about."
+        },
+        "type": {
+          "const": "owner_state",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "surface",
+        "session",
+        "status",
+        "epoch"
       ],
       "type": "object"
     },

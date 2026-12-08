@@ -20,8 +20,8 @@ every harness. A job's brief can add rules; it never removes these.
 ## Rust conventions
 
 - Stable Rust, edition 2024, the toolchain pinned by `rust-toolchain.toml`. Workspace crates live in
-  `crates/` (`vowp-protocol`, `vowp-store`, `vowp-graph`, `vowp-tmux`, `vowp-adapters`, `vowp-core`,
-  `vowp-cli`).
+  `crates/` (`stackspirit-protocol`, `stackspirit-store`, `stackspirit-graph`, `stackspirit-tmux`, `stackspirit-adapters`, `stackspirit-core`,
+  `stackspirit-cli`).
 - Before every commit: `cargo fmt --all`, then `cargo clippy --workspace --all-targets -- -D warnings`
   and `cargo test --workspace` must pass.
 - Add dependencies with `cargo add -p <your-crate> <dep>` so versions are real and current; add them only

@@ -1,8 +1,8 @@
 # Install
 
-> **VOWP compatibility.** Commands are shown as `stackspirit`; `vowp` is the same binary under its compatibility name, and an existing home, `vowp.toml` and `~/.vowp` are used in place. See the [StackSpirit migration guide](stackspirit-migration.md) and the [deprecation policy](../deprecation-policy.md).
+> **StackSpirit compatibility.** Commands are shown as `stackspirit`; `stackspirit` is the same binary under its compatibility name, and an existing home, `stackspirit.toml` and `~/.stackspirit` are used in place. See the [StackSpirit migration guide](stackspirit-migration.md) and the [deprecation policy](../deprecation-policy.md).
 
-VOWP 0.4 has two core roles and an optional third:
+StackSpirit 0.4 has two core roles and an optional third:
 
 | Role | What it is | What it owns |
 |---|---|---|
@@ -56,12 +56,12 @@ cleanly at a hand-off instead of guessing:
 | Phase | What it does |
 |---|---|
 | `preflight` | Checks SSH, OS/architecture, disk, `git`, `tmux` and `curl`; reads no secret. |
-| `user` | Creates a non-root `vowp` user when sudo allows it; otherwise records no-sudo mode. |
+| `user` | Creates a non-root `stackspirit` user when sudo allows it; otherwise records no-sudo mode. |
 | `install` | Installs the pinned binary and verifies the version. |
 | `home` | Creates the home, the global database and the machine registry, then runs `stackspirit doctor`. |
-| `service` | Installs the user unit `vowp.service`, enables linger and starts it. |
+| `service` | Installs the user unit `stackspirit.service`, enables linger and starts it. |
 | `vault` | Creates the vault user when sudo allows it, otherwise uses basic secret mode. It never stores a value. |
-| `projects` | Registers the repositories the owner named. A repository must already have `vowp.toml`; `vowp init` is offered, not forced. |
+| `projects` | Registers the repositories the owner named. A repository must already have `stackspirit.toml`; `stackspirit init` is offered, not forced. |
 | `tunnels` | Nothing by default. Tunnels are opened from the control machine when needed. |
 
 A hand-off exits 5 with a `handoff` object: a sudo command the owner runs, a harness login, a secret
@@ -77,7 +77,7 @@ stackspirit fleet status
 ```
 
 `setup control` reuses the target from the home run (or takes `--target`) and writes
-`~/.vowp-control/`; it installs no supervisor. `fleet status` fetches the home's snapshot and caches
+`~/.stackspirit-control/`; it installs no supervisor. `fleet status` fetches the home's snapshot and caches
 it with an `as of` time, so the answer is still useful when SSH is down.
 
 ## Add an agent node
@@ -91,7 +91,7 @@ that machine:
 stackspirit node enroll mac-studio --label mac
 
 # on the Mac, with the printed code on stdin
-stackspirit agent enroll --target <home-ssh-target> --code-file - --project ~/src/vowp
+stackspirit agent enroll --target <home-ssh-target> --code-file - --project ~/src/stackspirit
 stackspirit agent status
 ```
 
@@ -109,16 +109,16 @@ For a home:
 - `git`, `tmux`, `curl` and a C toolchain for the bundled SQLite build. Debian/Ubuntu:
   `sudo apt-get install -y build-essential curl git pkg-config tmux`; Fedora/RHEL:
   `sudo dnf install -y curl gcc git make pkgconf-pkg-config tmux`.
-- A non-root account with key-only SSH. The setup can create a dedicated `vowp` user when sudo is
+- A non-root account with key-only SSH. The setup can create a dedicated `stackspirit` user when sudo is
   available; without sudo it runs as the SSH user and records basic secret mode.
-- At least one harness installed and signed in **on the home**, with its own login flow. VOWP drives
+- At least one harness installed and signed in **on the home**, with its own login flow. StackSpirit drives
   the harness's documented headless interface and never reads its login.
 - One or more git repositories the home can fetch and push. The merge queue needs a remote.
 
 For a control machine:
 
 - Linux or macOS, `ssh`, and key-only access to the home.
-- The same `vowp` binary for the control commands. It can be installed per user; no service is needed.
+- The same `stackspirit` binary for the control commands. It can be installed per user; no service is needed.
 - Optional: the opencode desktop app or a Claude app for the app surfaces. `stackspirit chat` works in any
   terminal and needs nothing extra.
 
@@ -138,7 +138,7 @@ From the repository root, with Rust from [`rust-toolchain.toml`](../../rust-tool
 
 ```sh
 cargo build --release --workspace
-./scripts/install.sh --bin target/release/vowp
+./scripts/install.sh --bin target/release/stackspirit
 stackspirit --version
 ```
 
@@ -153,7 +153,7 @@ unit and the five-minute watchdog. Preview it first if you like:
 Use `--linger` to keep the user service available after logout. On a control machine,
 `--no-service --no-watchdog` is the normal choice; the home runs the supervisor, not the laptop.
 `--no-service` leaves the unit installed but does not enable or start it; `--no-watchdog` skips the
-watchdog script and its crontab entry (it implies `--no-cron`). The unit is `vowp.service`, one
+watchdog script and its crontab entry (it implies `--no-cron`). The unit is `stackspirit.service`, one
 service for the whole home, and its `ExecStart` is `stackspirit up --foreground`.
 
 If you build with `cargo install` instead, the binary lands in `$CARGO_HOME/bin` (usually
@@ -161,17 +161,17 @@ If you build with `cargo install` instead, the binary lands in `$CARGO_HOME/bin`
 
 ## The web window daemon
 
-The loopback web window and HTTP/SSE API are served by the separate `vowp-daemon` binary. The release
-archives and the npm package contain `vowp` only, so install the matching daemon when you want the
+The loopback web window and HTTP/SSE API are served by the separate `stackspirit-daemon` binary. The release
+archives and the npm package contain `stackspirit` only, so install the matching daemon when you want the
 window:
 
 ```sh
-cargo install vowp-daemon --version 0.4.0 --locked
-vowp-daemon --help
+cargo install stackspirit-daemon --version 0.4.0 --locked
+stackspirit-daemon --help
 ```
 
-`stackspirit up` looks for `vowp-daemon` next to the running `vowp` executable, then on `PATH`;
-`VOWP_DAEMON_BIN` overrides the lookup. A missing daemon is not fatal: the supervisor prints a warning
+`stackspirit up` looks for `stackspirit-daemon` next to the running `stackspirit` executable, then on `PATH`;
+`STACKSPIRIT_DAEMON_BIN` overrides the lookup. A missing daemon is not fatal: the supervisor prints a warning
 and keeps running without the window. The daemon binds `127.0.0.1` on the home; reach it through the
 managed SSH tunnel that `stackspirit up` prints.
 
@@ -185,9 +185,9 @@ stackspirit init --name <your-project>
 stackspirit doctor
 ```
 
-`vowp init` writes `vowp.toml`, the framework files, `.vowp/jobs` and `.vowp/checkpoints`, creates the
+`stackspirit init` writes `stackspirit.toml`, the framework files, `.vowp/jobs` and `.stackspirit/checkpoints`, creates the
 home if it does not exist, registers the project and its database, and seeds the default loops. Commit
-the generated files before the first run. For each further repository that already has a `vowp.toml`:
+the generated files before the first run. For each further repository that already has a `stackspirit.toml`:
 
 ```sh
 stackspirit project add /path/to/<your-project>
@@ -201,19 +201,19 @@ The install script does not run `stackspirit init` for you. Run it once per chec
 
 | Path | Contents |
 |---|---|
-| `~/.vowp/vowp.db` | The global database: machines (`nodes` table), the project registry, sessions, surfaces, leases, capacity, limits and the catalog. The fleet snapshot is a separate file. |
-| `~/.vowp/projects/<name>/project.db` | One database per project: jobs, edges, runs, gates, workers, loops, schedules, inbox, ledger and releases. |
-| `~/.vowp/sessions/<id>/log.jsonl` | Authoritative conversation content. Append-only; never edited by hand. |
-| `~/.vowp/snapshot.json` | Last fleet snapshot, written every tick. |
-| `~/.vowp/orchestrators/<name>/` | Project-local app config, instructions, lease token and host state for an orchestrator. |
-| `~/.vowp/secrets/` | Basic-mode secret files (mode 0600); vault mode keeps them under the vault user. |
-| `~/.vowp/backups/` | Backup directories and the pre-migration backup. Secrets are never included. |
-| `~/.vowp-control/` | Control-machine config, snapshot cache, spool, surface state and tunnel records. |
-| `~/.vowp-agent/` | Agent-node config, node key, status, spool, cache and surface tokens (0700; files 0600). |
-| `<repo>/vowp.toml` | Project configuration, committed. |
-| `<repo>/.vowp/` | Job briefs and reports, checkpoints and runtime files. Never the database. |
+| `~/.stackspirit/stackspirit.db` | The global database: machines (`nodes` table), the project registry, sessions, surfaces, leases, capacity, limits and the catalog. The fleet snapshot is a separate file. |
+| `~/.stackspirit/projects/<name>/project.db` | One database per project: jobs, edges, runs, gates, workers, loops, schedules, inbox, ledger and releases. |
+| `~/.stackspirit/sessions/<id>/log.jsonl` | Authoritative conversation content. Append-only; never edited by hand. |
+| `~/.stackspirit/snapshot.json` | Last fleet snapshot, written every tick. |
+| `~/.stackspirit/orchestrators/<name>/` | Project-local app config, instructions, lease token and host state for an orchestrator. |
+| `~/.stackspirit/secrets/` | Basic-mode secret files (mode 0600); vault mode keeps them under the vault user. |
+| `~/.stackspirit/backups/` | Backup directories and the pre-migration backup. Secrets are never included. |
+| `~/.stackspirit-control/` | Control-machine config, snapshot cache, spool, surface state and tunnel records. |
+| `~/.stackspirit-agent/` | Agent-node config, node key, status, spool, cache and surface tokens (0700; files 0600). |
+| `<repo>/stackspirit.toml` | Project configuration, committed. |
+| `<repo>/.stackspirit/` | Job briefs and reports, checkpoints and runtime files. Never the database. |
 
-Treat `~/.vowp` and `~/.vowp-control` as sensitive: they can contain prompts, tool output and file
+Treat `~/.stackspirit` and `~/.stackspirit-control` as sensitive: they can contain prompts, tool output and file
 contents. The [security model](../security.md) describes the limits, and
 [Operating a home](operating.md) covers backup and lifecycle.
 

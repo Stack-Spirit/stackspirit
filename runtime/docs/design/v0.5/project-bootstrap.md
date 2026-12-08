@@ -137,7 +137,7 @@ Integration tests (existing CLI test targets; no new `[[test]]` entry):
 - `project_add_bootstrap_summary_never_contains_the_url_or_a_secret` (`tests/init.rs`) —
   a marker in the source URL path is absent from the summary and stderr.
 
-Unit tests in `crates/vowp-cli/src/cmd/project.rs`:
+Unit tests in `crates/stackspirit-cli/src/cmd/project.rs`:
 
 - `clone_argv_is_argv_only` — the argv is exactly `clone -- <url> <target>`.
 - `url_credentials_are_refused_in_scheme_authorities_only` — `scheme://user@` and

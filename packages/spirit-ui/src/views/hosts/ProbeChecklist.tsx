@@ -4,12 +4,12 @@ import type { HostProbe, HostProbeStage } from "../../bridge/wire";
 const LABELS: Record<string, string> = {
   host_key: "Host key matches",
   ssh: "SSH reachable",
-  vowp: "VOWP found",
+  stackspirit: "StackSpirit found",
   snapshot: "Snapshot readable",
   supervisor: "Supervisor running",
 };
 
-const ORDER = ["host_key", "ssh", "vowp", "snapshot", "supervisor"];
+const ORDER = ["host_key", "ssh", "stackspirit", "snapshot", "supervisor"];
 
 export function ProbeChecklist({
   probe,
@@ -59,7 +59,7 @@ export function ProbeChecklist({
 /** Checks 1–4 gate Save; the supervisor is informational. */
 export function probeAllowsSave(probe: HostProbe | null): boolean {
   if (!probe) return false;
-  return ["host_key", "ssh", "vowp", "snapshot"].every(
+  return ["host_key", "ssh", "stackspirit", "snapshot"].every(
     (name) => probe.stages.find((stage) => stage.stage === name)?.ok === true,
   );
 }

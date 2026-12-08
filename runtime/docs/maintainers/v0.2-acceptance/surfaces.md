@@ -1,7 +1,7 @@
 # v0.2 acceptance — surfaces (T3)
 
 This is the acceptance record for §13.5 tests **4 (surfaces, app changes and the
-`vowp chat` fallback)** and **5 (SSH drop during a laptop-executor turn)**. It is
+`stackspirit chat` fallback)** and **5 (SSH drop during a laptop-executor turn)**. It is
 the T3 card `v2-t3-surfaces`.
 
 **Result on the tested build: test 4 PASSES on every path this worker can
@@ -19,21 +19,21 @@ The automated test 4 evidence covers the two real opencode UIs sharing one live
 native session, the app→chat lease move with capsule and old-tool refusal, the
 chat fallback mid-turn drain, and a combined app/lease move mid-turn. A fresh
 re-check on 2026-11-11 confirmed the orchestrator join text and pair-link URL
-shape, and that the old surface's `vowp mcp` write is refused **82 ms** after a
+shape, and that the old surface's `stackspirit mcp` write is refused **82 ms** after a
 lease move (well inside the 2 s bound). The test-5 record has three runs. The
 earlier `t3` run (whose home-side wrapper dropped `--project`) recorded the kill
 at three spooled events and a 19-event home log with 12 unique assistant lines.
 The `t3final` run used the real `--project` path with `project.path` pinned; it
 recorded two SSH connections, 13 spool events and the same 19-event/12-assistant
 end state, but no kill point. The follow-up `t3follow` run used current `main`
-after the fix with the fixture's stock `vowp.toml`, which has no `project.path`;
+after the fix with the fixture's stock `stackspirit.toml`, which has no `project.path`;
 it recorded its own kill at three spooled events and the same end state.
 
 The T3 work found one product defect that affects remote execution: an
 explicit `--project <name>` failed with `io: No such file or directory` when
-the project's `vowp.toml` had no `project.path` and the command ran outside the
+the project's `stackspirit.toml` had no `project.path` and the command ran outside the
 checkout. `f-project-path-default` fixes it by defaulting `[project].path` to
-the directory containing `vowp.toml` (fix commit `50e63b5`, with `b78ae83`
+the directory containing `stackspirit.toml` (fix commit `50e63b5`, with `b78ae83`
 registering its integration test); the follow-up test-5 run exercises the real
 `--project t3ssh` path without the pinned field.
 
@@ -44,27 +44,27 @@ deferred by the planner on 2026-11-11; the Claude Remote Control join is the
 separate 5-minute owner test from §16.3. None was run: this Linux worker has no
 Mac, no phone and no logged-in Tailscale path to either device. The owner
 should use the final build from this branch. The automated app-UI run used
-`3c57f7c`; `crates/vowp-core/src/surface/orchestrator.rs` changed between
+`3c57f7c`; `crates/stackspirit-core/src/surface/orchestrator.rs` changed between
 `3c57f7c` and `ef3765c` (instructions packaging, resume, mirror cursor), so 4a
 was not re-run on the final commit. The opencode-host, lease and remote-ingest
 paths are unchanged, and 4e re-checks join/pair/lease/MCP on the final binary.
 
 ### 1. opencode desktop app on the Mac
 
-Commands (the same block `vowp orchestrator new` prints, with the real paths,
+Commands (the same block `stackspirit orchestrator new` prints, with the real paths,
 port and session substituted):
 
 ```sh
 # On the home, from a registered project checkout (or add --project <project>):
-vowp orchestrator new --name t3 --app opencode \
+stackspirit orchestrator new --name t3 --app opencode \
     --executor opencode:deepseek/deepseek-flash#max
 
 # On the control machine (the Mac):
-vowp tunnel open t3 --remote-port <port>
+stackspirit tunnel open t3 --remote-port <port>
 
 # On the home:
-cd ~/.vowp/orchestrators/t3 && \
-  XDG_STATE_HOME=~/.vowp/orchestrators/t3/.opencode/state opencode pair
+cd ~/.stackspirit/orchestrators/t3 && \
+  XDG_STATE_HOME=~/.stackspirit/orchestrators/t3/.opencode/state opencode pair
 
 # Open the printed one-time
 # http://127.0.0.1:<port>/auth/connect/<code> link in the opencode desktop
@@ -92,7 +92,7 @@ ssh -t <home-ssh-target> \
 Expected result: the terminal UI opens on the same native session; the turn
 sent from the Mac is visible; sending `owner phone turn` makes it appear in the
 Mac desktop app and in the session message list. This is the phone's SSH app
-path, not a browser or a VOWP-specific app.
+path, not a browser or a StackSpirit-specific app.
 
 **Not run.**
 
@@ -101,21 +101,21 @@ path, not a browser or a VOWP-specific app.
 With the Mac opencode app holding the lease and streaming a turn:
 
 ```sh
-printf 'continue after the app move\n' | vowp chat <session> --takeover
+printf 'continue after the app move\n' | stackspirit chat <session> --takeover
 
 # The old app's write-tool call (same shape as 4b; use the orchestrator's
 # real surface id and lease.token):
-vowp mcp --session <session> --surface <old-surface> \
+stackspirit mcp --session <session> --surface <old-surface> \
     --token-file <orchestrator>/lease.token <<'EOF'
 {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"capacity_set","arguments":{"target":2,"reason":"owner mid-turn check"}}}
 EOF
 ```
 
-Expected result: the old app's next `vowp mcp` write tool call is refused within
+Expected result: the old app's next `stackspirit mcp` write tool call is refused within
 **2 s** with exactly
 `refused: Taken over by <holder> at <HH:MM>. This surface is now read-only (follow mode).`;
 the old turn drains and ends `interrupted`; a capsule is written; the new
-`vowp chat` turn starts with `note: handoff` and a capsule id. The automated
+`stackspirit chat` turn starts with `note: handoff` and a capsule id. The automated
 4b–4d checks below prove the same mechanics with a scripted client and the fake
 CLI executor; this owner check proves the real app's window and write path.
 
@@ -127,7 +127,7 @@ Command (from a registered project checkout, or add `--project <project>`;
 a claude.ai login is required and an API key is not enough):
 
 ```sh
-vowp orchestrator new --name claude-t3 --app claude-code
+stackspirit orchestrator new --name claude-t3 --app claude-code
 ```
 
 Expected result: `orchestrator claude-t3 (claude-code, running) ...` with join
@@ -139,13 +139,13 @@ session.
 verified instead:
 
 ```text
-$ vowp orchestrator new --name t3join-claude --app claude-code
-vowp: refused: Claude Remote Control needs a claude.ai login on the home
+$ stackspirit orchestrator new --name t3join-claude --app claude-code
+stackspirit: refused: Claude Remote Control needs a claude.ai login on the home
 $ echo $?
 5
 ```
 
-`vowp orchestrator ls` records that orchestrator as `degraded` with the
+`stackspirit orchestrator ls` records that orchestrator as `degraded` with the
 fallback join text, as §12.3/§7.6 describe. This is the honest refusal path;
 the owner join is still pending.
 
@@ -157,48 +157,48 @@ the owner join is still pending.
   `job/f-t3-record-followups`, based on `origin/main` `b78ae83` (which includes
   `f-project-path-default`).
 - The app-UI evidence was collected with the binary at `3c57f7c`:
-  `cargo build -p vowp-cli --bin vowp`, `vowp 0.1.0`, SHA-256
+  `cargo build -p stackspirit-cli --bin stackspirit`, `stackspirit 0.1.0`, SHA-256
   `320916762ddf7ed636c2bb2eaa1ed56ff1d8dedc49e9ef95cb82151f1463973c`.
 - The fresh join, lease-refusal and original test-5 re-check ran on the final
-  code (`ef3765c` plus the docs-only branch): `vowp 0.1.0`, SHA-256
+  code (`ef3765c` plus the docs-only branch): `stackspirit 0.1.0`, SHA-256
   `5bc6e07eb5a78ce4c20d76da9a12e06aab6d543e81793416709566b8d47c990b`.
 - The follow-up test-5 run used the current-`main` binary built on
-  `b78ae83`: `vowp 0.1.0`, SHA-256
+  `b78ae83`: `stackspirit 0.1.0`, SHA-256
   `dbc542a6d88c88eca4a62ca6346c5c7c722a9a0b2fff4be00ecabd481c540336`.
 - opencode: `opencode v2.0.28` (the version the S3 spike pinned). OpenSSH
   `9.6p1`.
 - Test 4 ran on the Linux build host with a private `HOME`, `XDG_*` tree,
-  `VOWP_HOME`, `TMUX_TMPDIR` and tmux socket. The opencode service used a
+  `STACKSPIRIT_HOME`, `TMUX_TMPDIR` and tmux socket. The opencode service used a
   private XDG tree under the orchestrator directory and a local fake
   OpenAI-compatible model on `127.0.0.1`; no provider key, real model, public
-  port or real `~/.vowp` was used.
-- Test 5's earlier `t3` run used `/home/vowp/acceptance/t3/home` and ssh target
+  port or real `~/.stackspirit` was used.
+- Test 5's earlier `t3` run used `/home/stackspirit/acceptance/t3/home` and ssh target
   `t3home`; its drop log is cited below. The fresh `t3final` run used home
-  container `vowp-acceptance-t3final-home` (image
-  `vowp-acceptance/vps:sudo`,
+  container `stackspirit-acceptance-t3final-home` (image
+  `stackspirit-acceptance/vps:sudo`,
   `sha256:3c19867d4d633df0ca5f0dda7fa06300e69816a3857c1488be05184c915011ab`,
-  Ubuntu 24.04), temporary home `/home/vowp/acceptance/t3final/home`,
-  `TMUX_TMPDIR` `/home/vowp/.acceptance/tmux` and socket
-  `vowp-acceptance-t3final`. The follow-up re-run used rig `t3follow`:
-  container `vowp-acceptance-t3follow-home` (same image and digest), temporary
-  home `/home/vowp/acceptance/t3follow/home`, the same `TMUX_TMPDIR` and
-  socket `vowp-acceptance-t3follow`.
+  Ubuntu 24.04), temporary home `/home/stackspirit/acceptance/t3final/home`,
+  `TMUX_TMPDIR` `/home/stackspirit/.acceptance/tmux` and socket
+  `stackspirit-acceptance-t3final`. The follow-up re-run used rig `t3follow`:
+  container `stackspirit-acceptance-t3follow-home` (same image and digest), temporary
+  home `/home/stackspirit/acceptance/t3follow/home`, the same `TMUX_TMPDIR` and
+  socket `stackspirit-acceptance-t3follow`.
 - The laptop executor for test 5 was the build host, not the rig's disposable
   phone client (that client was used only for earlier surface-shape checks;
-  the owner phone click-through is pending). The host home, host `~/.vowp`,
+  the owner phone click-through is pending). The host home, host `~/.stackspirit`,
   host tmux server, network and real harnesses were never used.
 - The `t3final` and `t3follow` rigs were removed after the evidence was
   collected with `bash scripts/acceptance/rig.sh down --name <rig>`;
   containers, network and generated keys were removed.
 
-`V` below is the built `vowp` and `$ROOT` is a private temporary directory:
+`V` below is the built `stackspirit` and `$ROOT` is a private temporary directory:
 
 ```sh
-V=/path/to/target/debug/vowp
-ROOT=/tmp/vowp-t3
+V=/path/to/target/debug/stackspirit
+ROOT=/tmp/stackspirit-t3
 mkdir -p "$ROOT"/{home,user,tmp,tmux,bin}
 export HOME="$ROOT/user" TMPDIR="$ROOT/tmp" TMUX_TMPDIR="$ROOT/tmux"
-export VOWP_HOME="$ROOT/home" VOWP_ACCEPTANCE_TMUX_SOCKET=t3
+export STACKSPIRIT_HOME="$ROOT/home" STACKSPIRIT_ACCEPTANCE_TMUX_SOCKET=t3
 export PATH="$ROOT/bin:$PATH"
 ```
 
@@ -216,7 +216,7 @@ Physical Mac and phone hardware were not available, so the device-specific
 click-through is covered by the PENDING OWNER ACCEPTANCE section above; it is
 not a failure of the transport or UI evidence below.
 
-A real opencode orchestrator was created with the VOWP host. The project is a
+A real opencode orchestrator was created with the StackSpirit host. The project is a
 throwaway git checkout; the opencode host reads a loopback fake model from its
 private XDG config (the same `fake_openai.py` shape the S3 spike used):
 
@@ -238,16 +238,16 @@ valid `CapsuleDraft` and to stream 12 lines for a prompt containing
 `T3 SLOW TURN`; it never calls a model or the network.
 
 `orchestrator new` started an opencode 2.0.28 managed service under
-`$VOWP_HOME/orchestrators/t3/.opencode`, acquired the opencode surface lease and
+`$STACKSPIRIT_HOME/orchestrators/t3/.opencode`, acquired the opencode surface lease and
 printed join instructions with the real port and native session:
 
 ```text
 orchestrator t3 (opencode, running) session 01M74EYV7C769RRX56WE4XAH4A
-  desktop: 1. On the control machine: vowp tunnel open 't3' --remote-port 45489
+  desktop: 1. On the control machine: stackspirit tunnel open 't3' --remote-port 45489
            2. On the home: cd '<orchestrator>' && XDG_STATE_HOME='<private>' opencode pair
            3. Open the one-time link it prints (5 minutes, single use) ...
   phone:   ssh -t <home-ssh-target> '... opencode --server http://127.0.0.1:45489 --session <native>'
-  chat:    vowp chat 01M74EYV7C769RRX56WE4XAH4A
+  chat:    stackspirit chat 01M74EYV7C769RRX56WE4XAH4A
 ```
 
 The quoted join block is from the initial host run on port 45489; the UI run
@@ -285,13 +285,13 @@ pane capture is in `test4ui-phone-turn.txt`. The pair link was treated as a
 secret: the evidence contains only the redacted `/auth/connect/<code>` form,
 not the code or the redeemed token.
 
-### 4b — moving from opencode to `vowp chat` after an idle app turn
+### 4b — moving from opencode to `stackspirit chat` after an idle app turn
 
 A fresh orchestrator (`t3b`) used the same real opencode host. Its app-side
 conversation got one desktop turn and completed before the move; this sub-check
 proves the app→chat lease move, capsule and old-tool refusal, not the mid-turn
-drain (4d covers that). The old app's VOWP write tool was called through
-`vowp mcp` with the orchestrator's real surface id and lease token file:
+drain (4d covers that). The old app's StackSpirit write tool was called through
+`stackspirit mcp` with the orchestrator's real surface id and lease token file:
 
 ```sh
 $V mcp --session "$SID" --surface "$SURFACE" --token-file "$ORCH/lease.token" <<'EOF'
@@ -300,12 +300,12 @@ EOF
 ```
 
 Before the move the write succeeded and recorded the MCP actor
-(`session:<id>/surface:<id>`, `isError:false`). A `vowp chat` surface then took
+(`session:<id>/surface:<id>`, `isError:false`). A `stackspirit chat` surface then took
 the session over and switched the executor across the app boundary:
 
 ```sh
 printf 'T3 SLOW TURN\n' |
-  $V --home "$VOWP_HOME" --project t3app chat "$SID" \
+  $V --home "$STACKSPIRIT_HOME" --project t3app chat "$SID" \
      --takeover --executor cli:acceptance-hello
 ```
 
@@ -329,19 +329,19 @@ RESULT: PASS
 The new chat turn's user message carried `note: handoff` and the capsule text;
 the lease moved and the old app's token no longer matched, as the MCP refusal
 shows. The new app continued from the capsule. The old opencode app was not
-closed by VOWP (it cannot close another vendor's window); its VOWP write channel
+closed by StackSpirit (it cannot close another vendor's window); its StackSpirit write channel
 is what becomes read-only, exactly as §7.4 states.
 
-### 4c — the `vowp chat` fallback drains a turn mid-flight
+### 4c — the `stackspirit chat` fallback drains a turn mid-flight
 
 A project session with the fake CLI executor was started, then surface A began a
 slow turn (12 lines over about 4 s). Surface B took over while A was still
 running:
 
 ```sh
-$V --home "$VOWP_HOME" --project t3app chat "$SID"          # surface A, slow turn
+$V --home "$STACKSPIRIT_HOME" --project t3app chat "$SID"          # surface A, slow turn
 printf 'continue after the chat takeover\n' |
-  $V --home "$VOWP_HOME" --project t3app chat "$SID" --takeover   # surface B
+  $V --home "$STACKSPIRIT_HOME" --project t3app chat "$SID" --takeover   # surface B
 ```
 
 The log shows the drain and the continuation: the takeover switch wrote a
@@ -366,13 +366,13 @@ leave a gap or duplicate in the session log.
 ### 4d — combined app/lease move while a turn is running
 
 This is the card's combined clause: an old surface kind `opencode` holds the
-lease and has a real VOWP run in flight; the old app's VOWP write tool is used;
-a new `vowp chat` surface takes over mid-turn; the old run drains and is
+lease and has a real StackSpirit run in flight; the old app's StackSpirit write tool is used;
+a new `stackspirit chat` surface takes over mid-turn; the old run drains and is
 interrupted; a capsule is written; the new app continues from it. The app
 changes even though the executor string stays `cli:acceptance-hello`; no model
 switch is claimed for this sub-check. The old executor is the deterministic
 fake CLI harness (the real opencode desktop app itself is the owner check), but
-the lease, MCP write gate, drain, switch and capsule are the production VOWP
+the lease, MCP write gate, drain, switch and capsule are the production StackSpirit
 paths. The old surface id `01M74MIDOLDSURFACE00000000` in the scripted MCP call
 is **synthetic**: it represents the old app, while the lease, token file, MCP
 gate, takeover, drain and capsule are the production paths.
@@ -381,20 +381,20 @@ The old app surface acquired the lease and began a slow turn through the same
 `turn-begin`/`__exec` transport every surface uses:
 
 ```sh
-SID=$($V --home "$VOWP_HOME" --project t3app --json session new \
+SID=$($V --home "$STACKSPIRIT_HOME" --project t3app --json session new \
         --title "t3 mid-turn app move" --executor cli:acceptance-hello \
         --cwd "$FIXTURE" | jq -r .id)
-TOKEN=$($V --home "$VOWP_HOME" --project t3app session lease "$SID" \
+TOKEN=$($V --home "$STACKSPIRIT_HOME" --project t3app session lease "$SID" \
           --acquire opencode --holder desktop --node acceptance-local)
 # request.json carries {lease, prompt: "T3 SLOW TURN", executor, purpose, node, cwd}
-$V --home "$VOWP_HOME" --project t3app --json session turn-begin "$SID" \
+$V --home "$STACKSPIRIT_HOME" --project t3app --json session turn-begin "$SID" \
    --executor cli:acceptance-hello --purpose start --node acceptance-local \
    --request request.json > grant.json
-$V --home "$VOWP_HOME" --project "$FIXTURE" __exec \
+$V --home "$STACKSPIRIT_HOME" --project "$FIXTURE" __exec \
    --grant grant.json --spool-dir spool &
 ```
 
-While the old turn was streaming, the old app's `vowp mcp` write succeeded. A
+While the old turn was streaming, the old app's `stackspirit mcp` write succeeded. A
 new chat surface then took over and the old MCP call was repeated:
 
 ```text
@@ -431,15 +431,15 @@ click-through is covered by the PENDING OWNER ACCEPTANCE section above.
 The final code was re-checked directly, without the old evidence:
 
 ```text
-$ vowp orchestrator new --name t3join --app opencode \
+$ stackspirit orchestrator new --name t3join --app opencode \
     --executor opencode:deepseek/deepseek-flash#max
 orchestrator t3join (opencode, running) session 01M74P8Z6AST9MARPFCY1KDC5R
   directory: /tmp/opencode/t3-final/join/home/orchestrators/t3join
-  desktop: 1. On the control machine: vowp tunnel open 't3join' --remote-port 42357
+  desktop: 1. On the control machine: stackspirit tunnel open 't3join' --remote-port 42357
 2. On the home: cd '/tmp/.../orchestrators/t3join' && XDG_STATE_HOME='/tmp/.../orchestrators/t3join/.opencode/state' 'opencode' pair
 3. Open the one-time link it prints (5 minutes, single use) in the opencode desktop app, replacing its port with the tunnel's local port.
   phone: ssh -t <home-ssh-target> 'cd '\''/tmp/.../orchestrators/t3join'\'' && '\''opencode'\'' --server http://127.0.0.1:42357 --session '\''ses_e369b6f0bffegVAA5j8EjVipuZ'\'''
-  chat: vowp chat 01M74P8Z6AST9MARPFCY1KDC5R
+  chat: stackspirit chat 01M74P8Z6AST9MARPFCY1KDC5R
 ```
 
 The matching `opencode pair` output, reproduced with the one-time code
@@ -458,8 +458,8 @@ Over SSH? Forward the port, then open the link on your machine:
   ssh -L 42357:127.0.0.1:42357 <host>
 ```
 
-A `vowp mcp` `capacity_set` call succeeded while the old opencode-kind lease
-was held, then a `vowp chat --takeover` moved the lease to the chat surface.
+A `stackspirit mcp` `capacity_set` call succeeded while the old opencode-kind lease
+was held, then a `stackspirit chat --takeover` moved the lease to the chat surface.
 The same MCP call then failed in **82 ms** with exactly:
 
 ```text
@@ -469,7 +469,7 @@ refused: Taken over by acceptance-local at 06:56. This surface is now read-only 
 The capsule step is not claimed for this short re-check (the first throwaway
 fixture used here did not implement the capsule writer); 4b and 4d above are
 the recorded capsule and drain evidence. The join text, one-time URL shape,
-lease move and old-write refusal are all real VOWP paths and match the printed
+lease move and old-write refusal are all real StackSpirit paths and match the printed
 blocks.
 
 ### Temporary fake harness used by 4b–4d
@@ -515,66 +515,66 @@ binary and pinned the documented `project.path` field in the throwaway fixture
 because the `--project <name>` defect was still open; it did not record its
 kill point. The follow-up acceptance run (`t3follow`, 2026-11-11) used the
 current-`main` binary after `f-project-path-default` (`50e63b5`, with
-`b78ae83` registering its test target) and the fixture's stock `vowp.toml`,
+`b78ae83` registering its test target) and the fixture's stock `stackspirit.toml`,
 which has no `project.path`. The commands below are the `t3follow` run; the
 `t3final` run used the same shape with the removed `sed` line.
 
-The home was a temporary VOWP home with one fixture project (`t3ssh`, a T0
+The home was a temporary StackSpirit home with one fixture project (`t3ssh`, a T0
 `hello` fixture) and a surface-only node named `laptop`. Start it with the T0
-rig; inside the home container these commands use the home's `vowp` and `H`:
+rig; inside the home container these commands use the home's `stackspirit` and `H`:
 
 ```sh
 bash scripts/acceptance/rig.sh up --name t3follow --variant sudo --no-build
 # Copy the built binary into the home and put it on the SSH PATH; the
-# `session ingest` child invokes `vowp` by name.
-docker cp target/debug/vowp vowp-acceptance-t3follow-home:/home/vowp/vowp
-docker exec -u root vowp-acceptance-t3follow-home sh -lc \
-  'cp /home/vowp/vowp /usr/local/bin/vowp && chmod 0755 /usr/local/bin/vowp'
+# `session ingest` child invokes `stackspirit` by name.
+docker cp target/debug/stackspirit stackspirit-acceptance-t3follow-home:/home/stackspirit/stackspirit
+docker exec -u root stackspirit-acceptance-t3follow-home sh -lc \
+  'cp /home/stackspirit/stackspirit /usr/local/bin/stackspirit && chmod 0755 /usr/local/bin/stackspirit'
 # inside the home container:
-H=/home/vowp/acceptance/t3follow/home
+H=/home/stackspirit/acceptance/t3follow/home
 ```
 
-The fixture is created with the T0 generator; its stock `vowp.toml` has no
-`project.path`, so the fix defaults it from the `vowp.toml` directory:
+The fixture is created with the T0 generator; its stock `stackspirit.toml` has no
+`project.path`, so the fix defaults it from the `stackspirit.toml` directory:
 
 ```sh
-bash /opt/vowp-acceptance/fixtures/project.sh hello \
-    /home/vowp/projects/t3ssh --name t3ssh
+bash /opt/stackspirit-acceptance/fixtures/project.sh hello \
+    /home/stackspirit/projects/t3ssh --name t3ssh
 # Install the streaming fake harness used by the turn (test4-fake-worker.sh).
 cp <evidence>/test4-fake-worker.sh \
-    /home/vowp/projects/t3ssh/.acceptance/bin/fake-worker
-chmod 0755 /home/vowp/projects/t3ssh/.acceptance/bin/fake-worker
+    /home/stackspirit/projects/t3ssh/.acceptance/bin/fake-worker
+chmod 0755 /home/stackspirit/projects/t3ssh/.acceptance/bin/fake-worker
 ```
 
 The home is initialised in a throwaway repository, then the fixture is
 registered:
 
 ```sh
-mkdir -p /home/vowp/initproj && cd /home/vowp/initproj
+mkdir -p /home/stackspirit/initproj && cd /home/stackspirit/initproj
 git init -q -b main && printf 't3 follow home\n' > README.md
 git add README.md && git -c user.name=t3 -c user.email=t3@example.invalid commit -qm init
-vowp --home "$H" init --name t3follow-home --no-framework
-vowp --home "$H" project add /home/vowp/projects/t3ssh
-vowp --home "$H" node add laptop -
+stackspirit --home "$H" init --name t3follow-home --no-framework
+stackspirit --home "$H" project add /home/stackspirit/projects/t3ssh
+stackspirit --home "$H" node add laptop -
 # from outside the checkout, with no project.path in the fixture:
-cd /home/vowp
-vowp --home "$H" --project t3ssh --json session ls
+cd /home/stackspirit
+stackspirit --home "$H" --project t3ssh --json session ls
 # [] (exit 0)
 ```
 
-The laptop side was the build host with its own temporary `VOWP_HOME`, a
-private tmux directory and a private `VOWP_CONTROL_HOME` whose `control.json`
+The laptop side was the build host with its own temporary `STACKSPIRIT_HOME`, a
+private tmux directory and a private `STACKSPIRIT_CONTROL_HOME` whose `control.json`
 named the rig's SSH target and the home path:
 
 ```json
-{"role":"control","home":"vowp-home","ssh_target":"t3followhome",
- "remote_home":"/home/vowp/acceptance/t3follow/home","created_at":"..."}
+{"role":"control","home":"stackspirit-home","ssh_target":"t3followhome",
+ "remote_home":"/home/stackspirit/acceptance/t3follow/home","created_at":"..."}
 ```
 
 For the test only, an `ssh` wrapper on the laptop's `PATH` maps the
 `t3followhome` alias to the rig's loopback port and generated owner key; it does
-not change the VOWP CLI or the ingest path. The laptop checkout is a second copy
-of the same fixture (its `vowp.toml` also has no `project.path`), so
+not change the StackSpirit CLI or the ingest path. The laptop checkout is a second copy
+of the same fixture (its `stackspirit.toml` also has no `project.path`), so
 `__exec --project <laptop-checkout>` exercises the same default. The home
 created a session with the fake CLI executor, acquired an executor lease, and
 wrote the `turn-begin` grant (the grant file was mode 0600; its token is never
@@ -582,25 +582,25 @@ printed here):
 
 ```sh
 # inside the home container
-SID=$(vowp --home "$H" --project t3ssh --json session new \
+SID=$(stackspirit --home "$H" --project t3ssh --json session new \
         --title "t3follow ssh drop" --executor cli:acceptance-hello \
-        --cwd /home/vowp/projects/t3ssh | jq -r .id)
-TOKEN=$(vowp --home "$H" --project t3ssh session lease "$SID" \
+        --cwd /home/stackspirit/projects/t3ssh | jq -r .id)
+TOKEN=$(stackspirit --home "$H" --project t3ssh session lease "$SID" \
           --acquire opencode --holder laptop --node laptop)
 # request.json carries {lease, prompt: "T3 SLOW TURN", executor, purpose, node, cwd};
 # cwd is the laptop checkout, not the home checkout.
-vowp --home "$H" --project t3ssh --json session turn-begin "$SID" \
+stackspirit --home "$H" --project t3ssh --json session turn-begin "$SID" \
    --executor cli:acceptance-hello --purpose start --node laptop \
    --request request.json > grant.json
 # copy grant.json (mode 0600) to the laptop, then run the executor there:
-vowp --home <laptop-home> --project <laptop-checkout> __exec \
+stackspirit --home <laptop-home> --project <laptop-checkout> __exec \
    --grant grant.json --spool-dir <laptop-spool>
 ```
 
 The fake harness streamed 12 lines with 0.35 s between lines. On the laptop,
-`vowp __exec` ran the harness and opened a real SSH connection to the home's
-`vowp session ingest`; the executor-side spool was a private directory on the
-laptop. The home's `session ingest` is invoked as `vowp --home <remote-home>
+`stackspirit __exec` ran the harness and opened a real SSH connection to the home's
+`stackspirit session ingest`; the executor-side spool was a private directory on the
+laptop. The home's `session ingest` is invoked as `stackspirit --home <remote-home>
 --project t3ssh session ingest ...` by the real `__exec`, so this run exercises
 the project-name path without `project.path`: the fix defaults it to the
 fixture directory and the relative harness mapping resolves from there.
@@ -631,7 +631,7 @@ ingest --project t3ssh` invocations), `home-check.txt`, `spool-check.txt` and
 
 The earlier `t3` run is the source of the other recorded drop line:
 `/tmp/opencode/t3-evidence/test5-drop.txt` has `DROP at spool_lines=3`; its
-`test5-ssh.log` names `t3home` and `/home/vowp/acceptance/t3/home`; its run id
+`test5-ssh.log` names `t3home` and `/home/stackspirit/acceptance/t3/home`; its run id
 is `01M74F9VPZYTJHESGW1HNJMRFR`; and its `test5-check.txt` records assistant
 text `ssh drop line NN`.
 
@@ -675,14 +675,14 @@ always sends `--project <name>` to the home, so the original fresh run pinned
 `project.path` in the throwaway fixture.
 
 `f-project-path-default` removes that workaround: `load_project_config` fills an
-omitted `[project].path` with the directory containing `vowp.toml`, so the
+omitted `[project].path` with the directory containing `stackspirit.toml`, so the
 relative harness mapping resolves under the project checkout instead of the
 caller's cwd. The follow-up `t3follow` run above used the stock fixture config
-(no `project.path`), and the project lookup from `/home/vowp` exited 0 before
+(no `project.path`), and the project lookup from `/home/stackspirit` exited 0 before
 the turn. The new integration test covers the same path:
 
 ```text
-$ cargo test -p vowp-cli --test project_path
+$ cargo test -p stackspirit-cli --test project_path
 test load_project_config_defaults_project_path ... ok
 test cli_project_name_resolves_relative_mapping_outside_checkout ... ok
 test result: ok. 2 passed; 0 failed
@@ -703,19 +703,19 @@ real ingest path.
 2. **Resolved — explicit `--project <name>` failed outside the checkout when
    the project config had no `project.path`.** `f-project-path-default` (fix
    commit `50e63b5`, with `b78ae83` registering its integration test) fills an
-   omitted `config.project.path` from the directory containing `vowp.toml` in
-   `crates/vowp-cli/src/ctx.rs`, so the relative harness mapping resolves under
+   omitted `config.project.path` from the directory containing `stackspirit.toml` in
+   `crates/stackspirit-cli/src/ctx.rs`, so the relative harness mapping resolves under
    the project checkout. The follow-up test-5 run above uses the real
    `--project t3ssh` ingest path with no pinned field, and
-   `cargo test -p vowp-cli --test project_path` covers the same resolution from
+   `cargo test -p stackspirit-cli --test project_path` covers the same resolution from
    an unrelated directory. This removes the workaround from the original run.
 
 3. **opencode MCP model exposure remains the §16.20 open assumption.** The
-   project-local `opencode.json` registers `vowp mcp` and a scripted MCP client
+   project-local `opencode.json` registers `stackspirit mcp` and a scripted MCP client
    can call its tools; the old-app refusal in 4b used that real stdio server.
    The run did not prove that opencode 2.0.28 offers those tools to a model,
    because the fake model's tool list in the S3 spike did not include them. The
-   tool-capable fallback is `vowp chat`; Claude Code needs the one-time
+   tool-capable fallback is `stackspirit chat`; Claude Code needs the one-time
    `.mcp.json` approval.
 
 ## Reproduction summary
@@ -725,10 +725,10 @@ real ingest path.
   fresh `opencode pair` link through a private SSH tunnel, and drive the same
   native session from the opencode desktop web UI in a browser and from
   `opencode mini` in an interactive SSH PTY. Both UIs see each other's turns.
-  For the app→chat move, call a write tool through `vowp mcp` before and after
-  `vowp chat --takeover`. For the combined mid-turn case (4d), acquire an
+  For the app→chat move, call a write tool through `stackspirit mcp` before and after
+  `stackspirit chat --takeover`. For the combined mid-turn case (4d), acquire an
   `opencode` surface lease, start a slow turn through `turn-begin`/`__exec`,
-  check the old MCP write succeeds, take over with a second `vowp chat` surface
+  check the old MCP write succeeds, take over with a second `stackspirit chat` surface
   while the turn is streaming, and verify the old `__exec` exits 75, the old
   MCP write refuses, the capsule is written and the new turn starts with the
   handoff message. The owner Mac/phone click-through and the Claude Remote
@@ -737,7 +737,7 @@ real ingest path.
   project with no `project.path`, a surface-only `laptop` node, and a private
   SSH alias; kill the executor's SSH child after the spool has three events and
   check the home log for contiguous sequence numbers and exactly one copy of
-  every event. The real `__exec` → `vowp session ingest --project t3ssh` path is
+  every event. The real `__exec` → `stackspirit session ingest --project t3ssh` path is
   used. The earlier `t3final` run used the same shape with `project.path`
   pinned before the fix.
 
@@ -750,7 +750,7 @@ disposed of in this record:
    the temporary raw evidence file was deleted during verification; the code is
    not reproduced.
 2. **Final-commit scope:** the record now says
-   `crates/vowp-core/src/surface/orchestrator.rs` changed between `3c57f7c`
+   `crates/stackspirit-core/src/surface/orchestrator.rs` changed between `3c57f7c`
    and `ef3765c`, that 4a was not re-run on the final commit, and that the
    opencode-host/lease/ingest paths are unchanged while 4e re-checks
    join/pair/lease/MCP.

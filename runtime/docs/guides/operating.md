@@ -26,13 +26,13 @@ sweep, lifecycle, machine requests) and then every active project in round-robin
 snapshot and the heartbeat. A project that fails to start or tick is parked with a reason and does
 not stop the others.
 
-`stackspirit down` writes `~/.vowp/stop`; a run that is interrupted is finalised as `stalled` and
+`stackspirit down` writes `~/.stackspirit/stop`; a run that is interrupted is finalised as `stalled` and
 re-queued, not failed. Windows are left open for inspection unless `--kill-windows` is given.
 `--force` is for a supervisor that ignored the stop request, not the normal path.
 
-The supervisor uses `~/.vowp/supervisor.lock` containing its pid. A stale lock left by a killed
+The supervisor uses `~/.stackspirit/supervisor.lock` containing its pid. A stale lock left by a killed
 process is detected and replaced; do not delete the database to "fix" a lock. Under systemd, use
-`systemctl --user stop|restart vowp` and do not start a second detached `stackspirit up`.
+`systemctl --user stop|restart stackspirit` and do not start a second detached `stackspirit up`.
 
 `stackspirit up` migrates a v0.1 home automatically after a backup unless `--no-migrate` is passed. See
 [Migration and upgrades](#migration-and-upgrades).
@@ -64,7 +64,7 @@ with their waiting reason (`waiting: RAM 1.2 GB short`, `waiting: provider deeps
 
 `stackspirit board` is the refreshing view. With one project registered and selected it prints the v0.1 project
 board; with several projects, or no project selected, it prints the fleet board with a project column.
-`board --once` prints one frame. The `vowp-home` tmux session has `board` and `capacity` windows; each
+`board --once` prints one frame. The `stackspirit-home` tmux session has `board` and `capacity` windows; each
 project has its own session.
 
 ## Projects
@@ -84,13 +84,13 @@ stackspirit project weight <name> 2
 | `pause` | Stops new dispatch for that project; running work finishes. |
 | `resume` | Makes it active again. |
 | `archive` | No ticks and no new work; the database stays. |
-| `rm --yes` | Archives the project's database under `~/.vowp/archive/projects/` and removes the registry row. Production records are kept. |
+| `rm --yes` | Archives the project's database under `~/.stackspirit/archive/projects/` and removes the registry row. Production records are kept. |
 | `weight <name> <1..=100>` | Fairness share when several projects compete for capacity. |
 
 A broken project is paused with a `broken:` reason and an inbox notice. Fix the cause, then
 `stackspirit project resume <name>`; the other projects kept running.
 
-`vowp project add <path>` is the way to add a checkout that already has `vowp.toml`. `vowp init` is
+`stackspirit project add <path>` is the way to add a checkout that already has `stackspirit.toml`. `stackspirit init` is
 the way to initialise a new checkout; both create the project database, loops and worker slots.
 
 ## Capacity
@@ -129,47 +129,47 @@ changes the target itself. The owner answers, and the orchestrator applies it wi
 `stackspirit capacity set`. If a run is OOM-killed, the supervisor records it, parks that job with a notice
 and raises its estimate; it does not kill other work.
 
-`[node].max_workers` and `[node].max_verifiers` in `vowp.toml` are per-machine preferences. The machine
+`[node].max_workers` and `[node].max_verifiers` in `stackspirit.toml` are per-machine preferences. The machine
 capacity manager decides actual admission; a target above the advice is honoured but the brakes still
 apply.
 
 ## Logs and files
 
 ```sh
-tail -n 100 ~/.vowp/logs/supervisor.log
-tail -F ~/.vowp/logs/supervisor.log
+tail -n 100 ~/.stackspirit/logs/supervisor.log
+tail -F ~/.stackspirit/logs/supervisor.log
 ```
 
 Each log line is `<timestamp> <LEVEL> <target> <message>`, with targets such as `l1`, `l2`, `l3`,
 `merge`, `gates`, `session`, `adapter`, `tmux`, `capacity`, `node` and `cli`. Levels are `ERROR`,
-`WARN`, `INFO` and `DEBUG`. The file is append-only and grows until you rotate it; VOWP has no
+`WARN`, `INFO` and `DEBUG`. The file is append-only and grows until you rotate it; StackSpirit has no
 built-in rotation for the supervisor log, so use your normal log rotation.
 
 | Path | What it is |
 |---|---|
-| `~/.vowp/vowp.db` | Global database: machines (`nodes` table), projects, sessions, surfaces, leases, capacity, limits, catalog, machine inbox and ledger. |
-| `~/.vowp/projects/<name>/project.db` | Per-project database: jobs, edges, runs, gates, workers, loops, schedules, inbox, ledger, releases. |
-| `~/.vowp/sessions/<id>/log.jsonl` | Authoritative session content. |
-| `~/.vowp/snapshot.json` | Last fleet snapshot, replaced atomically every tick. |
-| `~/.vowp/board.json` | v0.1 compatibility copy, written only when exactly one non-reserved project is active (or one paused project is the only one). |
-| `~/.vowp/orchestrators/<name>/` | Project-local app config, instructions, lease token, host and mirror state. |
-| `~/.vowp/secrets/` | Basic-mode secret files (0600). Vault mode keeps values under the vault user. |
-| `~/.vowp/heartbeat` | Unix seconds, rewritten atomically every tick. |
-| `~/.vowp/supervisor.lock` | Pid of the running supervisor. |
-| `~/.vowp/logs/supervisor.log` | Structured loop log. |
-| `~/.vowp/runs/<runId>.jsonl` | Raw harness stdout, debug only; lifecycle-managed. |
-| `~/.vowp/inbox/<id>.md` | Human-readable copy of an inbox item. |
-| `~/.vowp/backups/` | Backup directories and the pre-migration backup. |
-| `~/.vowp/archive/projects/` | Archived project databases. |
-| `~/.vowp/migration.json` | Present only while a migration is in flight. |
-| `<project>/.vowp/checkpoints/` | Planner checkpoint summaries. |
+| `~/.stackspirit/stackspirit.db` | Global database: machines (`nodes` table), projects, sessions, surfaces, leases, capacity, limits, catalog, machine inbox and ledger. |
+| `~/.stackspirit/projects/<name>/project.db` | Per-project database: jobs, edges, runs, gates, workers, loops, schedules, inbox, ledger, releases. |
+| `~/.stackspirit/sessions/<id>/log.jsonl` | Authoritative session content. |
+| `~/.stackspirit/snapshot.json` | Last fleet snapshot, replaced atomically every tick. |
+| `~/.stackspirit/board.json` | v0.1 compatibility copy, written only when exactly one non-reserved project is active (or one paused project is the only one). |
+| `~/.stackspirit/orchestrators/<name>/` | Project-local app config, instructions, lease token, host and mirror state. |
+| `~/.stackspirit/secrets/` | Basic-mode secret files (0600). Vault mode keeps values under the vault user. |
+| `~/.stackspirit/heartbeat` | Unix seconds, rewritten atomically every tick. |
+| `~/.stackspirit/supervisor.lock` | Pid of the running supervisor. |
+| `~/.stackspirit/logs/supervisor.log` | Structured loop log. |
+| `~/.stackspirit/runs/<runId>.jsonl` | Raw harness stdout, debug only; lifecycle-managed. |
+| `~/.stackspirit/inbox/<id>.md` | Human-readable copy of an inbox item. |
+| `~/.stackspirit/backups/` | Backup directories and the pre-migration backup. |
+| `~/.stackspirit/archive/projects/` | Archived project databases. |
+| `~/.stackspirit/migration.json` | Present only while a migration is in flight. |
+| `<project>/.stackspirit/checkpoints/` | Planner checkpoint summaries. |
 
 Never log or paste prompts, environment values or secret-looking strings. Exact injected values are
 replaced with `[REDACTED:<NAME>]` on the session-service and remote-ingest event paths, in the
 snapshot, in capsules, and in a finished job report and run mirror. The supervisor log, gate command
 evidence, ledger rows, the `session switch` harness events and the `session watch` importer are
 written without that redaction, and a report or run mirror is still raw while its turn runs. Treat
-session logs, the databases and every file under `~/.vowp` as sensitive: they can contain prompts,
+session logs, the databases and every file under `~/.stackspirit` as sensitive: they can contain prompts,
 tool output and file contents. The coverage is stated exactly in the
 [security model](../security.md#redaction).
 
@@ -213,14 +213,14 @@ time lifecycle runs there.
 ```sh
 stackspirit backup
 stackspirit backup --to /mnt/backup/
-stackspirit backup --to /mnt/backup/ --offsite rsync://backup.example/vowp --encrypt age1...
+stackspirit backup --to /mnt/backup/ --offsite rsync://backup.example/stackspirit --encrypt age1...
 stackspirit backup --to /mnt/backup/ --offsite git:<remote>
-stackspirit backup --restore /mnt/backup/<timestamp> --to-home /srv/vowp-restored
+stackspirit backup --restore /mnt/backup/<timestamp> --to-home /srv/stackspirit-restored
 stackspirit reindex
 stackspirit reindex --session <id>
 ```
 
-A backup is one directory under `~/.vowp/backups/<UTC timestamp>/` by default, containing:
+A backup is one directory under `~/.stackspirit/backups/<UTC timestamp>/` by default, containing:
 
 - `global.db` and `projects/<name>.db` for every registered project, written with SQLite's online
   backup while the supervisor runs;
@@ -247,7 +247,7 @@ does not rebuild jobs, gates or decisions; restore a backup instead of hand-edit
 
 ## Lifecycle and garbage collection
 
-Every file VOWP creates belongs to a lifecycle class:
+Every file StackSpirit creates belongs to a lifecycle class:
 
 | Class | Default |
 |---|---|
@@ -312,9 +312,9 @@ and a ten-minute expiry; through a control-machine tunnel the owner's browser se
 AI sees `NAME saved, ends in …last4`, never the value.
 
 `upgrade` prints the exact sudo command that creates the vault user and moves the files. Without
-sudo, VOWP continues in basic mode with the same injection and redaction. `upgrade --encrypted`
-instead stores basic-mode values as age ciphertext under `~/.vowp/secrets/encrypted/` with a
-mode-0600 `~/.vowp/secrets/age.key`; it encrypts before deleting plaintext, writes the mode file
+sudo, StackSpirit continues in basic mode with the same injection and redaction. `upgrade --encrypted`
+instead stores basic-mode values as age ciphertext under `~/.stackspirit/secrets/encrypted/` with a
+mode-0600 `~/.stackspirit/secrets/age.key`; it encrypts before deleting plaintext, writes the mode file
 last, refuses vault mode and does not use `systemd-creds`. `secret ls --json` reports the active
 `mode` (`basic`, `vault_user` or `encrypted`) with no values.
 
@@ -334,7 +334,7 @@ stackspirit orchestrator resume main
 ```
 
 An orchestrator is a project-less or project-bound session with the `orchestrator` role. Its
-directory is `~/.vowp/orchestrators/<name>/` and holds only project-local app config, the
+directory is `~/.stackspirit/orchestrators/<name>/` and holds only project-local app config, the
 instructions template, the lease token, host state, the transcript cursor (`mirror.json`), the
 keeper log (`keeper.log`) and the keeper pid (`keeper.pid`). `new` starts the app host where that app
 supports it (an opencode server that binds loopback, or Claude Remote Control, which opens no local
@@ -424,21 +424,21 @@ and deferred**, and there is no node-side proxy, so `stackspirit agent orchestra
 
 ## Migration and upgrades
 
-A v0.1 home has one `vowp.db` with project tables. v0.2 splits it into `vowp.db` plus
+A v0.1 home has one `stackspirit.db` with project tables. v0.2 splits it into `stackspirit.db` plus
 `projects/<name>/project.db`. `stackspirit up` migrates automatically after a backup; to inspect or control
 it:
 
 ```sh
 stackspirit migrate --dry-run
 stackspirit migrate --yes
-stackspirit migrate --rollback ~/.vowp/backups/pre-0.2-<timestamp>.db
+stackspirit migrate --rollback ~/.stackspirit/backups/pre-0.2-<timestamp>.db
 ```
 
 The migration:
 
 - refuses while a supervisor is running, on a corrupt database, or when a row names a project that
   does not exist;
-- writes `~/.vowp/backups/pre-0.2-<timestamp>.db` first and reports the path;
+- writes `~/.stackspirit/backups/pre-0.2-<timestamp>.db` first and reports the path;
 - stages the new files, copies the global and per-project rows, verifies row counts and integrity,
   then swaps them in;
 - leaves session logs unchanged and is restartable from `migration.json` after a crash.
@@ -464,7 +464,7 @@ Once a day:
 
 Once a week:
 
-- Read `~/.vowp/logs/supervisor.log` for repeated `WARN`/`ERROR` targets.
+- Read `~/.stackspirit/logs/supervisor.log` for repeated `WARN`/`ERROR` targets.
 - Check disk space; runs and blobs grow with tool output.
 - Run `stackspirit gc` (dry run) and review the classes before an `--apply`.
 - Review `open_items` and `questions_for_owner` in finished reports.

@@ -4,13 +4,13 @@ import { defineConfig } from "vite";
 
 /**
  * The Web app never talks to a loopback daemon across origins: the daemon has no CORS.
- * In development this server proxies `/api` to `VOWP_DAEMON_URL` (the real loopback
- * daemon), while the browser uses the dev-server origin as `VITE_VOWP_DAEMON_URL`.
+ * In development this server proxies `/api` to `STACKSPIRIT_DAEMON_URL` (the real loopback
+ * daemon), while the browser uses the dev-server origin as `VITE_STACKSPIRIT_DAEMON_URL`.
  * A production deployment uses the same shape behind one reverse proxy.
  */
 export default defineConfig(() => {
   // Server-side proxy target only. Do not load or print .env contents here.
-  const daemonUrl = process.env.VOWP_DAEMON_URL;
+  const daemonUrl = process.env.STACKSPIRIT_DAEMON_URL;
   return {
     plugins: [react()],
     clearScreen: false,

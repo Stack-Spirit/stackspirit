@@ -15,9 +15,8 @@ name: Release
 # the build and runs only the publish jobs for an already-PUBLISHED release of that version; those
 # jobs still wait for owner approval of the npm/pypi environments.
 #
-# Release assets: stackspirit-<version>-<target>.tar.gz (both CLIs and both daemons),
-# vowp-<version>-<target>.tar.gz (legacy CLI-only compatibility archive), the npm tarballs, the
-# four platform wheels, SHA256SUMS and the rendered Homebrew formula.
+# Release assets: stackspirit-<version>-<target>.tar.gz (the CLI and the daemon),
+# the npm tarballs, the four platform wheels, SHA256SUMS and the rendered Homebrew formula.
 #
 # Third-party actions are pinned to a commit SHA; the comment names the release tag.
 
@@ -167,29 +166,38 @@ jobs:
           cache: true
           cache-workspaces: runtime
 
-      - name: Build both CLIs and both daemons
+      - name: Set up Node for the MCP App bundle
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+
+      - name: Build the MCP App bundle embedded in the stackspirit binary
+        shell: bash
+        working-directory: .
+        run: |
+          set -euo pipefail
+          npm ci
+          node scripts/build-mcp-app.mjs
+
+      - name: Build the CLI and the daemon
         shell: bash
         run: |
           set -euo pipefail
-          cargo build --release --locked -p vowp-cli --bin vowp --bin stackspirit --target "$TARGET"
-          cargo build --release --locked -p vowp-daemon --bin vowp-daemon --bin stackspirit-daemon --target "$TARGET"
+          cargo build --release --locked -p stackspirit-cli --bin stackspirit --target "$TARGET"
+          cargo build --release --locked -p stackspirit-daemon --bin stackspirit-daemon --target "$TARGET"
 
-      - name: Smoke test both names (native)
+      - name: Smoke test the CLI and the daemon (native)
         shell: bash
         run: |
           set -euo pipefail
           out="target/${TARGET}/release"
-          for name in vowp stackspirit; do
-            got=$("$out/$name" --version)
-            printf '%s --version: %s\n' "$name" "$got"
-            case "$got" in
-              "$name ${VERSION}"*) ;;
-              *) echo "::error::unexpected $name --version output: $got"; exit 1 ;;
-            esac
-          done
-          for daemon in vowp-daemon stackspirit-daemon; do
-            test -x "$out/$daemon" || { echo "::error::missing daemon binary: $daemon"; exit 1; }
-          done
+          got=$("$out/stackspirit" --version)
+          printf 'stackspirit --version: %s\n' "$got"
+          case "$got" in
+            "stackspirit ${VERSION}"*) ;;
+            *) echo "::error::unexpected stackspirit --version output: $got"; exit 1 ;;
+          esac
+          test -x "$out/stackspirit-daemon" || { echo "::error::missing daemon binary: stackspirit-daemon"; exit 1; }
 
       - name: Check third-party licence bundle
         if: matrix.target == 'x86_64-unknown-linux-gnu'
@@ -200,26 +208,23 @@ jobs:
           python3 scripts/release/generate-third-party-licenses.py --check
           test -s THIRD-PARTY-LICENSES.md
 
-      - name: Package the StackSpirit and legacy VOWP archives
+      - name: Package the StackSpirit archive
         shell: bash
         run: |
           set -euo pipefail
           out="target/${TARGET}/release"
           scripts/release/package-archive.sh \
             --product stackspirit --version "$VERSION" --target "$TARGET" \
-            --stackspirit "$out/stackspirit" --vowp "$out/vowp" \
-            --stackspirit-daemon "$out/stackspirit-daemon" --vowp-daemon "$out/vowp-daemon" \
+            --stackspirit "$out/stackspirit" \
+            --stackspirit-daemon "$out/stackspirit-daemon" \
             --dist dist/archives
-          scripts/release/package-archive.sh \
-            --version "$VERSION" --target "$TARGET" \
-            --binary "$out/vowp" --dist dist/archives
 
-      - name: Stage the four binaries for npm and wheel assembly
+      - name: Stage the two binaries for npm and wheel assembly
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p "stage/${TARGET}/release"
-          for name in stackspirit vowp stackspirit-daemon vowp-daemon; do
+          for name in stackspirit stackspirit-daemon; do
             cp "target/${TARGET}/release/$name" "stage/${TARGET}/release/$name"
           done
 
@@ -322,9 +327,6 @@ jobs:
           got="$(cd "$project" && npx --no-install stackspirit --version)"
           echo "npx stackspirit --version: $got"
           case "$got" in "stackspirit $VERSION"*) ;; *) echo "::error::bad stackspirit version: $got"; exit 1 ;; esac
-          got="$(cd "$project" && npx --no-install vowp --version)"
-          echo "npx vowp --version: $got"
-          case "$got" in "vowp $VERSION"*) ;; *) echo "::error::bad vowp version: $got"; exit 1 ;; esac
           reply="$(cd "$project" && printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{}}}' | timeout 60 npx --no-install stackspirit mcp | head -n 1)"
           echo "mcp initialize: $reply"
           printf '%s' "$reply" | grep -q '"serverInfo"' || { echo "::error::mcp initialize returned no serverInfo"; exit 1; }
@@ -334,8 +336,6 @@ jobs:
           got="$("$pip_dir/bin/stackspirit" --version)"
           echo "wheel stackspirit --version: $got"
           case "$got" in "stackspirit $VERSION"*) ;; *) echo "::error::bad wheel version: $got"; exit 1 ;; esac
-          got="$("$pip_dir/bin/vowp" --version)"
-          case "$got" in "vowp $VERSION"*) ;; *) echo "::error::bad wheel vowp version: $got"; exit 1 ;; esac
 
       - name: Generate SHA256SUMS over every release asset
         shell: bash
@@ -355,8 +355,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p homebrew
-          cp packaging/homebrew/vowp.rb homebrew/vowp.rb
-          sh packaging/homebrew/update.sh "$VERSION" release/SHA256SUMS homebrew/vowp.rb
+          cp packaging/homebrew/stackspirit.rb homebrew/stackspirit.rb
+          sh packaging/homebrew/update.sh "$VERSION" release/SHA256SUMS homebrew/stackspirit.rb
 
       - name: Upload release assets
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -369,7 +369,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: homebrew-formula
-          path: runtime/homebrew/vowp.rb
+          path: runtime/homebrew/stackspirit.rb
           if-no-files-found: error
 
   github-release:
@@ -550,7 +550,7 @@ jobs:
       - name: Set up uv
         uses: astral-sh/setup-uv@e92bafb6253dcd438e0484186d7669ea7a8ca1cc # v6.4.3
 
-      - name: npx smoke tests (stackspirit and vowp names, mcp initialize)
+      - name: npx smoke tests (stackspirit, mcp initialize)
         shell: bash
         run: |
           set -euo pipefail
@@ -561,12 +561,11 @@ jobs:
             case "$got" in "$EXPECT $VERSION"*) ;; *) echo "::error::unexpected output from $*: $got"; exit 1 ;; esac
           }
           EXPECT=stackspirit check npx -y "stackspirit@$VERSION" --version
-          EXPECT=vowp check npx -y -p "stackspirit@$VERSION" vowp --version
           reply="$(printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{}}}' | npx -y "stackspirit@$VERSION" mcp | head -n 1)"
           echo "mcp initialize: $reply"
           printf '%s' "$reply" | grep -q '"serverInfo"' || { echo "::error::mcp initialize returned no serverInfo"; exit 1; }
 
-      - name: uvx smoke tests (stackspirit and vowp names)
+      - name: uvx smoke tests (stackspirit)
         shell: bash
         run: |
           set -euo pipefail
@@ -574,6 +573,3 @@ jobs:
           got="$(retry uvx "stackspirit@$VERSION" --version)"
           echo "uvx stackspirit --version: $got"
           case "$got" in "stackspirit $VERSION"*) ;; *) echo "::error::unexpected uvx output: $got"; exit 1 ;; esac
-          got="$(retry uvx --from "stackspirit==$VERSION" vowp --version)"
-          echo "uvx vowp --version: $got"
-          case "$got" in "vowp $VERSION"*) ;; *) echo "::error::unexpected uvx output: $got"; exit 1 ;; esac

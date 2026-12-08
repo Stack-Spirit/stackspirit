@@ -3,10 +3,10 @@
 #![cfg(feature = "fixtures")]
 
 use spirit_core::fixtures::{
-    FixtureVowpClient, Scenario, capacity_report, engine_catalog, external_harnesses, fleet_inbox,
-    fleet_queue, fleet_status, gate_snapshot,
+    FixtureStackspiritClient, Scenario, capacity_report, engine_catalog, external_harnesses,
+    fleet_inbox, fleet_queue, fleet_status, gate_snapshot,
 };
-use spirit_core::vowp::VowpClient;
+use spirit_core::stackspirit::StackspiritClient;
 use spirit_core::wire::TargetMode;
 
 #[test]
@@ -48,7 +48,7 @@ fn gate_and_engine_fixtures_load() {
     let waiting = gate_snapshot(Scenario::GatePhase3Waiting).unwrap();
     assert!(matches!(
         waiting.local_orchestrator,
-        spirit_core::engine::LocalOrchestratorGate::WaitingForVowpPhase3 { .. }
+        spirit_core::engine::LocalOrchestratorGate::WaitingForStackspiritPhase3 { .. }
     ));
     assert!(!waiting.features.local_orchestrator_actions);
     assert!(!waiting.local_orchestrator_enabled());
@@ -77,7 +77,7 @@ fn gate_and_engine_fixtures_load() {
 
 #[tokio::test]
 async fn fixture_client_implements_the_contract() {
-    let client = FixtureVowpClient::new(Scenario::FreshSingle).unwrap();
+    let client = FixtureStackspiritClient::new(Scenario::FreshSingle).unwrap();
     assert_eq!(client.scenario(), Scenario::FreshSingle);
     let status = client.fleet_status().await.unwrap();
     assert_eq!(status.snapshot.projects[0].running.len(), 3);
@@ -95,7 +95,7 @@ async fn fixture_client_implements_the_contract() {
     assert!(target.is_override);
     client
         .job_action(
-            "vowp",
+            "stackspirit",
             "ss-1-core",
             spirit_core::wire::JobAction::Retry,
             None,

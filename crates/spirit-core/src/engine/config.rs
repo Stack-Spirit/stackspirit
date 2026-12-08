@@ -1,7 +1,7 @@
 //! Local-only persistence for the engine choice and selected model.
 //!
 //! The file never contains a provider key, a token, or a prompt. Selecting a model does
-//! not write anything to VOWP; this is the desktop's own configuration.
+//! not write anything to StackSpirit; this is the desktop's own configuration.
 
 use std::path::{Path, PathBuf};
 

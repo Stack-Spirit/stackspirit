@@ -1,9 +1,9 @@
 # Security model
 
-> **VOWP compatibility.** The security model is unchanged by the rename: `.vowp/`, the vault user and existing secrets keep their names, and `vowp` commands behave identically. See the [StackSpirit migration guide](guides/stackspirit-migration.md) and the [deprecation policy](deprecation-policy.md).
+> **StackSpirit compatibility.** The security model is unchanged by the rename: `.stackspirit/`, the vault user and existing secrets keep their names, and `stackspirit` commands behave identically. See the [StackSpirit migration guide](guides/stackspirit-migration.md) and the [deprecation policy](deprecation-policy.md).
 
-VOWP runs agents that edit code, execute commands and, through promotion, can change what is live. The
-security model is built around five limits: the home is the only writer, VOWP drives stock harnesses,
+StackSpirit runs agents that edit code, execute commands and, through promotion, can change what is live. The
+security model is built around five limits: the home is the only writer, StackSpirit drives stock harnesses,
 every job is confined to its own worktree and owned paths, secrets are named and injected only where
 configured, and any public or production action needs an explicit human approval by default.
 
@@ -21,13 +21,13 @@ policy is in [`SECURITY.md`](../SECURITY.md).
 
 Use GitHub's private vulnerability reporting for this repository:
 
-<https://github.com/syver777/vowp/security/advisories/new>
+<https://github.com/syver777/stackspirit/security/advisories/new>
 
 Do not open a public issue, discussion or pull request. Include the affected version or commit, the
 operating system, reproduction steps and the impact you expect. Do not include credentials or other
 secret values; refer to secrets by name only.
 
-VOWP is pre-release. Security fixes land on `main` and in the latest `0.2.x` pre-release; older
+StackSpirit is pre-release. Security fixes land on `main` and in the latest `0.2.x` pre-release; older
 pre-release builds are not supported.
 
 ## Assets and trust boundaries
@@ -35,32 +35,32 @@ pre-release builds are not supported.
 | Asset | Where it lives | Why it matters |
 |---|---|---|
 | Source code and production environments | Project checkouts, worktrees, deploy targets | An agent can change them. |
-| Prompts, tool output, file contents | Session logs, blobs, run mirrors under `~/.vowp` | They often contain sensitive code or data. |
-| The global and project databases | `~/.vowp/vowp.db`, `~/.vowp/projects/<name>/project.db` | Jobs, decisions, leases and the audit trail. |
+| Prompts, tool output, file contents | Session logs, blobs, run mirrors under `~/.stackspirit` | They often contain sensitive code or data. |
+| The global and project databases | `~/.stackspirit/stackspirit.db`, `~/.stackspirit/projects/<name>/project.db` | Jobs, decisions, leases and the audit trail. |
 | Provider spend | Harness accounts, the secret store, environment variables | A runaway loop costs money. |
-| Secret values | `~/.vowp/secrets/` (basic mode), `~/.vowp/secrets/encrypted/` plus `~/.vowp/secrets/age.key` (encrypted mode), `/home/vowp-vault/secrets/` (vault mode) or the service environment | They unlock providers and deploy targets. |
-| Harness logins | Claude Code/opencode's own storage | VOWP must never read or copy them. |
-| The control cache and tunnels | `~/.vowp-control/` | Snapshot content, spooled events and local forward records. |
-| App config and opencode pair links | `~/.vowp/orchestrators/<name>/` | They grant access to the session and its tools. |
-| Agent node key and surface tokens | `~/.vowp-agent/` on the node, plus the home's hashed `surface_tokens` rows | They authenticate one node and its paired surfaces. |
+| Secret values | `~/.stackspirit/secrets/` (basic mode), `~/.stackspirit/secrets/encrypted/` plus `~/.stackspirit/secrets/age.key` (encrypted mode), `/home/stackspirit-vault/secrets/` (vault mode) or the service environment | They unlock providers and deploy targets. |
+| Harness logins | Claude Code/opencode's own storage | StackSpirit must never read or copy them. |
+| The control cache and tunnels | `~/.stackspirit-control/` | Snapshot content, spooled events and local forward records. |
+| App config and opencode pair links | `~/.stackspirit/orchestrators/<name>/` | They grant access to the session and its tools. |
+| Agent node key and surface tokens | `~/.stackspirit-agent/` on the node, plus the home's hashed `surface_tokens` rows | They authenticate one node and its paired surfaces. |
 
 Trust boundaries:
 
 - The **user** trusts the home to run only the configured executors, within the configured
   directories, and to stop at a human approval before public actions.
 - The **home** is authoritative. A control machine and the apps and MCP instance on it never open a
-  VOWP database file; every VOWP write goes to the home (over SSH or through the home's MCP server).
-  On the home, the `stackspirit mcp` server is a `vowp` process: it reads and writes the home database
+  StackSpirit database file; every StackSpirit write goes to the home (over SSH or through the home's MCP server).
+  On the home, the `stackspirit mcp` server is a `stackspirit` process: it reads and writes the home database
   directly, and every write tool checks the session lease. The one exception on a control machine is
   its own snapshot cache, spool, surface state and tunnel table.
 - An **agent node** is trusted to run the harnesses the home assigns and to keep its own node key.
   A WSS reverse proxy is part of the home: it terminates TLS and can read the frames it forwards,
   including surface and lease tokens. The node-key challenge and the lease rules still decide
   authorization; the proxy is not a second identity.
-- VOWP **trusts the harness** to be the authenticated client it is; it does not implement a second
+- StackSpirit **trusts the harness** to be the authenticated client it is; it does not implement a second
   login or token flow. Harness logins stay under the harness's control.
-- VOWP **does not trust repository content or tool output**. A README, an issue body or a test fixture
-  can contain instructions aimed at an agent. Gates, ownership and approvals are the backstop; VOWP is
+- StackSpirit **does not trust repository content or tool output**. A README, an issue body or a test fixture
+  can contain instructions aimed at an agent. Gates, ownership and approvals are the backstop; StackSpirit is
   not a sandbox and does not claim to make an untrusted repository safe.
 - The **owner's SSH key** is the control boundary for a phone or laptop. Anyone with the key and the
   session lease can act as that surface.
@@ -70,17 +70,17 @@ Trust boundaries:
 | Rule | Enforcement |
 |---|---|
 | **One writer per session** | `sessions/<id>/log.jsonl` is appended only on the home, by the session service or the hidden `session ingest` path. `seq` has no gaps or duplicates; ingest is idempotent by event id. |
-| **The home is authoritative** | A control machine and the apps and MCP instance on it never write a VOWP DB file; their commands route to the home. On the home, the `stackspirit mcp` server reads and writes the home database directly, and every write tool checks the session lease. A control machine keeps only a snapshot cache, a spool and local surface/tunnel state. |
+| **The home is authoritative** | A control machine and the apps and MCP instance on it never write a StackSpirit DB file; their commands route to the home. On the home, the `stackspirit mcp` server reads and writes the home database directly, and every write tool checks the session lease. A control machine keeps only a snapshot cache, a spool and local surface/tunnel state. |
 | **No public listener** | The supervisor opens no public HTTP, SSE or API port. The opencode app host and the one-time secret paste page listen on loopback only, and a control machine reaches both through an SSH tunnel; the secret vector is one-time. Claude Remote Control opens no local port: it connects outbound to claude.ai from the home. The optional WSS ingress is a loopback WebSocket listener; only the owner's TLS reverse proxy is public. |
-| **Two daemon writes** | The loopback daemon serves every read without a token. `POST /api/v1/inbox/{id}/answer` and the local `POST /api/v1/sessions/{id}/switch` require `Authorization: Bearer <VOWP_API_TOKEN>`; a daemon started without the variable answers `503` and writes nothing. The token is read at startup, compared in constant time, never logged, echoed or put in a URL, and rotation is a daemon restart. |
-| **No credentials in configuration** | `vowp.toml` holds no token values; `env_pass` contains environment-variable **names**; `HarnessConfig` has no value fields. VOWP stores the values it manages in the secret store, and a listed `env_pass` name may also be forwarded from the process environment (see [Secrets](#secrets)). `vowp doctor` reports presence by name and never calls the network. This covers configuration and argv, not every stored byte: exact-value redaction covers every session event path (including a switch turn and the `session watch` importer), the snapshot, the supervisor log, command-gate evidence and ledger rows. A transformed or encoded copy is not caught (see [Redaction](#redaction)). The app service password is read only by the explicit local endpoint command (see [Endpoint discovery](#endpoint-discovery)); it never enters a card, `snapshot.json`, `fleet status`, `orchestrator ls`, a log or an error. |
-| **Stock binaries only** | Adapters spawn `claude`, `opencode` or a configured CLI exactly as a user would. No client spoofing, no "sign in with Claude" inside VOWP, no token forwarding. The optional `session watch` importer reads transcript JSONL read-only; it does not read auth files. |
-| **cwd allow-list** | Before a run, the session layer checks that the working directory is inside the job worktree, the project path, the worktree root, `[node].cwd_allow` or the VOWP-owned orchestrator root `<VOWP_HOME>/orchestrators/<name>/`. Anything else, including paths elsewhere under `VOWP_HOME`, is refused. |
+| **Two daemon writes** | The loopback daemon serves every read without a token. `POST /api/v1/inbox/{id}/answer` and the local `POST /api/v1/sessions/{id}/switch` require `Authorization: Bearer <STACKSPIRIT_API_TOKEN>`; a daemon started without the variable answers `503` and writes nothing. The token is read at startup, compared in constant time, never logged, echoed or put in a URL, and rotation is a daemon restart. |
+| **No credentials in configuration** | `stackspirit.toml` holds no token values; `env_pass` contains environment-variable **names**; `HarnessConfig` has no value fields. StackSpirit stores the values it manages in the secret store, and a listed `env_pass` name may also be forwarded from the process environment (see [Secrets](#secrets)). `stackspirit doctor` reports presence by name and never calls the network. This covers configuration and argv, not every stored byte: exact-value redaction covers every session event path (including a switch turn and the `session watch` importer), the snapshot, the supervisor log, command-gate evidence and ledger rows. A transformed or encoded copy is not caught (see [Redaction](#redaction)). The app service password is read only by the explicit local endpoint command (see [Endpoint discovery](#endpoint-discovery)); it never enters a card, `snapshot.json`, `fleet status`, `orchestrator ls`, a log or an error. |
+| **Stock binaries only** | Adapters spawn `claude`, `opencode` or a configured CLI exactly as a user would. No client spoofing, no "sign in with Claude" inside StackSpirit, no token forwarding. The optional `session watch` importer reads transcript JSONL read-only; it does not read auth files. |
+| **cwd allow-list** | Before a run, the session layer checks that the working directory is inside the job worktree, the project path, the worktree root, `[node].cwd_allow` or the StackSpirit-owned orchestrator root `<STACKSPIRIT_HOME>/orchestrators/<name>/`. Anything else, including paths elsewhere under `STACKSPIRIT_HOME`, is refused. |
 | **Worktree isolation** | One worktree per job on branch `job/<id>`. The `owns_respected` gate checks the diff and uncommitted files against the job's globs; dispatch-time locks prevent overlapping owners from running together. |
 | **One active surface** | A lease row exists at most once per session. A surface without the current token can read in follow mode; every write is refused. A stale lease (60 s without heartbeat) is swept. Takeover drains the old turn, writes a capsule and cuts the old surface off. |
 | **MCP writes check the lease** | Every `stackspirit mcp` write tool calls `surface::check_lease` with the token from the app's project-local token file. A moved session's old app gets the read-only notice; read tools keep working. |
-| **Project-local app config** | `stackspirit orchestrator new` writes only under `~/.vowp/orchestrators/<name>/`, never the user's global app config. The opencode pair link is single-use, expires, and is treated as a secret. |
-| **tmux safety** | Only tagged `vowp-` windows are touched. Every window is a read-only view. There is no respawn or keystroke API; `capture-pane` is display-only and never drives a decision. |
+| **Project-local app config** | `stackspirit orchestrator new` writes only under `~/.stackspirit/orchestrators/<name>/`, never the user's global app config. The opencode pair link is single-use, expires, and is treated as a secret. |
+| **tmux safety** | Only tagged `stackspirit-` windows are touched. Every window is a read-only view. There is no respawn or keystroke API; `capture-pane` is display-only and never drives a decision. |
 | **Guarded promotion** | Guards → serving bank → diff → approval → deploy → probe → rollback record. A refusal is staged, never retried with a weakened check. |
 | **Nothing public without a human** | Publishing, deploying, visibility changes, releases and new accounts require an approval inbox item answered by a human, unless the environment is explicitly configured with `approval = "policy"` and the operator passes `--yes`. |
 | **Secret scan** | The `secret_scan` gate is in the default gate set for code jobs and also runs on the merge queue's rebased tree before a push. A hit blocks the push and stores only the file, line and rule name. |
@@ -89,32 +89,32 @@ Trust boundaries:
 
 ## Secrets
 
-VOWP refers to secrets by **name** only. That applies to configuration, reports, logs, test fixtures,
+StackSpirit refers to secrets by **name** only. That applies to configuration, reports, logs, test fixtures,
 error messages, commands and the setup plan.
 
 ### Modes and storage
 
 | Mode | When | Storage | Owner |
 |---|---|---|---|
-| **vault user** | The `vowp-vault` Unix user and the helper exist, and one sudoers line lets the runtime user run the helper as `vowp-vault`. | `/home/vowp-vault/secrets/<NAME>`, mode 0600. | `vowp-vault` |
-| **basic** | No sudo or no vault user (common on a VPS the owner does not administer as root). | `~/.vowp/secrets/<NAME>`, mode 0600. | the runtime user (`vowp` or the SSH user) |
-| **encrypted** | The owner opts in with `stackspirit secret upgrade --encrypted`. | `~/.vowp/secrets/encrypted/<NAME>`, age ciphertext, mode 0600; identity in `~/.vowp/secrets/age.key`, mode 0600. | the runtime user |
+| **vault user** | The `stackspirit-vault` Unix user and the helper exist, and one sudoers line lets the runtime user run the helper as `stackspirit-vault`. | `/home/stackspirit-vault/secrets/<NAME>`, mode 0600. | `stackspirit-vault` |
+| **basic** | No sudo or no vault user (common on a VPS the owner does not administer as root). | `~/.stackspirit/secrets/<NAME>`, mode 0600. | the runtime user (`stackspirit` or the SSH user) |
+| **encrypted** | The owner opts in with `stackspirit secret upgrade --encrypted`. | `~/.stackspirit/secrets/encrypted/<NAME>`, age ciphertext, mode 0600; identity in `~/.stackspirit/secrets/age.key`, mode 0600. | the runtime user |
 
-`~/.vowp/secrets/mode` contains `vault`, `basic` or `encrypted` (0600); an absent file means basic
+`~/.stackspirit/secrets/mode` contains `vault`, `basic` or `encrypted` (0600); an absent file means basic
 mode, so the no-sudo path writes no marker. `stackspirit secret upgrade` prints the one sudo command that
-creates the vault user and moves the files; without sudo, VOWP stays in basic mode.
+creates the vault user and moves the files; without sudo, StackSpirit stays in basic mode.
 `stackspirit secret upgrade --encrypted` encrypts every basic value before it removes any plaintext copy
 and writes the mode file last. It refuses vault-user mode and is idempotent when already encrypted;
 `SecretInfo` metadata (`last4`, timestamps) is preserved. The encrypted backend is the age keyfile
 only; `systemd-creds` is not implemented in this tree.
 
 **Basic mode does not separate the value from the agent's user.** The secret file is mode 0600 but
-owned by the runtime user (`vowp` or the SSH user), and the harness is spawned as that same user, so
-the harness can read `~/.vowp/secrets/<NAME>` if it tries. **Vault mode keeps the files out of the
-runtime user's direct readable tree:** they live under `vowp-vault` at mode 0600. It is not
+owned by the runtime user (`stackspirit` or the SSH user), and the harness is spawned as that same user, so
+the harness can read `~/.stackspirit/secrets/<NAME>` if it tries. **Vault mode keeps the files out of the
+runtime user's direct readable tree:** they live under `stackspirit-vault` at mode 0600. It is not
 isolation from code that can invoke the helper: the sudoers rule lets the runtime user run the
-helper as `vowp-vault` with no argument restriction, and the helper can read or write any stored
-name and run the caller's command as `vowp-vault`. Treat the helper as the trust boundary, not the
+helper as `stackspirit-vault` with no argument restriction, and the helper can read or write any stored
+name and run the caller's command as `stackspirit-vault`. Treat the helper as the trust boundary, not the
 Unix user alone. **Encrypted mode protects a copy of the home that does not include the key**: a
 stolen disk, a copied ciphertext directory, or a backup without `age.key`. It is not protection
 from code running as the same user, which can read the mode-0600 key and decrypt every value. There
@@ -172,7 +172,7 @@ link. The commands open no SSH connection, listener, tunnel or browser.
 
 ### Injection
 
-- A harness run's `env_pass` is a list of **names**. VOWP resolves each name from the secret store
+- A harness run's `env_pass` is a list of **names**. StackSpirit resolves each name from the secret store
   when a value is set there, and otherwise forwards it from the process environment of the machine
   running the turn; the home session service and the remote `__exec` path both do this. A name that
   cannot be resolved is a warning on the home path and an error on a remote surface. Promotion
@@ -183,14 +183,14 @@ link. The commands open no SSH connection, listener, tunnel or browser.
   names the variable and aborts the operation before a command runs; harness `env_pass` keeps its
   warn-and-skip behaviour.
 - `__vault-exec` is the hidden read/inject helper: `__vault-exec --env NAME -- <cmd…>` reads the
-  named file (decrypting it in encrypted mode) and execs `<cmd…>` as `vowp-vault` with that one
+  named file (decrypting it in encrypted mode) and execs `<cmd…>` as `stackspirit-vault` with that one
   variable set. It is not limited to
   `env_pass` names: any stored name works, and the command runs with the vault user's access. The
   sudoers rule permits the runtime user to invoke the helper with no argument restriction, so the
   helper is the trust boundary; a harness that can call it can reach every stored secret, not only
   the names it was given.
 - In vault mode the same helper is the only write path: `__vault-admin set <NAME>` reads the value
-  from stdin (never argv), validates the name and writes the file as `vowp-vault`; `rm <NAME>`
+  from stdin (never argv), validates the name and writes the file as `stackspirit-vault`; `rm <NAME>`
   unlinks it. The sudoers rule names the helper binary, not fixed subcommands, and places no
   argument restriction on it; the helper's own parser chooses set/rm/probe/exec.
 - In basic mode the helper is a plain exec with the same argv; the value is protected only by the
@@ -231,13 +231,13 @@ repository.
 **Any agent that can run arbitrary code inside a process that holds a secret can print it.** In vault
 mode the files are outside the runtime user's direct readable tree, but the helper is a broad trust
 boundary: the sudoers rule has no argument restriction, `__vault-exec` can read any stored name, and
-it runs the caller's command as `vowp-vault`. `env_pass` is not an allow-list for the helper. In
-basic mode VOWP does not separate them: the secret file is owned by the same user
-as the harness, so a harness that reads `~/.vowp/secrets/<NAME>` can recover the value. Encrypted
+it runs the caller's command as `stackspirit-vault`. `env_pass` is not an allow-list for the helper. In
+basic mode StackSpirit does not separate them: the secret file is owned by the same user
+as the harness, so a harness that reads `~/.stackspirit/secrets/<NAME>` can recover the value. Encrypted
 mode raises the cost of an offline copy, but the key is a mode-0600 file owned by the same runtime
 user, so code running as that user can decrypt every value; there is no key rotation or recovery
 path. Basic and vault-user mode do not encrypt the store at rest. No mode can make a secret
-unreadable to code that is given it. VOWP
+unreadable to code that is given it. StackSpirit
 keeps values out of configuration and git, and redacts exact injected values on every session event
 path, in the snapshot, in capsules, in the supervisor log, in command-gate evidence and ledger rows,
 and in the finished report and run mirror. It does **not** keep them out of every database row or
@@ -250,7 +250,7 @@ Also be explicit about the edges:
 - Redaction matches the **exact** injected values. It does not catch a value the agent obtains another
   way, a transformed or encoded copy, or a value in a prompt the owner typed into the conversation.
 - `secret_scan` covers the named patterns below. A custom or unusual credential can still pass.
-- Harness logins (`~/.claude`, opencode credentials) stay under the harness's own control. VOWP does
+- Harness logins (`~/.claude`, opencode credentials) stay under the harness's own control. StackSpirit does
   not read or copy them, and their security is the harness's.
 - A secret pasted into chat is already in the model provider's transcript. If that happens, rotate it
   and use the hidden prompt or the one-time page.
@@ -276,20 +276,20 @@ temporary directory and a fake value.
 
 ## The daemon write token
 
-The v0.3 loopback daemon (`vowp-daemon`) is read-only by default: every `GET` is token-free and
+The v0.3 loopback daemon (`stackspirit-daemon`) is read-only by default: every `GET` is token-free and
 served from `Store::open_read_only`. The two exceptions are
 `POST /api/v1/inbox/{id}/answer` and the local `POST /api/v1/sessions/{id}/switch`. Both are
 gated by one bearer token, not by a user account.
 
-- **Where the value lives.** The daemon reads `VOWP_API_TOKEN` from its own environment at
-  startup. The value is not in `vowp.toml`, not in a token file and not in a URL. A missing or
+- **Where the value lives.** The daemon reads `STACKSPIRIT_API_TOKEN` from its own environment at
+  startup. The value is not in `stackspirit.toml`, not in a token file and not in a URL. A missing or
   empty value disables writes: the route answers `503` and writes nothing. There is no
   placeholder mode that accepts an unauthenticated write.
 - **Transport.** The request carries `Authorization: Bearer <token>`. A missing or wrong value
   is `401` with `WWW-Authenticate: Bearer`. The comparison is constant-time and the configured
   value is never logged, echoed or returned. The handlers check the token before they parse the
   body or load the row, so an unauthorized request cannot probe item or session ids or states.
-- **Rotation.** Restart the daemon with a new `VOWP_API_TOKEN`. There is no token file, rotation
+- **Rotation.** Restart the daemon with a new `STACKSPIRIT_API_TOKEN`. There is no token file, rotation
   service, multi-user account or per-user permission. The page keeps the value in
   `sessionStorage`; a `401` clears it and shows the unlock panel again.
 - **Scope.** Both writes call `Store::open_writable`, which opens the existing home without
@@ -316,7 +316,7 @@ credential without a new design.
 
 ## Session logs and the control cache are sensitive
 
-`~/.vowp` and `~/.vowp-control` are node state, never committed. They can contain:
+`~/.stackspirit` and `~/.stackspirit-control` are node state, never committed. They can contain:
 
 - the prompts you typed and the model's replies;
 - tool output, including file contents, diffs and command output;
@@ -329,7 +329,7 @@ Treat both directories like a work journal: back them up if you need them, restr
 user account, and never paste raw logs into a public issue. `stackspirit backup` includes the session content
 but not secrets; the control cache is disposable and is not part of a home backup.
 
-VOWP does not encrypt `~/.vowp` or `~/.vowp-control` at rest, except for the secret values stored in
+StackSpirit does not encrypt `~/.stackspirit` or `~/.stackspirit-control` at rest, except for the secret values stored in
 encrypted mode. Session logs, databases, capsules, reports, the mode metadata and the age key remain
 plaintext. Disk encryption and account permissions are your responsibility.
 
@@ -341,8 +341,8 @@ plaintext. Disk encryption and account permissions are your responsibility.
   and uncommitted paths, so a file written but not committed is still a violation.
 - **No `sudo` for workers.** The framework's agent permissions deny `sudo` and `git push` to workers;
   the supervisor itself runs as the user and does not install system packages. The vault helper is
-  the one broad exception: the sudoers rule lets the runtime user run it as `vowp-vault` with no
-  argument restriction, so it can read or write any stored secret and run commands as `vowp-vault`.
+  the one broad exception: the sudoers rule lets the runtime user run it as `stackspirit-vault` with no
+  argument restriction, so it can read or write any stored secret and run commands as `stackspirit-vault`.
   Treat the helper as a trust boundary, not a narrow one.
 - **Timeouts and process groups.** Command gates have timeouts and kill the process group, not just the
   immediate child, so a shell cannot leave an orphan running; harness runs are stopped through the
@@ -353,8 +353,8 @@ plaintext. Disk encryption and account permissions are your responsibility.
   lifecycle actions, not capacity decisions.
 - **No real home/network in tests.** The test suite uses temp directories, a private tmux socket **and**
   a private `TMUX_TMPDIR`, fake harness scripts and recorded fixtures. Running `cargo test` is safe
-  with a live tmux server: the tests remove `TMUX`, pass a private `-L` socket (`vowp-<hash>` derived
-  from the home in CLI tests, `vowp-test-…` in the tmux crate) and assert the resolved socket is not
+  with a live tmux server: the tests remove `TMUX`, pass a private `-L` socket (`stackspirit-<hash>` derived
+  from the home in CLI tests, `stackspirit-test-…` in the tmux crate) and assert the resolved socket is not
   the default one.
 
 ## Apps, MCP and leases
@@ -364,16 +364,16 @@ plaintext. Disk encryption and account permissions are your responsibility.
   SSH. No public port is opened. The opencode pair link is single-use and expires in five minutes;
   treat it as a secret. Claude Remote Control also runs on the home, but it opens no local port: the
   `claude remote-control` process connects outbound to claude.ai, and the desktop joins at
-  `https://claude.ai/code` or the phone in the Claude mobile app. No VOWP tunnel or pair link is
+  `https://claude.ai/code` or the phone in the Claude mobile app. No StackSpirit tunnel or pair link is
   involved.
 - `stackspirit orchestrator new` writes only the orchestrator's project-local config under
-  `~/.vowp/orchestrators/<name>/`: `opencode.json` or `.mcp.json`, `AGENTS.md`, `orchestrator.json`,
+  `~/.stackspirit/orchestrators/<name>/`: `opencode.json` or `.mcp.json`, `AGENTS.md`, `orchestrator.json`,
   the lease token, host state, the transcript cursor (`mirror.json`), the keeper log
   (`keeper.log`) and the keeper pid (`keeper.pid`). It does not edit the user's global app config.
 - `stackspirit mcp` is a stdio server. Every write tool reads the token file and checks the session lease; a
   stale token cannot write. The actor is recorded as `session:<id>/surface:<surface-id>`.
-- The old surface of a takeover is not closed by VOWP (it cannot close another vendor's window). Its
-  VOWP write tools refuse with the takeover notice; its reads continue.
+- The old surface of a takeover is not closed by StackSpirit (it cannot close another vendor's window). Its
+  StackSpirit write tools refuse with the takeover notice; its reads continue.
 - The opencode build may report an MCP server as connected without exposing its tools to the model.
   Configuration is not proof of tool availability; `stackspirit chat` and Claude Code are the proven tool
   paths. Do not treat "connected" as a security control.
@@ -382,21 +382,21 @@ plaintext. Disk encryption and account permissions are your responsibility.
 
 The window manager is deliberately narrow:
 
-- VOWP uses its **own private tmux server**, not your default server. The socket name is derived from
-  the home (`vowp-<hash>`) and every internal command runs with `-L <socket>` and
+- StackSpirit uses its **own private tmux server**, not your default server. The socket name is derived from
+  the home (`stackspirit-<hash>`) and every internal command runs with `-L <socket>` and
   `TMUX_TMPDIR=<home>/tmux`. A command with no private socket, or with the literal socket `default`,
   is refused before tmux is spawned.
 - `stackspirit attach` execs its tmux client through
-  `env -u TMUX -u TMUX_PANE TMUX_TMPDIR=<home>/tmux`, so it reaches the private server even when VOWP
+  `env -u TMUX -u TMUX_PANE TMUX_TMPDIR=<home>/tmux`, so it reaches the private server even when StackSpirit
   was started from inside your own tmux session.
 - At `stackspirit up` the socket and the tmux server pid are recorded in `<home>/tmux-server`.
   `stackspirit down --kill-windows`, `kill_session` and `kill_window` refuse when the recorded socket or pid
-  does not match the live server, so a server VOWP did not create is never cleaned up.
-- It creates or attaches only the `vowp-home` and `vowp-<project>` sessions and tagged windows.
+  does not match the live server, so a server StackSpirit did not create is never cleaned up.
+- It creates or attaches only the `stackspirit-home` and `stackspirit-<project>` sessions and tagged windows.
 - It never kills untagged windows, never respawns a pane and never sends keystrokes. There is no
   `kill-server` command in the product path; only explicit private-socket test guards and the
-  `hello-vowp` script's own private cleanup may stop a server they created.
-- A job window runs `vowp __window job <id>`, which is a read-only follower of the session log. The
+  `hello-stackspirit` script's own private cleanup may stop a server they created.
+- A job window runs `stackspirit __window job <id>`, which is a read-only follower of the session log. The
   harness runs headless; the window is not a control channel.
 - `capture-pane` is for display only. Decisions come from the log and the database, never from screen
   text.
@@ -410,16 +410,16 @@ server when the named directory does not exist.
 
 - A control machine needs key-only SSH to the home. `BatchMode=yes` means a missing key fails instead
   of prompting; a failed key check is a stop, not a reason to enable passwords.
-- `stackspirit control init` writes `~/.vowp-control/control.json` (0600) with the home target and the absolute
+- `stackspirit control init` writes `~/.stackspirit-control/control.json` (0600) with the home target and the absolute
   remote home. A control machine installs no supervisor and opens no database.
 - `stackspirit tunnel open` spawns `ssh -N -o BatchMode=yes -o ExitOnForwardFailure=yes -o
   ServerAliveInterval=15 -L 127.0.0.1:<local>:<host>:<remote>` in its own process group and records
-  the pid in `~/.vowp-control/tunnels.json` (0600). Tunnels are local to the machine that uses them;
+  the pid in `~/.stackspirit-control/tunnels.json` (0600). Tunnels are local to the machine that uses them;
   the home refuses `stackspirit tunnel`.
 - `--node` re-executes a command over SSH with `BatchMode=yes` and a connect timeout. It does not open
   a port or send a token. Arguments are single-quote escaped into one remote command string; no
   argument is interpolated unquoted.
-- The remote account needs its own harness logins and its own provider environment. VOWP does not copy
+- The remote account needs its own harness logins and its own provider environment. StackSpirit does not copy
   them.
 - A session moves between machines as a checksummed bundle, not as a live connection. The origin is
   never modified by an import.
@@ -436,11 +436,11 @@ home still owns the databases, the session log and the merge queue. The operator
 
 WSS is optional. The home binds a loopback WebSocket listener (`[ingress.wss]` in the node
 config), and an owner-managed TLS reverse proxy exposes exactly one route, `/agent/v1`, on the
-public port. VOWP never terminates TLS, never runs ACME, never stores a proxy key and never binds
+public port. StackSpirit never terminates TLS, never runs ACME, never stores a proxy key and never binds
 a non-loopback address.
 
 - **One route, one protocol.** The listener answers `404` for every path but `/agent/v1`, `426`
-  for a non-upgrade `GET`, and `400` for a missing or different `vowp-agent/1` subprotocol. One
+  for a non-upgrade `GET`, and `400` for a missing or different `stackspirit-agent/1` subprotocol. One
   WebSocket text message carries exactly one JSON `AgentFrame`; binary messages, compression and
   query-string credentials are refused. A frame over the configured cap closes the connection.
 - **Same application authentication.** The node-key challenge, the nonce, the connection id,
@@ -462,22 +462,22 @@ a non-loopback address.
   surface tokens and revoke the node.
 - **No secret in the URL or a header.** The `wss://` parser refuses a query, fragment, user-info,
   `ws://` and any path but `/agent/v1`. The node key, code and surface token are not carried in a
-  URL, cookie or trusted header, and VOWP logs no token, code, signature or path map.
+  URL, cookie or trusted header, and StackSpirit logs no token, code, signature or path map.
 
 Named tests: `wss_carries_the_same_frames_as_stdio`,
 `wss_rejects_a_replayed_nonce_and_a_bad_signature`,
 `wss_refuses_a_changed_fingerprint_without_confirmation`,
 `wss_listener_refuses_a_non_loopback_bind` and `wss_route_refuses_every_path_but_agent_v1` in
-[`crates/vowp-agent/tests/transport.rs`](../crates/vowp-agent/tests/transport.rs); the route
+[`crates/stackspirit-agent/tests/transport.rs`](../crates/stackspirit-agent/tests/transport.rs); the route
 policy is also asserted in
-[`crates/vowp-agent/src/wss.rs`](../crates/vowp-agent/src/wss.rs).
+[`crates/stackspirit-agent/src/wss.rs`](../crates/stackspirit-agent/src/wss.rs).
 
 ### Service files
 
 `stackspirit agent service install` writes exactly one user-owned unit: a launchd `LaunchAgent` at
-`~/Library/LaunchAgents/dev.vowp.agent.plist` or a systemd user unit under
-`$XDG_CONFIG_HOME/systemd/user/vowp-agent.service` (else `~/.config/systemd/user/`). The file is
-0600. It contains the binary path, `agent run --foreground --service`, `VOWP_AGENT_HOME` and the
+`~/Library/LaunchAgents/dev.stackspirit.agent.plist` or a systemd user unit under
+`$XDG_CONFIG_HOME/systemd/user/stackspirit-agent.service` (else `~/.config/systemd/user/`). The file is
+0600. It contains the binary path, `agent run --foreground --service`, `STACKSPIRIT_AGENT_HOME` and the
 installing shell's `PATH` — no token, code, node key, provider value or absolute project path.
 The node key and surface tokens are read from the 0700 state directory at run time.
 
@@ -486,7 +486,7 @@ The node key and surface tokens are read from the 0700 state directory at run ti
   is written.
 - `install` writes nothing and calls no manager with `--print`; without `--now` it writes the
   file but calls no manager. A foreign file at the unit path is exit 4 unless `--force`.
-- `uninstall --yes` stops the unit and removes only a file carrying the VOWP marker; the state
+- `uninstall --yes` stops the unit and removes only a file carrying the StackSpirit marker; the state
   directory, node key and every token stay.
 - SIGTERM drains the spool and releases surface leases before exit 0. The launchd `run` marker is
   0600 and is removed only after `Revoked` or `Superseded`; the systemd unit uses
@@ -499,14 +499,14 @@ Named tests: `agent_service_install_writes_the_systemd_user_unit_under_a_temp_xd
 `agent_service_drain_flushes_the_spool_and_releases_the_lease`,
 `agent_service_refuses_a_foreign_owner_or_loose_state_dir` and
 `agent_refuses_to_run_as_root` in
-[`crates/vowp-agent/tests/service.rs`](../crates/vowp-agent/tests/service.rs); the state checks
-are in [`crates/vowp-agent/src/isolation.rs`](../crates/vowp-agent/src/isolation.rs).
+[`crates/stackspirit-agent/tests/service.rs`](../crates/stackspirit-agent/tests/service.rs); the state checks
+are in [`crates/stackspirit-agent/src/isolation.rs`](../crates/stackspirit-agent/src/isolation.rs).
 
 ### Separate-user limits
 
 A dedicated **standard** user is a supported way to run the agent. The account owns its node key,
 state directory, project clone, worktrees and harness login; the owner's account keeps the home
-SSH key, the home checkout and the home secrets. VOWP never calls `sudo`, changes uid or writes
+SSH key, the home checkout and the home secrets. StackSpirit never calls `sudo`, changes uid or writes
 another user's home; the owner runs `sudo -iu <user>` to enroll and install the service as that
 user.
 
@@ -523,11 +523,11 @@ not run as root or install a system-wide unit or a root `LaunchDaemon`.
 marker, the local surface states and copied login material. It reports file **names** only
 (`.ssh`, `.claude`, `.env`, `.git-credentials`, `auth.json`) and never reads their contents.
 Named test: `agent_doctor_reports_warnings_by_name_only` in
-[`crates/vowp-cli/tests/doctor.rs`](../crates/vowp-cli/tests/doctor.rs).
+[`crates/stackspirit-cli/tests/doctor.rs`](../crates/stackspirit-cli/tests/doctor.rs).
 
 ### Rotation storage
 
-A surface token is a `vowp_surf_` secret with a 30-day life. The home's `surface_tokens` rows hold
+A surface token is a `stackspirit_surf_` secret with a 30-day life. The home's `surface_tokens` rows hold
 only the SHA-256 hash, the 12-character display prefix, the scopes, the timestamps and the
 revocation time — never the token. `stackspirit surface rotate` prints the prefix and the two expiries,
 never the token; `stackspirit surface ls` and `agent status` print the prefix and expiry, never the token
@@ -555,18 +555,18 @@ Named tests:
 - `surface_rotate_writes_one_ledger_note_without_the_token`,
   `surface_rotate_wait_returns_when_the_frame_is_drained` and
   `surface_ls_prints_the_prefix_and_expiry_but_never_the_token` in
-  [`crates/vowp-core/tests/agent.rs`](../crates/vowp-core/tests/agent.rs).
+  [`crates/stackspirit-core/tests/agent.rs`](../crates/stackspirit-core/tests/agent.rs).
 - `surface_token_rotation_keeps_the_old_token_for_the_overlap` and
   `surface_rotate_grace_extends_the_old_token_but_never_past_the_cap` in the
   `agent::pair::tests` unit tests at
-  [`crates/vowp-core/src/agent/pair.rs`](../crates/vowp-core/src/agent/pair.rs).
+  [`crates/stackspirit-core/src/agent/pair.rs`](../crates/stackspirit-core/src/agent/pair.rs).
 - `surface_rotate_never_prints_the_token` in the `cmd::surface::tests` unit tests at
-  [`crates/vowp-cli/src/cmd/surface.rs`](../crates/vowp-cli/src/cmd/surface.rs).
+  [`crates/stackspirit-cli/src/cmd/surface.rs`](../crates/stackspirit-cli/src/cmd/surface.rs).
 - `surface_pair_replace_revokes_the_old_surface_and_clears_the_stale_frame` in
-  [`crates/vowp-cli/tests/agent.rs`](../crates/vowp-cli/tests/agent.rs).
+  [`crates/stackspirit-cli/tests/agent.rs`](../crates/stackspirit-cli/tests/agent.rs).
 - `agent_revoked_surface_deletes_its_token` and
   `agent_marks_a_refused_surface_needs_pair_and_stops_retrying` in
-  [`crates/vowp-agent/tests/surface_pair.rs`](../crates/vowp-agent/tests/surface_pair.rs).
+  [`crates/stackspirit-agent/tests/surface_pair.rs`](../crates/stackspirit-agent/tests/surface_pair.rs).
 
 ### Bundle verification
 
@@ -579,7 +579,7 @@ base commit. The home verifies in this order before anything enters the project 
 2. Run `git bundle verify` in the project repository, which must already have the base commit.
    `git bundle list-heads` must name exactly `refs/heads/job/<id>` at the reported head; any other
    ref, tag or head is `bundle_rejected`.
-3. Fetch only `refs/heads/job/<id>:refs/vowp/jobs/<id>` into a private staging bare repository.
+3. Fetch only `refs/heads/job/<id>:refs/stackspirit/jobs/<id>` into a private staging bare repository.
    Check that the fetched head equals the reported head and descends from the assigned base. A
    mismatch is `bundle_rejected`; nothing is merged and nothing enters the project repository.
 4. Only after step 3 passes, import the verified head object into the project repository as the
@@ -588,7 +588,7 @@ base commit. The home verifies in this order before anything enters the project 
 
 A failure in steps 1–3 leaves no project ref and no staging file after settle; a transfer failure
 is `bundle_failed`, a content or ref failure is `bundle_rejected`. A bundle that passes step 4 and
-then fails a gate leaves both the inspection `refs/vowp/jobs/<id>` and the local `job/<id>`
+then fails a gate leaves both the inspection `refs/stackspirit/jobs/<id>` and the local `job/<id>`
 branch in place; the branch stays for inspection, only the staging worktree is removed and
 nothing merges. A bundle cannot add a ref outside the job, a tag, a hook or a worktree file, and
 verification does not run repository code. The staging file and staging repository are removed
@@ -601,7 +601,7 @@ Named tests: `bundle_result_is_verified_by_size_sha256_and_bundle_verify`,
 `bundle_result_resumes_after_a_disconnect`,
 `offloaded_run_returns_a_bundle_without_push_access` and
 `bundle_result_manifest_and_run_row_carry_no_absolute_path_or_secret` in
-[`crates/vowp-core/tests/offload_result.rs`](../crates/vowp-core/tests/offload_result.rs).
+[`crates/stackspirit-core/tests/offload_result.rs`](../crates/stackspirit-core/tests/offload_result.rs).
 
 ### Status, ledger and manifest redaction
 
@@ -624,7 +624,7 @@ Named tests: `bundle_result_is_verified_by_size_sha256_and_bundle_verify`,
   committed into a bundle. A transformed or encoded copy is not caught.
 
 Named test: `bundle_result_manifest_and_run_row_carry_no_absolute_path_or_secret` in
-[`crates/vowp-core/tests/offload_result.rs`](../crates/vowp-core/tests/offload_result.rs).
+[`crates/stackspirit-core/tests/offload_result.rs`](../crates/stackspirit-core/tests/offload_result.rs).
 
 ## Promotion guardrails
 
@@ -634,7 +634,7 @@ Named test: `bundle_result_manifest_and_run_row_carry_no_absolute_path_or_secret
 - Approval is a human inbox item by default. `--yes` is honoured only for `approval = "policy"`; it
   never bypasses a human approval.
 - Deploy and probe must both pass. A probe failure records `failed` and keeps the rollback available.
-- Every terminal state appends a line to `~/.vowp/releases.log` with the rollback command.
+- Every terminal state appends a line to `~/.stackspirit/releases.log` with the rollback command.
 
 ## Lifecycle and backup
 
@@ -650,17 +650,17 @@ Named test: `bundle_result_manifest_and_run_row_carry_no_absolute_path_or_secret
   place; a corrupt backup leaves the target untouched.
 - A control machine's snapshot cache and spool are disposable and never backed up by the home.
 
-## What VOWP does not protect against
+## What StackSpirit does not protect against
 
 Be explicit about the limits:
 
 - **A malicious repository.** An agent may follow instructions embedded in code, comments, issues or
-  tool output. VOWP's gates catch unowned files, failing checks and obvious secrets; they do not stop a
+  tool output. StackSpirit's gates catch unowned files, failing checks and obvious secrets; they do not stop a
   determined prompt-injection attack that stays inside its owned paths and passes its tests. Review
-  briefs and run VOWP on repositories you trust.
-- **A compromised harness or provider.** VOWP drives the official binary; if that binary or the model
-  provider is compromised, VOWP cannot make it safe.
-- **A malicious local user or a stolen control machine.** VOWP stores state in the home directory with
+  briefs and run StackSpirit on repositories you trust.
+- **A compromised harness or provider.** StackSpirit drives the official binary; if that binary or the model
+  provider is compromised, StackSpirit cannot make it safe.
+- **A malicious local user or a stolen control machine.** StackSpirit stores state in the home directory with
   the user's permissions and trusts the SSH key. It is not a multi-tenant sandbox. A stolen laptop or
   phone with the key and a live lease can act as that surface.
 - **All secret formats or all leaks.** The scan covers the named rules; redaction covers exact injected
@@ -673,16 +673,16 @@ Be explicit about the limits:
   Control connects outbound to claude.ai, and the harnesses it starts make their own provider calls.
   Restrict egress at the OS or network level if that matters to you.
 - **The VPS provider.** The owner is responsible for the server, its disk, its snapshots and its
-  billing. VOWP does not take provider-level backups.
+  billing. StackSpirit does not take provider-level backups.
 
 ## Hardening checklist
 
 - [ ] Run the home as a dedicated non-root user with access only to the projects it needs.
 - [ ] Use key-only SSH in batch mode; disable password authentication once keys work.
-- [ ] Keep `~/.vowp` and `~/.vowp-control` out of shared backups and out of any repository.
+- [ ] Keep `~/.stackspirit` and `~/.stackspirit-control` out of shared backups and out of any repository.
 - [ ] Open no public port. Reach the opencode app host and the secret page through `stackspirit tunnel` only;
       Claude Remote Control uses an outbound connection to claude.ai and no tunnel.
-- [ ] Put provider values in the secret store or the service environment; never in `vowp.toml`, a
+- [ ] Put provider values in the secret store or the service environment; never in `stackspirit.toml`, a
       command argument or a chat.
 - [ ] Prefer vault mode; if you use basic mode, accept that the runtime user owns the files and say so
       in the setup report. In either mode, treat the vault helper and its sudoers rule as the secret
@@ -696,12 +696,12 @@ Be explicit about the limits:
 - [ ] Back up before upgrading; test the restore path and the migration rollback.
 - [ ] Treat session logs, app transcripts, the control cache and opencode pair links as sensitive.
 - [ ] Revoke a lost phone or laptop key; the lease and the key are the access.
-- [ ] For WSS, expose only `/agent/v1`, bind the VOWP listener to loopback, terminate TLS 1.3 in
+- [ ] For WSS, expose only `/agent/v1`, bind the StackSpirit listener to loopback, terminate TLS 1.3 in
       your proxy and keep frame bodies out of its logs. Verify the route and nonce behaviour with
       `wss_route_refuses_every_path_but_agent_v1`,
       `wss_carries_the_same_frames_as_stdio` and
       `wss_rejects_a_replayed_nonce_and_a_bad_signature` in
-      [`crates/vowp-agent/tests/transport.rs`](../crates/vowp-agent/tests/transport.rs).
+      [`crates/stackspirit-agent/tests/transport.rs`](../crates/stackspirit-agent/tests/transport.rs).
 - [ ] Treat the TLS proxy as a home component: it can read surface tokens, lease tokens, prompts
       and tool output. A changed certificate fingerprint needs an owner action; the current
       recovery is re-enrollment, covered by
@@ -710,30 +710,30 @@ Be explicit about the limits:
       system-wide unit. Verify with `agent_refuses_to_run_as_root`,
       `agent_service_refuses_a_foreign_owner_or_loose_state_dir` and
       `agent_service_install_never_calls_the_manager_without_now` in
-      [`crates/vowp-agent/tests/service.rs`](../crates/vowp-agent/tests/service.rs).
+      [`crates/stackspirit-agent/tests/service.rs`](../crates/stackspirit-agent/tests/service.rs).
 - [ ] On a separate agent account, accept that the harness can read that account's own node key
       and surface tokens. Use its own harness login and provider environment; run
       `stackspirit agent doctor` and check that it reports copied logins by name only
       (`agent_doctor_reports_warnings_by_name_only` in
-      [`crates/vowp-cli/tests/doctor.rs`](../crates/vowp-cli/tests/doctor.rs)).
+      [`crates/stackspirit-cli/tests/doctor.rs`](../crates/stackspirit-cli/tests/doctor.rs)).
 - [ ] Keep surface-token rotation bounded and auditable. The two plaintext copies are the queued
       `agent-frames/<node>/<surface>.json` and the agent's `surfaces/<id>/token`; both are 0600
       in 0700 directories. Verify the overlap with
       `surface_token_rotation_keeps_the_old_token_for_the_overlap` in its `agent::pair::tests`
       unit-test module at
-      [`crates/vowp-core/src/agent/pair.rs`](../crates/vowp-core/src/agent/pair.rs)
+      [`crates/stackspirit-core/src/agent/pair.rs`](../crates/stackspirit-core/src/agent/pair.rs)
       and the token-free ledger with `surface_rotate_writes_one_ledger_note_without_the_token` in
       the `tests/agent.rs` integration target at
-      [`crates/vowp-core/tests/agent.rs`](../crates/vowp-core/tests/agent.rs).
+      [`crates/stackspirit-core/tests/agent.rs`](../crates/stackspirit-core/tests/agent.rs).
 - [ ] Use bundle mode only where the home can verify it: size and sha256, `git bundle verify`,
       one job ref, base ancestry and the gates run before a ref update. Verify the split with
       `bundle_result_is_verified_by_size_sha256_and_bundle_verify`,
       `bundle_result_rejects_a_foreign_ref_or_head` and
       `bundle_result_over_the_cap_removes_the_staging_file` in
-      [`crates/vowp-core/tests/offload_result.rs`](../crates/vowp-core/tests/offload_result.rs).
+      [`crates/stackspirit-core/tests/offload_result.rs`](../crates/stackspirit-core/tests/offload_result.rs).
 - [ ] Keep the capacity history bounded: raw samples 48 hours, rollups 30 days, and no
       measurement invented for a gap. Verify with
       `capacity_history_keeps_thirty_days_and_prunes_the_rest` in
-      [`crates/vowp-core/tests/capacity_measure.rs`](../crates/vowp-core/tests/capacity_measure.rs)
+      [`crates/stackspirit-core/tests/capacity_measure.rs`](../crates/stackspirit-core/tests/capacity_measure.rs)
       and `capacity_rollups_migrates_v6_to_v7_with_a_backup` in
-      [`crates/vowp-store/tests/migrate.rs`](../crates/vowp-store/tests/migrate.rs).
+      [`crates/stackspirit-store/tests/migrate.rs`](../crates/stackspirit-store/tests/migrate.rs).

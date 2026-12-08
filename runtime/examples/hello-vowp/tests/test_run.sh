@@ -40,7 +40,7 @@ if [ -z "${VOWP:-}" ]; then
         VOWP="$CARGO_TARGET_DIR/debug/vowp"
     else
         echo "hello-vowp tests: building vowp once"
-        cargo build -q --manifest-path "$VOWP_REPO/Cargo.toml" -p vowp-cli --bin vowp
+        cargo build -q --manifest-path "$VOWP_REPO/Cargo.toml" -p stackspirit-cli --bin vowp
         if [ -n "${CARGO_TARGET_DIR:-}" ]; then
             VOWP="$CARGO_TARGET_DIR/debug/vowp"
         else

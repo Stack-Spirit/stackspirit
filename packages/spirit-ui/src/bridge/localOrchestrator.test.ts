@@ -22,7 +22,7 @@ describe("D6 local-orchestrator bridge", () => {
     const bridge = await probedLocal("gate-d6-waiting");
     const gates = await bridge.gates.get();
     expect(gates.features.local_orchestrator_actions).toBe(false);
-    expect(gates.local_orchestrator.state).toBe("waiting_for_vowp_phase3");
+    expect(gates.local_orchestrator.state).toBe("waiting_for_stackspirit_phase3");
     expect(gates.local_agent.state).toBe("not_enrolled");
 
     const overview = await bridge.localOrchestrators.overview();
@@ -45,7 +45,7 @@ describe("D6 local-orchestrator bridge", () => {
       bridge.localOrchestrators.orchestratorNew({
         node: "mac-studio",
         app: "opencode",
-        project: "vowp",
+        project: "stackspirit",
       }),
     ).rejects.toMatchObject({ code: "gate" });
     await expect(
@@ -58,11 +58,11 @@ describe("D6 local-orchestrator bridge", () => {
       bridge.localOrchestrators.surfaceRevoke("01J9Z00000000000000000000A"),
     ).rejects.toMatchObject({ code: "not_found" });
     await expect(
-      bridge.localOrchestrators.orchestratorStop("vowp-local"),
+      bridge.localOrchestrators.orchestratorStop("stackspirit-local"),
     ).rejects.toMatchObject({ code: "not_found" });
     expect(bridge.recordedLocalCalls()).toEqual([
       { action: "surface_revoke", name: "01J9Z00000000000000000000A" },
-      { action: "orchestrator_stop", name: "vowp-local" },
+      { action: "orchestrator_stop", name: "stackspirit-local" },
     ]);
   });
 
@@ -81,7 +81,7 @@ describe("D6 local-orchestrator bridge", () => {
       }),
     ).rejects.toMatchObject({
       code: "gate",
-      message: expect.stringContaining("vowp-agent/0"),
+      message: expect.stringContaining("stackspirit-agent/0"),
     });
   });
 
@@ -94,13 +94,13 @@ describe("D6 local-orchestrator bridge", () => {
     const overview = await bridge.localOrchestrators.overview();
     expect(overview.node?.name).toBe("mac-studio");
     expect(overview.node?.presence).toBe("online");
-    expect(overview.agent.protocol).toBe("vowp-agent/1");
-    expect(overview.paths.map((path) => path.path_ref)).toEqual(["project:vowp"]);
+    expect(overview.agent.protocol).toBe("stackspirit-agent/1");
+    expect(overview.paths.map((path) => path.path_ref)).toEqual(["project:stackspirit"]);
 
-    const running = overview.orchestrators.find((row) => row.name === "vowp-local");
+    const running = overview.orchestrators.find((row) => row.name === "stackspirit-local");
     expect(running).toMatchObject({
       node: "mac-studio",
-      protocol: "vowp-agent/1",
+      protocol: "stackspirit-agent/1",
       lease_holder: "StackSpirit Desktop",
       session_state: "running",
     });
@@ -121,7 +121,7 @@ describe("D6 local-orchestrator bridge", () => {
     const created = await bridge.localOrchestrators.orchestratorNew({
       node: "mac-studio",
       app: "opencode",
-      project: "vowp",
+      project: "stackspirit",
       name: "docs-local-2",
       force: false,
     });
@@ -130,7 +130,7 @@ describe("D6 local-orchestrator bridge", () => {
       bridge.localOrchestrators.orchestratorNew({
         node: "mac-studio",
         app: "opencode",
-        project: "vowp",
+        project: "stackspirit",
         name: "docs-local-2",
       }),
     ).rejects.toMatchObject({ code: "conflict" });
@@ -142,7 +142,7 @@ describe("D6 local-orchestrator bridge", () => {
       app: "opencode",
     });
     expect(pairing.pairing.session).toBe(SESSION);
-    expect(pairing.pairing.command).toContain("vowp agent pair --code-file -");
+    expect(pairing.pairing.command).toContain("stackspirit agent pair --code-file -");
     expect(pairing.pairing.command).not.toContain(pairing.code);
     expect(pairing.code).not.toHaveLength(0);
 
@@ -183,11 +183,11 @@ describe("D6 local-orchestrator bridge", () => {
       can_write: false,
     });
 
-    expect((await bridge.localOrchestrators.orchestratorStop("vowp-local")).state).toBe(
+    expect((await bridge.localOrchestrators.orchestratorStop("stackspirit-local")).state).toBe(
       "stopped",
     );
     expect(
-      (await bridge.localOrchestrators.orchestratorResume("vowp-local", "vowp", "mac-studio"))
+      (await bridge.localOrchestrators.orchestratorResume("stackspirit-local", "stackspirit", "mac-studio"))
         .state,
     ).toBe("running");
 
@@ -199,7 +199,7 @@ describe("D6 local-orchestrator bridge", () => {
     expect(added.path_ref).toBe("project:other");
     await bridge.localOrchestrators.agentPathRemove("other");
     expect((await bridge.localOrchestrators.overview()).paths.map((row) => row.project)).toEqual([
-      "vowp",
+      "stackspirit",
     ]);
 
     const serialized = JSON.stringify(await bridge.localOrchestrators.overview());
@@ -250,7 +250,7 @@ describe("D6 local-orchestrator bridge", () => {
     const gates = await bridge.gates.get();
     expect(gates.features.local_orchestrator_actions).toBe(false);
     expect(gates.local_agent.state).toBe("revoked");
-    expect(gates.local_orchestrator.state).toBe("waiting_for_vowp_phase3");
+    expect(gates.local_orchestrator.state).toBe("waiting_for_stackspirit_phase3");
 
     const overview = await bridge.localOrchestrators.overview();
     expect(overview.agent.state).toBe("revoked");
@@ -263,7 +263,7 @@ describe("D6 local-orchestrator bridge", () => {
         ?.session_state,
     ).toBe("revoked");
     expect(
-      overview.orchestrators.find((row) => row.name === "vowp-local")?.session_state,
+      overview.orchestrators.find((row) => row.name === "stackspirit-local")?.session_state,
     ).toBe("revoked");
 
     await expect(

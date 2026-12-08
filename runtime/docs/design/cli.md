@@ -2,11 +2,11 @@
 
 Status: current
 
-Implemented by `vowp-cli` on top of `vowp-core`. The v0.1 command surface comes from the design
+Implemented by `stackspirit-cli` on top of `stackspirit-core`. The v0.1 command surface comes from the design
 summary §12 (plus the additions in `decisions.md` D12); the v0.2 commands are specified in
 [`v0.2/home-and-surfaces.md`](v0.2/home-and-surfaces.md) §12–§13. The complete help tree is
 generated in [`docs/reference/cli.md`](../reference/cli.md). Crate API and module split:
-`crates/vowp-cli.md`.
+`crates/stackspirit-cli.md`.
 
 ## 1. Global behaviour
 
@@ -25,7 +25,7 @@ vowp [GLOBAL FLAGS] <command> [args]
 - Human output: aligned tables, no colour when stdout is not a TTY or `NO_COLOR` is set, timestamps shown as local `HH:MM` for today / `MM-DD HH:MM` otherwise; `--json` always uses RFC 3339 UTC.
 - Ids are accepted by unique prefix (sessions, runs, inbox, releases: ≥ 6 chars of the ULID; ambiguous prefix → exit 2 listing candidates). Jobs need the full slug.
 - Mutating commands print what they did in one line (`added job graph-engine (pending)`); with `--json` they print the affected object.
-- Reading commands work while the supervisor runs (WAL). Commands that change job state (`retry`, `park`, `cancel`) enqueue a request row (decision D2) and wait up to 5 s for the supervisor to apply it; with no supervisor running they apply it directly through `vowp_graph::transition`.
+- Reading commands work while the supervisor runs (WAL). Commands that change job state (`retry`, `park`, `cancel`) enqueue a request row (decision D2) and wait up to 5 s for the supervisor to apply it; with no supervisor running they apply it directly through `stackspirit_graph::transition`.
 - **Home vs control.** A machine with `~/.vowp-control/control.json` (or `VOWP_CONTROL_HOME`) is a
   control machine: reads and writes are sent to the configured home over `ssh -o BatchMode=yes`.
   `vowp up`, `vowp down` and `vowp board` refuse there with exit 5. `--home <dir>` always means
@@ -98,7 +98,7 @@ Starts a planner turn (session role `planner`, executor = first available rung o
 | `job cancel <id>` | any non-terminal → `cancelled`; stops the run, releases the ownership lock (worktree and branch are kept on disk for inspection). Dependents stay `pending`; `vowp job ls` flags them `blocked-by-cancelled`. |
 
 ### `vowp graph [--mermaid] [--export <file.yaml>] [--import <file.yaml>] [--all] [--json]`
-Default: ASCII, exactly `render_ascii` of `vowp-graph` (one line per job ordered by layer: `L1 graph-engine [running] graph engine  <- protocol`). `--json`: one document `{"jobs": [Job,…], "edges": [Edge,…]}` for the normal read path (jobs ordered by id, edges in store/graph order; `--all` keeps the same project selection as ASCII). `--mermaid`: exactly `render_mermaid` (`graph TD`, one node per job, edges per kind; no `classDef`) and takes precedence over `--json`, so `vowp graph --json --mermaid` prints only Mermaid. `--export`: YAML (jobs + edges) to the file (stdout if `-`). `--import`: validates then inserts missing jobs/edges (never overwrites; conflicts listed, exit 4). Formats: `crates/vowp-graph.md`.
+Default: ASCII, exactly `render_ascii` of `stackspirit-graph` (one line per job ordered by layer: `L1 graph-engine [running] graph engine  <- protocol`). `--json`: one document `{"jobs": [Job,…], "edges": [Edge,…]}` for the normal read path (jobs ordered by id, edges in store/graph order; `--all` keeps the same project selection as ASCII). `--mermaid`: exactly `render_mermaid` (`graph TD`, one node per job, edges per kind; no `classDef`) and takes precedence over `--json`, so `vowp graph --json --mermaid` prints only Mermaid. `--export`: YAML (jobs + edges) to the file (stdout if `-`). `--import`: validates then inserts missing jobs/edges (never overwrites; conflicts listed, exit 4). Formats: `crates/stackspirit-graph.md`.
 
 ### `vowp attach [<job>] [--node <n>]`
 `tmux attach -t vowp-<project>:job-<id>` (or the session's `board` window with no job). Exec's tmux (inherits the TTY). If tmux is absent or the window is gone: falls back to `vowp session tail --follow` of the job's latest session. Exit 3 if the job has no session.
@@ -116,6 +116,7 @@ All `session` subcommands accept a session id prefix; `vowp chat <id>` is the v0
 | `chat --agent --session <id> [--executor <exec>] [--node <n>]` | the Phase 1 local surface: the agent holds the lease and runs the adapter on this machine |
 | `session switch <id> --to <executor> [--node <n>] [--reason user\|limit\|…] [--force]` | runs the switch protocol (`sessions.md` §5): prints the capsule path and the new executor; exit 6 if the target provider is limited, 4 if the session is running a turn and `--force` is not given. A remote target is probed with `vowp doctor` first. |
 | `session capsule <id> [--print]` | writes a capsule now (`trigger=manual`), prints its id (or the markdown with `--print`) |
+| `session compact <id> [--keep-turns <n>]` | folds the turns older than the last `--keep-turns` (default 12) of a live session into one cumulative capsule (`trigger=compact`); the raw log is kept. Also the MCP tool `session_compact`. |
 | `session export <id> [--out <file>\|-o <file>] [--format bundle\|asif] [--tail <n>] [--redact <literal>]... [--redact-file <file>]... [--keep-host-paths] [--report <file>] [--strict\|--allow-loss]` | writes a `vowp-bundle-v1` JSON bundle (default `./<id>.vowp-bundle.json`, tail 20 events). With `--format asif` it writes one deterministic `.asif.zip` (default `./<id>.asif.zip`) or, with `--out -`, the exact package bytes; see the ASIF subsection below. |
 | `session import <file> [--format bundle\|asif] [--node n] [--executor <exec>] [--cwd <dir>] [--same-id] [--branch <id>] [--report <file>] [--strict\|--allow-loss]` | validates checksum/version, creates a **child** session (`parent_session_id`), prints the new id; the seed capsule is attached. `--same-id` keeps the bundle id only when no local row or session directory exists, writes no parent and copies the bundle tail into the log; a present id is exit 4 and nothing is changed. With `--format asif` it creates a new idle session from an ASIF package, standalone document, directory or stdin; see the ASIF subsection below. |
 | `session pull <node> <session> [--same-id \| --full]` | runs on the local machine: exports the bundle from `node` over ssh, stages it in a private temporary directory, verifies format/protocol/checksum, imports a **child** (`parent_session_id` = source id) and prints both ids. JSON `{"node","source_session","child_session"}`. With `--same-id` it imports under the source id with no parent and JSON `{"node","source_session","same_id_session"}`. With `--full` it streams the whole `sessions/<id>/` directory (full log, blobs, capsules, `adapters.json`) as a `vowp-session-dir-v1` manifest plus file bytes, verifies every digest and size (1 GiB cap) before the final rename, reindexes, and prints JSON `{"node","source_session","full_session","files","bytes"}`; it never creates a child or rewrites a bundle. When `--same-id` or `--full` finds the source id present locally, the pull exits 4 with a divergence report naming both heads (last seq, last event type/time, state and executor where available) and the note `choose which side advances; no merge performed`; `--json` returns `{"error":{"kind":"conflict","code":"session_divergence","message","hint","node","source_session","local","remote","note"}}`. Nothing is overwritten, forced or merged. A failed remote run, malformed/truncated/corrupt snapshot, over-cap directory or checksum mismatch imports nothing and leaves no `sessions/<id>/`. |
@@ -277,7 +278,7 @@ epoch <n>` (plus `expires <t>` for a job); `--json` is a `LeaseStatus` with `mod
 that is mid-turn needs a second confirmation from whoever asks the person: the plumbing command itself
 never asks (chat and the tests call it mid-turn), so the gate lives in the callers — MCP
 `session_resume {takeover:true}` refuses a running owner until `confirm_running:true` is added, and
-`vowp_core::surface::takeover::takeover_confirmed` is the API for UIs; an idle owner needs one
+`stackspirit_core::surface::takeover::takeover_confirmed` is the API for UIs; an idle owner needs one
 confirmation. A takeover appends one `note` ending in the `ownership_conflict` stop
 notice (new owner, epoch), which the old surface's ingest writer receives as `LeaseRevoked`.
 
@@ -316,7 +317,7 @@ vowp schedule add "0 1 * * *" job-template --name dep-update --template-file dep
 Validated with the same rules as `[[schedules]]` (architecture.md §5.3); prints the computed next run. `ls`: `NAME SPEC ACTION STATE LAST NEXT STATUS`. Schedules are per project; `--all` lists every project's rows.
 
 ### `vowp promote <change> --to <env> [--yes] [--dry-run]` · `vowp rollback <release> [--yes]` · `vowp releases [--env e] [--limit n]`
-Work→Production (`crates/vowp-core.md` §promote). `<change>` = commit/ref/job id. `promote` runs: guards → serving bank → diff candidate vs serving → approval (an inbox `approval` item unless `--yes` **and** `approval = "policy"`; `--yes` alone never bypasses a human approval) → deploy → probe → release record. `--dry-run` runs guards + diff only. Exit 5 when a guard fails or the diff is unexpected (release recorded as `refused`); exit 0 when staged awaiting approval (prints the inbox id). `rollback` redeploys the banked serving copy. `releases`: `ID ENV CHANGE STATE FROM→TO CREATED`.
+Work→Production (`crates/stackspirit-core.md` §promote). `<change>` = commit/ref/job id. `promote` runs: guards → serving bank → diff candidate vs serving → approval (an inbox `approval` item unless `--yes` **and** `approval = "policy"`; `--yes` alone never bypasses a human approval) → deploy → probe → release record. `--dry-run` runs guards + diff only. Exit 5 when a guard fails or the diff is unexpected (release recorded as `refused`); exit 0 when staged awaiting approval (prints the inbox id). `rollback` redeploys the banked serving copy. `releases`: `ID ENV CHANGE STATE FROM→TO CREATED`.
 
 ## 6. Home, fleet and control (v0.2)
 
@@ -658,12 +659,12 @@ it, swaps it in and leaves a symlink at the old path unless `--no-link`. The ope
 1. Look up the node (`NotFound` → exit 3). `is_local` ⇒ ignore the flag.
 2. Build argv: the original args with `--node <name>` removed. If the command is interactive (`attach`, `session chat`, `chat`, `board` without `--once`) add `-t`.
 3. Execute `ssh -o BatchMode=yes -o ConnectTimeout=10 [-t] <ssh_target> vowp <argv…>` with stdin/stdout/stderr inherited; the remote exit code is returned unchanged; ssh failure (exit 255) ⇒ exit 7 with `{"error":{"kind":"remote",…}}` under `--json`.
-4. Arguments are passed as a single remote command string built with POSIX single-quote escaping (`shell_quote`, shared with `vowp-tmux`); no argument is ever interpolated unquoted.
+4. Arguments are passed as a single remote command string built with POSIX single-quote escaping (`shell_quote`, shared with `stackspirit-tmux`); no argument is ever interpolated unquoted.
 5. `session import` with `--node n`: the bundle file is streamed over ssh stdin (`vowp session import - …`); `session export --node n` writes the bundle locally from the remote's stdout. `session pull <node> <session>` uses that remote export, verifies the bundle locally and imports the child here; the pull never runs on the remote node. `--same-id` on either command is forwarded to the importer and preserves the source id only when it is absent locally. `session pull --full` instead calls the remote hidden `session dir-export` and streams the manifest plus raw directory files; it stages, verifies and reindexes locally under the source id only when absent. If `--same-id` or `--full` finds the id already local, the pull prints the two heads and exits 4 without touching the local row or log; the full path aborts the snapshot stream and asks the source's read-only `session show --json --events 1` for its head because the directory manifest carries no log position. No pull takes a source log lock; a bundle export writes its usual export capsule on the source, while the directory export is read-only. `session push <node> <session>` is the reverse and also never runs on the remote node: it exports the bundle locally in memory and streams it to the remote `session import -`; `--same-id` reads the remote head first and reports divergence without writing when the id exists there.
 6. Cross-node `session switch --to … --node server`: the target's adapter is probed with `vowp --node server doctor --json` before the source is touched. v0.1's bundle move remains available as explicit export/import; v0.2 remote execution keeps the session on the home and moves only the executor (`sessions.md` §9).
 7. On a control machine, commands without `--node` are sent to the configured home target; the rules are in §1 and `v0.2/home-and-surfaces.md` §8.
 
-## 9. Named tests (crate `vowp-cli`, hermetic: temp `--home`, temp git repos, fake harness scripts, `FakeWindows` / private tmux socket)
+## 9. Named tests (crate `stackspirit-cli`, hermetic: temp `--home`, temp git repos, fake harness scripts, `FakeWindows` / private tmux socket)
 
 `parse_global_flags_and_node`, `exit_code_mapping_table`, `json_error_shape_not_found`, `init_creates_files_and_registers_project`, `init_refuses_overwrite_without_force`,
 `doctor_reports_missing_harness_as_fail_with_fake_path`, `doctor_never_prints_env_values`,
@@ -724,7 +725,7 @@ CLI/gateway/agent end-to-end slice adds `agent_paths_add_reaches_the_home_withou
 `opencode_stdout_readiness_reaches_running_and_a_failed_start_has_a_redacted_last_error` in
 `tests/agent.rs`; the path-map and stdout-readiness tests use a real gateway and a fake `ssh`
 script, the stdout-readiness test also starts the real agent daemon against a fake `opencode`
-binary, and the node-enrollment test runs in-process through `vowp_cli::run`.
+binary, and the node-enrollment test runs in-process through `stackspirit_cli::run`.
 
 The ASIF slice adds, in `tests/asif.rs`: `session_export_asif_uses_default_asif_zip_name`,
 `session_export_asif_stdout_is_binary_and_refuses_json`,
@@ -755,13 +756,13 @@ in `tests/session.rs` with the fake-ssh helpers, adds
 ## 12. Mac agent commands (v0.4)
 
 These commands are the Mac side of the local orchestrator. They use `~/.vowp-agent` (override
-with `VOWP_AGENT_HOME`), never open a project store or `vowp-core`, and never put the node private
+with `VOWP_AGENT_HOME`), never open a project store or `stackspirit-core`, and never put the node private
 key or the one-time code in argv, `ps`, a log line or a JSON document. `agent enroll --project`
 and `agent paths add|rm|ls` manage the local project path map the offload executor resolves
 `PathRef`s against. The hidden
 `vowp agent gateway` command is the home-side exception: it runs on the home and opens the node
-store. Crate APIs: [`crates/vowp-agent.md`](crates/vowp-agent.md) and
-[`crates/vowp-core.md`](crates/vowp-core.md) §9.
+store. Crate APIs: [`crates/stackspirit-agent.md`](crates/stackspirit-agent.md) and
+[`crates/stackspirit-core.md`](crates/stackspirit-core.md) §9.
 
 ### `vowp agent enroll [--target <ssh-target> | --wss <URL>] --code-file <path|-> [--project <PATH>]... [--worktree-root <PATH>] [--tls-fingerprint <sha256:hex>]`
 Generates `~/.vowp-agent/node.key` (0600) and `node.pub` when absent, opens
@@ -943,7 +944,7 @@ token, a key, a path map or a secret value.
 
 ### `vowp agent gateway --stdio` (hidden, home)
 The home side of the SSH stdio transport. It requires `--stdio`, discovers the node with
-`node_ctx::NodeCtx::discover` and calls `vowp_core::agent::gateway::serve`. A control machine is
+`node_ctx::NodeCtx::discover` and calls `stackspirit_core::agent::gateway::serve`. A control machine is
 refused with exit 5 ("the gateway needs the home store; run it on the home machine") and an
 uninitialised home with exit 3 ("vowp home is not initialised; run `vowp init`"). An explicit
 `--project` or a cwd inside a registered checkout builds the project-scoped `Ctx` and opens
@@ -1055,7 +1056,7 @@ creation, and `surface ls` shows a `LABEL` column and a `label` JSON member. The
 ### `vowp surface revoke <id> [--yes]`
 
 Revokes every active token of the surface and marks the surface `revoked` through
-`vowp_core::agent::pair::revoke_surface`. The next frame carrying that token is refused. Without
+`stackspirit_core::agent::pair::revoke_surface`. The next frame carrying that token is refused. Without
 `--yes` it refuses with exit 5; an unknown surface is exit 3 and an already-revoked surface
 succeeds with zero tokens revoked. Human output is
 `revoked surface <id>; N token(s) revoked`; `--json` prints
@@ -1083,8 +1084,8 @@ revoked one exit 5.
 
 The reverse approval flow (the Mac asks and the home opens an approval inbox item) remains a
 later v0.4 slice. The `vowp mcp` proxy is implemented: `vowp mcp --agent-socket <PATH> --surface
-<ID>` selects `crates/vowp-cli/src/mcp/proxy.rs`, and the 23 passing tests in
-`crates/vowp-cli/tests/mcp.rs` are recorded in the roadmap's merged Phase 3 table. Leases and
+<ID>` selects `crates/stackspirit-cli/src/mcp/proxy.rs`, and the 23 passing tests in
+`crates/stackspirit-cli/tests/mcp.rs` are recorded in the roadmap's merged Phase 3 table. Leases and
 the Phase 1 local chat are implemented.
 
 ## 14. Offload policy and status (v0.4 Phase 2)

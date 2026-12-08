@@ -2,9 +2,9 @@
 
 use serde::Serialize;
 use spirit_core::error::{SpiritError, SpiritErrorCode};
+use spirit_core::stackspirit::client::{SessionTakeoverRequest, SessionTakeoverResult};
 use spirit_core::time::Timestamp;
 use spirit_core::view::{FleetView, InboxItemView, TargetView};
-use spirit_core::vowp::client::{SessionTakeoverRequest, SessionTakeoverResult};
 use spirit_core::wire::{
     CapacityReportDoc, FleetStatus, JobAction, SessionId, SetTargetInput, WireWarning,
 };
@@ -47,7 +47,7 @@ pub async fn fleet_refresh(state: State<'_, AppState>) -> CommandResult<FleetVie
 
 async fn refresh_fleet(
     manager: &spirit_core::connection::ConnectionManager,
-    client: &dyn spirit_core::vowp::VowpClient,
+    client: &dyn spirit_core::stackspirit::StackspiritClient,
 ) -> CommandResult<FleetView> {
     let polled = manager.poll_once(client).await?;
     if polled.is_none() {
@@ -210,14 +210,14 @@ fn project_for_job(view: &FleetView, job_id: &str) -> Option<String> {
     None
 }
 
-/// Reads a page of one session's event log, read-only (`vowp session tail --from`).
+/// Reads a page of one session's event log, read-only (`stackspirit session tail --from`).
 #[tauri::command]
 pub async fn session_tail(
     state: State<'_, AppState>,
     project: String,
     session_id: String,
     after_seq: Option<u64>,
-) -> CommandResult<spirit_core::vowp::client::session_tail::SessionTailView> {
+) -> CommandResult<spirit_core::stackspirit::client::session_tail::SessionTailView> {
     let client = state.client()?;
     client
         .session_tail(&project, &session_id, after_seq, None)
@@ -229,8 +229,8 @@ pub async fn session_tail(
 /// The renderer supplies only the session id. The local node and surface label come
 /// from the host-side local-node state, and the idle-versus-running confirmation is a
 /// UI decision made before this call. The project comes from the fleet view because
-/// VOWP rejects `session takeover` without project context when the SSH command starts
-/// outside a checkout; the project-less global orchestrator uses `_node`. A VOWP
+/// StackSpirit rejects `session takeover` without project context when the SSH command starts
+/// outside a checkout; the project-less global orchestrator uses `_node`. A StackSpirit
 /// without the command returns a typed `not_supported` error and no ownership is faked.
 #[tauri::command]
 pub async fn session_takeover(
@@ -369,6 +369,7 @@ async fn read_capability(state: &AppState) -> CommandResult<SessionTakeoverCapab
     let local = state.local_agent();
     let core = state.core().await;
     let status = core.agent_status(local.as_ref()).await?;
+    state.sync_connected_agent(&status);
     let mut capability = capability_from_status(&status, connected);
     if capability.local_node.is_none() {
         capability.local_node = core.local_orchestrator_state().node.map(|node| node.name);
@@ -411,7 +412,7 @@ async fn session_takeover_ensure(
     Ok(capability)
 }
 
-/// Starts `vowp agent run` detached and waits briefly for it to report a live state.
+/// Starts `stackspirit agent run` detached and waits briefly for it to report a live state.
 async fn start_local_agent(state: &AppState) -> Result<(), SpiritError> {
     let mut command =
         tokio::process::Command::new(spirit_core::ssh::command::local_engine_binary());
@@ -433,6 +434,7 @@ async fn start_local_agent(state: &AppState) -> Result<(), SpiritError> {
         tokio::time::sleep(std::time::Duration::from_millis(250)).await;
         let core = state.core().await;
         if let Ok(status) = core.agent_status(local.as_ref()).await {
+            state.sync_connected_agent(&status);
             if matches!(
                 status.state.as_str(),
                 "connected" | "connecting" | "reconnecting" | "not_enrolled"
@@ -471,7 +473,7 @@ async fn pair_this_mac(state: &AppState, session_id: &str) -> Result<(), SpiritE
             },
         )
         .await?;
-    let request = spirit_core::vowp::AgentPairRequest::new(
+    let request = spirit_core::stackspirit::AgentPairRequest::new(
         pairing.code().clone(),
         pairing.surface.clone(),
         pairing.session.clone(),
@@ -488,7 +490,7 @@ async fn pair_this_mac(state: &AppState, session_id: &str) -> Result<(), SpiritE
 /// local-orchestrator overview does.
 async fn resolve_local_node(
     state: &AppState,
-    client: &dyn spirit_core::vowp::VowpClient,
+    client: &dyn spirit_core::stackspirit::StackspiritClient,
     project: Option<&str>,
 ) -> Result<String, SpiritError> {
     // Release the core guard before `current_gates`: it locks the same mutex via
@@ -543,7 +545,7 @@ mod tests {
     #[tokio::test]
     async fn fleet_refresh_reads_capacity() {
         use spirit_core::fixtures::{Scenario, capacity_report, fleet_status};
-        let mock = spirit_core::vowp::MockVowpClient::new(
+        let mock = spirit_core::stackspirit::MockStackspiritClient::new(
             fleet_status(Scenario::Idle).expect("status"),
             capacity_report(Scenario::Idle).expect("capacity"),
         );
@@ -564,9 +566,10 @@ mod tests {
     async fn resolve_local_node_without_a_card_returns_gate_error_instead_of_hanging() {
         let dir = std::env::temp_dir().join(format!("ss92-resolve-node-{}", std::process::id()));
         let (state, _events) = AppState::new(dir.clone()).expect("state");
-        let client =
-            spirit_core::fixtures::FixtureVowpClient::new(spirit_core::fixtures::Scenario::Idle)
-                .expect("fixture client");
+        let client = spirit_core::fixtures::FixtureStackspiritClient::new(
+            spirit_core::fixtures::Scenario::Idle,
+        )
+        .expect("fixture client");
         let result = tokio::time::timeout(
             std::time::Duration::from_secs(5),
             resolve_local_node(&state, &client, Some("stackspirit")),

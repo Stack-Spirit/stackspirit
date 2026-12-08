@@ -6,8 +6,8 @@ This note covers D5a core, D5b bridge/Tauri commands, and D5c Sessions UI.
 **Release status:** D5a–D5c are merged and worker-verified on this baseline. The desktop build
 enables `features.asif_actions`; the runtime capability probe still decides export and import
 independently. **No live SSH/desktop export or import has been executed by the owner or in this
-job.** A live VOWP CLI round trip was exercised locally with disposable temp homes; see §1.5
-and §5. D6 remains gated on VOWP Phase 2/3.
+job.** A live StackSpirit CLI round trip was exercised locally with disposable temp homes; see §1.5
+and §5. D6 remains gated on StackSpirit Phase 2/3.
 
 ## 1. Scope and evidence
 
@@ -15,7 +15,7 @@ and §5. D6 remains gated on VOWP Phase 2/3.
 
 | Surface | Scope in this release | Commit(s) |
 |---|---|---|
-| **D5a `spirit-core`** | ASIF 0.4 export-summary and import-response wire types, the private remote-file helper (0700 temp directory, size caps, byte-count check, cleanup), `VowpClient`/`SpiritCore` export and import, and exit-code mapping. | `99270901e9936c4d857c6389f8545b349163f75b` |
+| **D5a `spirit-core`** | ASIF 0.4 export-summary and import-response wire types, the private remote-file helper (0700 temp directory, size caps, byte-count check, cleanup), `StackspiritClient`/`SpiritCore` export and import, and exit-code mapping. | `99270901e9936c4d857c6389f8545b349163f75b` |
 | **D5b bridge and Tauri commands** | `SpiritBridge.sessions`, `exportAsif`/`importAsif`, the `asif_export`/`asif_import` commands, native save/open dialogs, local path validation, safe DTOs, MockBridge ASIF scenarios, and the `d5` feature flag. | `ed11b98208595ad4d8c01f0ce345a739425f5713` |
 | **D5c Sessions UI** | Sessions drawer, export/import flows, strict/allow-loss controls, loss/warning/unsupported display, partial-ready gating, and engine gate-card updates. | `ebd72e6b24501eadbd4eca5831642803d17fd86c`, `22e093f9b8d1d99eb946f2ba537d8b6ae884894b`, `0a13df8b7d9653d5a2576229a113769c2873de9a`, `5cb660beb01af85583932d2d65014c10bcf4abbe` |
 
@@ -33,10 +33,10 @@ release remains at `f1348e3`; its D5-gated limitation is superseded by this note
 | `@tauri-apps/api` / `@tauri-apps/cli` | `2.12.4` / `2.12.4` | `package-lock.json` |
 | Pinned build container | Rust `1.90.0`, Node `22.23.5` | `docker/desktop-build.Dockerfile` |
 | Host re-run toolchain | `cargo 1.99.1`, `node 24.21.0`, `npm 11.19.0` | Commands in §3 |
-| VOWP CLI | `vowp 0.3.0` | `vowp --version` |
-| ASIF / adapter | ASIF `0.4` (review draft), `vowp-asif` `0.1.1`, ASIF pin `652d9e23ddbe5656b9ceea311df7e09e93c1cd2f` | `docs/VOWP-CONTRACT.md` §11.2.1; live export report |
+| StackSpirit CLI | `stackspirit 0.3.0` | `stackspirit --version` |
+| ASIF / adapter | ASIF `0.4` (review draft), `stackspirit-asif` `0.1.1`, ASIF pin `652d9e23ddbe5656b9ceea311df7e09e93c1cd2f` | `docs/VOWP-CONTRACT.md` §11.2.1; live export report |
 
-`vowp 0.3.0` is the CLI version, not the ASIF specification version. ASIF 0.4 is a review
+`stackspirit 0.3.0` is the CLI version, not the ASIF specification version. ASIF 0.4 is a review
 draft. This release does not claim ASIF conformance, a lossless translation, exact request
 reconstruction, portable continuation, or native-harness import.
 
@@ -60,9 +60,9 @@ The read-only capability probe was re-run on this baseline:
 
 | Probe | Exact command | Result | What it proves |
 |---|---|---|---|
-| Version | `vowp --version` | Exit `0`; `vowp 0.3.0`. | The CLI runs. A version string alone does not enable an action. |
-| Export capability | `vowp --project stackspirit session export 00000000000000000000000000 --format asif --out -` (stdin `/dev/null`) | Exit `3`; stdout `0` bytes; stderr names the nil session and suggests `vowp session ls`. | The `--format asif` flag parsed and the session was simply not found, which is the contract's “export supported” result. **No package was written.** |
-| Import capability | `vowp --project stackspirit session import --help` | Exit `0`; help lists `--format <FORMAT>` and the `asif` value (“ASIF 0.4 (review draft) package. Semantic interchange with declared losses”). | The import help advertises the `asif` format. This is a weaker help-text probe, not an import. |
+| Version | `stackspirit --version` | Exit `0`; `stackspirit 0.3.0`. | The CLI runs. A version string alone does not enable an action. |
+| Export capability | `stackspirit --project stackspirit session export 00000000000000000000000000 --format asif --out -` (stdin `/dev/null`) | Exit `3`; stdout `0` bytes; stderr names the nil session and suggests `stackspirit session ls`. | The `--format asif` flag parsed and the session was simply not found, which is the contract's “export supported” result. **No package was written.** |
+| Import capability | `stackspirit --project stackspirit session import --help` | Exit `0`; help lists `--format <FORMAT>` and the `asif` value (“ASIF 0.4 (review draft) package. Semantic interchange with declared losses”). | The import help advertises the `asif` format. This is a weaker help-text probe, not an import. |
 
 The desktop does not use these local commands. `AsifGate` runs the same export probe over SSH
 against the first active project in the last snapshot, then the import help probe. Exit `2`
@@ -75,23 +75,23 @@ works. Those remain separately verified or pending (see §1.5 and §3).
 
 ### 1.5 Live package evidence
 
-A **live VOWP CLI** round trip was executed in this job with disposable `HOME` and `VOWP_HOME`
-directories and a synthetic idle session. It used the installed `vowp 0.3.0` and deleted every
+A **live StackSpirit CLI** round trip was executed in this job with disposable `HOME` and `STACKSPIRIT_HOME`
+directories and a synthetic idle session. It used the installed `stackspirit 0.3.0` and deleted every
 temp directory afterwards. It did not use a real host, the owner's home, a provider key, or one
 of the owner's sessions.
 
 | Step | Exact command shape | Result |
 |---|---|---|
-| Create source project/session | `vowp init --name asif-smoke-source --no-framework`; `vowp session new --title "ASIF smoke" --json` | Exit `0`; one `idle` session. |
-| Export | `vowp --json session export <id> --format asif --out <temp>.asif.zip --report <temp>/report.json` | Exit `0`; `format: "asif"`, `6018` bytes, adapter `0.1.1`, ASIF `0.4`, `loss_count: 5`, losses `no-causal-edges`, `cwd-omitted`, `contexts-reconstructed`, `configuration-unknown`, `vowp-operations-not-captured`; unsupported `vowp.gates`, `vowp.jobs`, `vowp.leases`, `vowp.project-db`. |
-| Import | `vowp --json session import <temp>.asif.zip --format asif` into a second disposable home | Exit `0`; new session `state: "idle"`, `role: "user"`, `loss_count: 7` (including `session-id-changed`, `capture-id-not-preserved`, `cwd-rebound`), one reindex warning that the source project was left null, unsupported `asif.checkpoints`, `asif.configurations`, `asif.contexts`. |
+| Create source project/session | `stackspirit init --name asif-smoke-source --no-framework`; `stackspirit session new --title "ASIF smoke" --json` | Exit `0`; one `idle` session. |
+| Export | `stackspirit --json session export <id> --format asif --out <temp>.asif.zip --report <temp>/report.json` | Exit `0`; `format: "asif"`, `6018` bytes, adapter `0.1.1`, ASIF `0.4`, `loss_count: 5`, losses `no-causal-edges`, `cwd-omitted`, `contexts-reconstructed`, `configuration-unknown`, `stackspirit-operations-not-captured`; unsupported `stackspirit.gates`, `stackspirit.jobs`, `stackspirit.leases`, `stackspirit.project-db`. |
+| Import | `stackspirit --json session import <temp>.asif.zip --format asif` into a second disposable home | Exit `0`; new session `state: "idle"`, `role: "user"`, `loss_count: 7` (including `session-id-changed`, `capture-id-not-preserved`, `cwd-rebound`), one reindex warning that the source project was left null, unsupported `asif.checkpoints`, `asif.configurations`, `asif.contexts`. |
 
 The `ss-13-asif-core` report records an equivalent temp-home round trip: export exit `0` with
 `6016` bytes and five losses; import exit `0` with an idle session and seven losses; re-importing
 the same package into the same home exit `4` with `EVENT_ID_DUPLICATE`. That duplicate-import
 result is the conflict path, not a retry.
 
-**This is not a remote or desktop smoke.** It exercises the public VOWP CLI and package format
+**This is not a remote or desktop smoke.** It exercises the public StackSpirit CLI and package format
 only. The desktop's SSH remote-file path, native dialogs, and Tauri bridge are covered by fake
 runners, unit tests, or MockBridge e2e, not by a live host. The StackSpirit Engine sidecar is not
 involved in ASIF, so there is no real-engine call in this release.
@@ -102,7 +102,7 @@ involved in ASIF, so there is no real-engine call in this release.
 
 - The drawer is opened from the canvas header and lists sessions from the **last snapshot**, not
   from a new remote read. Each row shows id, title, project, state, executor, and updated time.
-- The state label maps VOWP's `idle`, `running`, `blocked`, `switching`, and `closed`; an unknown
+- The state label maps StackSpirit's `idle`, `running`, `blocked`, `switching`, and `closed`; an unknown
   state stays visible as `Unknown (<raw>)` instead of being mapped to an invented happy state.
 - Empty, disconnected, stale, and missing-snapshot states are explicit. The list is read-only;
   it never creates or starts a session.
@@ -116,7 +116,7 @@ Source: `packages/spirit-ui/src/views/sessions/SessionsDrawer.tsx`,
   `features.asif_actions` is true, and `AsifGate` proved export.
 - The Tauri command opens the native save dialog (or validates a supplied local path), then
   asks `spirit-core` to run
-  `vowp --project <project> --json session export <id> --format asif --out <private-remote-file>`.
+  `stackspirit --project <project> --json session export <id> --format asif --out <private-remote-file>`.
 - The core creates a private remote temp directory with `mktemp -d` and `chmod 700`, checks the
   summary and `stat` size against the 272 MiB archive cap, reads the package with a hard cap,
   verifies the byte count against the summary, and removes the remote directory on success and
@@ -126,7 +126,7 @@ Source: `packages/spirit-ui/src/views/sessions/SessionsDrawer.tsx`,
 - A cancel returns `null` and writes nothing. A local save is mode `0600` on Unix.
 
 Source: `apps/spirit-desktop/src-tauri/src/commands/asif.rs`,
-`crates/spirit-core/src/vowp/asif.rs`, `crates/spirit-core/src/ssh/remote_file.rs`,
+`crates/spirit-core/src/stackspirit/asif.rs`, `crates/spirit-core/src/ssh/remote_file.rs`,
 `packages/spirit-ui/src/views/sessions/ExportPanel.tsx`.
 
 ### 2.3 Import
@@ -136,7 +136,7 @@ Source: `apps/spirit-desktop/src-tauri/src/commands/asif.rs`,
   symlinks and non-`.zip` names, checks the size before reading, re-checks after reading, and
   refuses a file that changed size.
 - The package is streamed to
-  `vowp --project <project> --json session import - --format asif`; the response is parsed as
+  `stackspirit --project <project> --json session import - --format asif`; the response is parsed as
   the normal session shape and **must be `idle`**.
 - The result shows the new session id, `idle` state, declared losses, reindex warnings, and
   unsupported operations. The uploaded file name and staging path are never echoed.
@@ -145,7 +145,7 @@ Source: `apps/spirit-desktop/src-tauri/src/commands/asif.rs`,
   action.
 
 Source: `apps/spirit-desktop/src-tauri/src/commands/asif.rs`,
-`crates/spirit-core/src/vowp/asif.rs`,
+`crates/spirit-core/src/stackspirit/asif.rs`,
 `packages/spirit-ui/src/views/sessions/ImportPanel.tsx`.
 
 ### 2.4 Strict, allow-loss, and honesty
@@ -154,7 +154,7 @@ Source: `apps/spirit-desktop/src-tauri/src/commands/asif.rs`,
   mutually exclusive by construction (`AsifLossPolicy` in core and `strict` xor `allowLoss` in
   the bridge). Passing both is a local `invalid_input` error.
 - `--strict` refuses `Blocking`/`Integrity` losses before the package or session becomes
-  visible. Inherent omissions and normalizations stay non-fatal, as VOWP defines them.
+  visible. Inherent omissions and normalizations stay non-fatal, as StackSpirit defines them.
 - `--allow-loss` is passed through; it never makes unsupported semantics safe.
 - `--allow-unsupported` has no field, no UI control, and no argv path. Unknown option names are
   rejected. There is no hidden “force” switch.
@@ -178,7 +178,7 @@ only one direction is proven:
 | `Ready { export: true, import: true }` | Enabled | Enabled | `Ready` |
 | `Ready { export: true, import: false }` | Enabled | Disabled with “ASIF import capability is not proven.” | `Ready · export only` |
 | `Ready { export: false, import: true }` (defensive UI state; the probe reports `Incompatible` when import is advertised without export) | Disabled with “ASIF export capability is not proven.” | Enabled | `Ready · import only` |
-| `WaitingForVowpAsif` | Disabled | Disabled | `Waiting` plus the exact `missing` milestones |
+| `WaitingForStackspiritAsif` | Disabled | Disabled | `Waiting` plus the exact `missing` milestones |
 | `Incompatible` | Disabled | Disabled | `Incompatible` with detected/required values |
 | `Unreachable` | Disabled | Disabled | `Unreachable` with a safe detail |
 | Feature flag off | Disabled | Disabled | “not implemented in this build” |
@@ -203,14 +203,14 @@ Source: `crates/spirit-core/src/engine/gate.rs`,
   argument is a separate, POSIX-quoted argv element; no shell pipeline, `;`, `&&`, or
   redirection is used.
 - Remote temp directories are `0700` and removed on success and on every post-validation
-  failure path; VOWP writes private package/report files as `0600`. A cleanup failure is
+  failure path; StackSpirit writes private package/report files as `0600`. A cleanup failure is
   reported and no package is returned. A temp path the process did not create is rejected
   before use.
 - There is no token or provider key in the ASIF bridge, DTOs, dialog permissions, or logs. The
   Tauri capability adds `dialog:default` only; no shell permission is added.
 - The Web bridge has no `SpiritBridge.sessions` group and no ASIF method. D5 is desktop-only, so
   this release introduces no browser token or browser-side provider key.
-- An exported package may contain secrets. VOWP scrubs host paths by default but does not detect
+- An exported package may contain secrets. StackSpirit scrubs host paths by default but does not detect
   exact secret values; the CLI's `--redact-file` exists for a specific list and is not exposed in
   the UI. Do not treat an export as secret-free.
 
@@ -225,7 +225,7 @@ Source: `crates/spirit-core/src/engine/gate.rs`,
 | Core full suite | `cargo test -p spirit-core --features fixtures` | `196 passed; 0 failed` across 13 suites (including doc-tests). | **worker-verified** (re-run; matches `ss-13`) |
 | Core clippy | `cargo clippy -p spirit-core --all-targets -- -D warnings` | Exit `0`; finished with no warnings. | **worker-verified** (re-run) |
 | CLI regression | `cargo test -p spirit-cli` | `27 passed; 0 failed`. | **worker-verified** (re-run) |
-| Remote-file size / `0700` / cleanup | Included in `cargo test -p spirit-core --features fixtures asif`: `asif_export_uses_the_documented_two_step_argv`, `asif_export_enforces_the_archive_cap_before_the_read`, `asif_export_verifies_the_package_byte_count`, `asif_export_removes_the_temp_dir_on_every_failure_path`, `asif_export_reports_cleanup_failure_and_returns_no_package`, `asif_export_rejects_a_temp_path_it_did_not_create`, `asif_export_scrubs_the_remote_path_from_vowp_errors`. | `28 passed; 0 failed` in `tests/asif.rs`. Uses `FakeCommandRunner`; no real SSH. | **worker-verified** for the helper logic; **owner-run/pending** for a live remote transfer |
+| Remote-file size / `0700` / cleanup | Included in `cargo test -p spirit-core --features fixtures asif`: `asif_export_uses_the_documented_two_step_argv`, `asif_export_enforces_the_archive_cap_before_the_read`, `asif_export_verifies_the_package_byte_count`, `asif_export_removes_the_temp_dir_on_every_failure_path`, `asif_export_reports_cleanup_failure_and_returns_no_package`, `asif_export_rejects_a_temp_path_it_did_not_create`, `asif_export_scrubs_the_remote_path_from_stackspirit_errors`. | `28 passed; 0 failed` in `tests/asif.rs`. Uses `FakeCommandRunner`; no real SSH. | **worker-verified** for the helper logic; **owner-run/pending** for a live remote transfer |
 | Shared UI unit tests | `npm test -w @stackspirit/ui` | `226 passed; 0 failed` in 21 files. | **worker-verified** (re-run) |
 | D5-specific UI/bridge suites | `npx vitest run src/test/sessions src/test/engine/gates.test.tsx src/bridge/asif.test.ts` | `61 passed; 0 failed` in 5 files. | **worker-verified** (re-run) |
 | Desktop renderer boundary | `npm test -w @stackspirit/desktop` | `1 passed; 0 failed` (the `@tauri-apps/api` import-boundary test). | **worker-verified** (re-run) |
@@ -239,7 +239,7 @@ Source: `crates/spirit-core/src/engine/gate.rs`,
 | Capability probe | The three commands in §1.4. | Export exit `3`, stdout empty; import help exit `0` and lists `asif`; version `0.3.0`. | **worker-verified** (re-run) |
 | Live CLI package round trip | The temp-home commands in §1.5. | Export exit `0` / `6018` bytes / `5` losses; import exit `0` / `idle` / `7` losses / `1` warning. | **worker-verified** (local temp homes, not SSH/desktop) |
 | Live SSH remote export/import | The desktop's actual `mktemp`/`chmod`/`stat`/`cat`/`rm` path against a real host. | Not executed. | **owner-run/pending** |
-| Native desktop dialogs and GUI | Packaged app, real save/open dialogs, Tauri bridge against a real VOWP home. | Not executed. | **owner-run/pending** |
+| Native desktop dialogs and GUI | Packaged app, real save/open dialogs, Tauri bridge against a real StackSpirit home. | Not executed. | **owner-run/pending** |
 | macOS/Windows packaging, signing, keychain | `docs/OWNER-VERIFICATION.md` build/keychain steps. | Not executed for D5. | **owner-run/pending** |
 
 The `ss-13` report also records `cargo fmt`, the `34` ASIF tests, the `196` full tests,
@@ -252,7 +252,7 @@ used temp homes and is quoted in §1.5. The `ss-14` and `ss-15` reports are **no
 - The core ASIF tests use `FakeCommandRunner` and golden fixtures. They prove argv construction,
   quote/validation rules, `0700`, the caps, byte-count checks, cleanup on success and failure,
   path scrubbing, loss/warning/unsupported parsing, strict/allow-loss exclusivity, exit mapping,
-  and idle-only imports. They do not prove a real SSH host or a real `vowp` binary.
+  and idle-only imports. They do not prove a real SSH host or a real `stackspirit` binary.
 - The bridge tests use `MockBridge` and typed DTOs. They prove partial-ready gating, safe payloads,
   strict refusal, conflict behavior, no auto-run, and no force/remote-cwd option. They do not
   prove the native dialog or a live Tauri invoke.
@@ -269,12 +269,12 @@ used temp homes and is quoted in §1.5. The `ss-14` and `ss-15` reports are **no
 
 | Limit | Value | Who enforces it |
 |---|---|---|
-| ASIF archive | `272 MiB` (`285,212,672` bytes) | Desktop local file check and remote summary/`stat` check before any read; VOWP/adapter also enforces it. |
+| ASIF archive | `272 MiB` (`285,212,672` bytes) | Desktop local file check and remote summary/`stat` check before any read; StackSpirit/adapter also enforces it. |
 | ASIF summary / import JSON | `16 MiB` | Every summary and import response is read with `ASIF_JSON_CAP_BYTES`. |
-| Single resource | `64 MiB` | VOWP/adapter; a violation is a typed error, never truncation. |
-| Total resources | `256 MiB` | VOWP/adapter; a violation is a typed error, never truncation. |
-| Package members | `1,024` | VOWP/adapter. |
-| Portable path | `4,096` characters | VOWP/adapter; the desktop also caps remote paths and local selectors. |
+| Single resource | `64 MiB` | StackSpirit/adapter; a violation is a typed error, never truncation. |
+| Total resources | `256 MiB` | StackSpirit/adapter; a violation is a typed error, never truncation. |
+| Package members | `1,024` | StackSpirit/adapter. |
+| Portable path | `4,096` characters | StackSpirit/adapter; the desktop also caps remote paths and local selectors. |
 
 The desktop refuses an oversized local package **before** reading it and an oversized remote file
 **before** `cat`. A `stat`/`cat` size disagreement is a retryable transport error and no package
@@ -283,9 +283,9 @@ or partially imported.
 
 Exit mapping (`VOWP-CONTRACT.md` §11.2.4):
 
-| VOWP exit | Condition | StackSpirit result | Retry/mutation |
+| StackSpirit exit | Condition | StackSpirit result | Retry/mutation |
 |---|---|---|---|
-| `2` | Invalid package/JSON/schema/version/resource, unsafe path, torn source log, bad flag, oversized stdin | `invalid_input` or `parse`; VOWP's safe message is shown. | No import; no retry mutation. |
+| `2` | Invalid package/JSON/schema/version/resource, unsafe path, torn source log, bad flag, oversized stdin | `invalid_input` or `parse`; StackSpirit's safe message is shown. | No import; no retry mutation. |
 | `3` | Unknown source session or remote node | `not_found`; “Unknown source session (exit 3)”. | Manual retry only after the source is corrected. |
 | `4` | Target exists, or an imported event id belongs to another session | `conflict`; “Import conflict (exit 4)”. | Non-retryable. StackSpirit never retries with a changed package. |
 | `5` | Strict refusal, required unsupported ASIF feature, other adapter refusal | `refused`; “Refused (exit 5)”. | No force switch, no `--allow-unsupported`, no auto-retry. |
@@ -300,7 +300,7 @@ Other notes:
   override.
 - The remote helper's errors never carry the remote temp path or package path; a failed cleanup
   is reported with no package returned.
-- The package goes only to the chosen VOWP home. StackSpirit does not send it to any other
+- The package goes only to the chosen StackSpirit home. StackSpirit does not send it to any other
   server, index it, or log its bytes. The import response does not echo the uploaded file name
   or staging path.
 - Exported packages may contain secrets. The UI does not claim they are secret-free; the CLI's
@@ -315,36 +315,36 @@ tests, the Tauri host tests, and MockBridge e2e.
 
 ### 5.1 Exact owner-run CLI smoke (safe, disposable)
 
-Run this on a machine with `vowp 0.3.0` (or the release that provides ASIF) and `jq`. It uses a
-throwaway `HOME`, two throwaway VOWP homes, and synthetic sessions; it never reads the owner's
-home or a real key. Source and target are separate because VOWP event ids are global per home.
+Run this on a machine with `stackspirit 0.3.0` (or the release that provides ASIF) and `jq`. It uses a
+throwaway `HOME`, two throwaway StackSpirit homes, and synthetic sessions; it never reads the owner's
+home or a real key. Source and target are separate because StackSpirit event ids are global per home.
 
 ```sh
 SMOKE="$(mktemp -d /tmp/stackspirit-asif-smoke.XXXXXX)"
-mkdir -p "$SMOKE/source/home" "$SMOKE/source/vowp-home" "$SMOKE/source/project" \
-         "$SMOKE/target/home" "$SMOKE/target/vowp-home" "$SMOKE/target/project"
+mkdir -p "$SMOKE/source/home" "$SMOKE/source/stackspirit-home" "$SMOKE/source/project" \
+         "$SMOKE/target/home" "$SMOKE/target/stackspirit-home" "$SMOKE/target/project"
 git -C "$SMOKE/source/project" init -q
 git -C "$SMOKE/target/project" init -q
 
 (cd "$SMOKE/source/project" && \
-  HOME="$SMOKE/source/home" VOWP_HOME="$SMOKE/source/vowp-home" \
-  vowp init --name asif-smoke-source --no-framework)
+  HOME="$SMOKE/source/home" STACKSPIRIT_HOME="$SMOKE/source/stackspirit-home" \
+  stackspirit init --name asif-smoke-source --no-framework)
 (cd "$SMOKE/target/project" && \
-  HOME="$SMOKE/target/home" VOWP_HOME="$SMOKE/target/vowp-home" \
-  vowp init --name asif-smoke-target --no-framework)
+  HOME="$SMOKE/target/home" STACKSPIRIT_HOME="$SMOKE/target/stackspirit-home" \
+  stackspirit init --name asif-smoke-target --no-framework)
 
 SID="$(cd "$SMOKE/source/project" && \
-  HOME="$SMOKE/source/home" VOWP_HOME="$SMOKE/source/vowp-home" \
-  vowp session new --title "ASIF smoke" --json | jq -r .id)"
+  HOME="$SMOKE/source/home" STACKSPIRIT_HOME="$SMOKE/source/stackspirit-home" \
+  stackspirit session new --title "ASIF smoke" --json | jq -r .id)"
 
 (cd "$SMOKE/source/project" && \
-  HOME="$SMOKE/source/home" VOWP_HOME="$SMOKE/source/vowp-home" \
-  vowp --json session export "$SID" --format asif \
+  HOME="$SMOKE/source/home" STACKSPIRIT_HOME="$SMOKE/source/stackspirit-home" \
+  stackspirit --json session export "$SID" --format asif \
     --out "$SMOKE/session.asif.zip" --report "$SMOKE/report.json")
 
 (cd "$SMOKE/target/project" && \
-  HOME="$SMOKE/target/home" VOWP_HOME="$SMOKE/target/vowp-home" \
-  vowp --json session import "$SMOKE/session.asif.zip" --format asif)
+  HOME="$SMOKE/target/home" STACKSPIRIT_HOME="$SMOKE/target/stackspirit-home" \
+  stackspirit --json session import "$SMOKE/session.asif.zip" --format asif)
 ```
 
 Expected observations:
@@ -363,10 +363,10 @@ Expected observations:
 
 ### 5.2 Owner-run desktop smoke (not executed)
 
-To prove the desktop path rather than the CLI, use a disposable VOWP host and a throwaway SSH
+To prove the desktop path rather than the CLI, use a disposable StackSpirit host and a throwaway SSH
 key generated only for the test (never the owner's real key or home):
 
-1. Prepare a disposable VOWP home/project on a test host using the commands in §5.1, plus a
+1. Prepare a disposable StackSpirit home/project on a test host using the commands in §5.1, plus a
    throwaway SSH key and SSH access for the test user.
 2. In the packaged D5 app, add the host with its confirmed fingerprint, connect, and confirm the
    ASIF gate proves the directions you intend to use. A waiting or partial gate must leave the
@@ -375,7 +375,7 @@ key generated only for the test (never the owner's real key or home):
    declared losses, and unsupported operations. The remote path must never appear.
 4. Import the package back into the disposable target home, and verify the new session id,
    `idle` state, losses, warnings, and unsupported operations. Confirm there is no run/continue
-   action and that VOWP did not start a turn.
+   action and that StackSpirit did not start a turn.
 5. Test one conflict by re-importing the same package. Confirm it does not retry automatically,
    mutate the package, or offer a force/`--allow-unsupported` switch. A strict refusal can be
    exercised with a package that has a blocking/integrity loss; if none is available, record
@@ -393,7 +393,7 @@ the owner ran the CLI or desktop smoke.
 - The capability-gates section explains per-direction probing, the `d5` feature flag, and the
   partial-ready display.
 - The cross-project section lists D5 desktop ASIF as available now and keeps D6 local
-  orchestrators explicitly gated on VOWP Phase 2 (`v4-local-2e/2f/2g`) and Phase 3
+  orchestrators explicitly gated on StackSpirit Phase 2 (`v4-local-2e/2f/2g`) and Phase 3
   (`v4-local-3*`).
 - The documentation list links this note; the note names the `ss-13`, `ss-14`, and `ss-15` D5
   reports and their evidence status.
@@ -401,7 +401,7 @@ the owner ran the CLI or desktop smoke.
 
 ## 7. Open follow-ups
 
-1. **D6 local orchestrators remain gated.** Required VOWP milestones are Phase 2
+1. **D6 local orchestrators remain gated.** Required StackSpirit milestones are Phase 2
    (`v4-local-2e/2f/2g`) and Phase 3 (`v4-local-3*`: local opencode app host, bridge, MCP proxy,
    orchestrator materialization, backfill, local cache). `features.local_orchestrator_actions`
    stays false; a Ready gate still shows “not implemented in this build”.
@@ -415,9 +415,9 @@ the owner ran the CLI or desktop smoke.
 5. **ASIF limitations are unchanged.** ASIF 0.4 is a review draft; no conformance, lossless
    translation, exact request reconstruction, portable continuation, or native-harness import is
    claimed. `--allow-unsupported` and force switches are deliberately absent. Packages may
-   contain secrets; VOWP does not detect exact secret values.
-6. **VOWP-side follow-ups.** The independent `v4-asif-verify` job and a published adapter remain
-   VOWP-side work; the optional `v4-asif-web` daemon route is not used by this desktop release.
+   contain secrets; StackSpirit does not detect exact secret values.
+6. **StackSpirit-side follow-ups.** The independent `v4-asif-verify` job and a published adapter remain
+   StackSpirit-side work; the optional `v4-asif-web` daemon route is not used by this desktop release.
    The package transfer uses the public CLI over SSH with a private remote file, not `--out -`
    (which is used only by the read-only export capability probe), the hidden `--asif-stream`, or
    the daemon ASIF routes.

@@ -35,12 +35,12 @@ pub enum SpiritErrorCode {
     Remote,
     /// A remote command exceeded its deadline.
     RemoteTimeout,
-    /// The remote `vowp` binary is missing.
-    VowpMissing,
-    /// The VOWP document schema is not compatible with this build.
-    VowpIncompatible,
-    /// VOWP rejected or failed a command.
-    VowpCommand,
+    /// The remote `stackspirit` binary is missing.
+    StackspiritMissing,
+    /// The StackSpirit document schema is not compatible with this build.
+    StackspiritIncompatible,
+    /// StackSpirit rejected or failed a command.
+    StackspiritCommand,
     /// A document could not be parsed.
     Parse,
     /// The OS keychain failed.
@@ -72,9 +72,9 @@ impl SpiritErrorCode {
             Self::SshUnavailable => "ssh_unavailable",
             Self::Remote => "remote",
             Self::RemoteTimeout => "remote_timeout",
-            Self::VowpMissing => "vowp_missing",
-            Self::VowpIncompatible => "vowp_incompatible",
-            Self::VowpCommand => "vowp_command",
+            Self::StackspiritMissing => "stackspirit_missing",
+            Self::StackspiritIncompatible => "stackspirit_incompatible",
+            Self::StackspiritCommand => "stackspirit_command",
             Self::Parse => "parse",
             Self::Keychain => "keychain",
             Self::Engine => "engine",
@@ -138,17 +138,19 @@ impl SpiritError {
     #[must_use]
     pub fn parse(document: &str, detail: impl fmt::Display) -> Self {
         Self::new(SpiritErrorCode::Parse, format!("{document}: {detail}"))
-            .with_hint("The last good snapshot is kept. Refresh after VOWP is updated.")
+            .with_hint("The last good snapshot is kept. Refresh after StackSpirit is updated.")
     }
 
     /// Builds a schema incompatibility error.
     #[must_use]
-    pub fn vowp_incompatible(document: &str, detail: impl fmt::Display) -> Self {
+    pub fn stackspirit_incompatible(document: &str, detail: impl fmt::Display) -> Self {
         Self::new(
-            SpiritErrorCode::VowpIncompatible,
+            SpiritErrorCode::StackspiritIncompatible,
             format!("{document}: {detail}"),
         )
-        .with_hint("Update VOWP or StackSpirit. StackSpirit does not guess at a changed schema.")
+        .with_hint(
+            "Update StackSpirit or StackSpirit. StackSpirit does not guess at a changed schema.",
+        )
     }
 
     /// Builds a remote timeout error.
@@ -487,7 +489,7 @@ fn contains_name_part(name: &str, needle: &str) -> bool {
             .is_some_and(|(before, after)| before.ends_with('_') && after.starts_with('_'))
 }
 
-/// Maps a VOWP CLI exit code to a StackSpirit code, per `VOWP-CONTRACT.md` §8.2.
+/// Maps a StackSpirit CLI exit code to a StackSpirit code, per `STACKSPIRIT-CONTRACT.md` §8.2.
 #[must_use]
 pub const fn code_for_exit(exit: i32) -> SpiritErrorCode {
     match exit {
@@ -497,8 +499,8 @@ pub const fn code_for_exit(exit: i32) -> SpiritErrorCode {
         5 => SpiritErrorCode::Refused,
         6 => SpiritErrorCode::Limit,
         7 => SpiritErrorCode::Remote,
-        127 => SpiritErrorCode::VowpMissing,
+        127 => SpiritErrorCode::StackspiritMissing,
         75 => SpiritErrorCode::Refused,
-        _ => SpiritErrorCode::VowpCommand,
+        _ => SpiritErrorCode::StackspiritCommand,
     }
 }

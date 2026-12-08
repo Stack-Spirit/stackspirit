@@ -455,7 +455,7 @@ async fn machines_require_a_bearer_and_parse_presence() {
                     "id": "mch_1",
                     "name": "contabo-1",
                     "status": "online",
-                    "project": "vowp",
+                    "project": "stackspirit",
                     "last_seen_at": "2026-11-26T12:00:00.000Z",
                     "provisioning": {
                         "machine_id": "mch_1",
@@ -514,7 +514,7 @@ async fn a_ticket_falls_back_only_on_404_and_carries_public_values() {
                         "name": "contabo-1",
                         "key_id": "ed25519:abc",
                         "public_key": "abcdef",
-                        "project": "vowp"
+                        "project": "stackspirit"
                     }
                 })),
             ),
@@ -540,7 +540,7 @@ async fn a_ticket_falls_back_only_on_404_and_carries_public_values() {
         .await
         .expect("ticket");
     assert_eq!(ticket.machine.name, "contabo-1");
-    assert_eq!(ticket.machine.project.as_deref(), Some("vowp"));
+    assert_eq!(ticket.machine.project.as_deref(), Some("stackspirit"));
     assert_eq!(
         ticket.expires_at,
         Timestamp::parse("2026-11-26T12:05:00.000Z").expect("timestamp")

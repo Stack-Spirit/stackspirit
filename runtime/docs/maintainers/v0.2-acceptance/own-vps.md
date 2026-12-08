@@ -1,7 +1,7 @@
 # v0.2 acceptance — move the owner's VPS onto v0.2 (M1)
 
 This is the acceptance record and runbook for §13.3 card `v2-m1-own-vps`: move
-the owner's existing VPS onto VOWP 0.2, keep the owner's own tmux sessions and
+the owner's existing VPS onto StackSpirit 0.2, keep the owner's own tmux sessions and
 NorthNoir workers untouched, and write and test the rollback before the switch.
 
 **Result on the tested build: the move plan, the night-supervisor backup and
@@ -33,12 +33,12 @@ APPROVAL](#pending-owner-approval); they are **not waived**.
   (`docs: keep internal card names out of the public release notes`). This is
   a docs-only branch.
 - Binary under test: built from this tree with
-  `cargo build --release -p vowp-cli --bin vowp`; it reports `vowp 0.2.0`.
+  `cargo build --release -p stackspirit-cli --bin stackspirit`; it reports `stackspirit 0.2.0`.
   SHA-256:
   `22a99a3b0d4e9e48ad11645a9822900df81c549a7e472f22335c144ac524435b`
   (the same binary SHA as the release-preparation run at `c843860`).
 - v0.1 binary for the migration/rollback drill: the v0.1.0 release binary,
-  `vowp 0.1.0`, SHA-256
+  `stackspirit 0.1.0`, SHA-256
   `5fc76ec708641f9dca83045ca826ea589cee8438e83c2c15ff6159d8fa9dbc0b`.
 - Host: Linux x86_64, kernel 6.8, 8 cores, 25,199,173,632 bytes of RAM
   (about 23 GiB), 184,986,853,376 bytes free on `/` (about 172 GiB).
@@ -54,7 +54,7 @@ APPROVAL](#pending-owner-approval); they are **not waived**.
 - The rehearsal used the rig's v0.1 generator and fixture scripts directly on
   the host rather than in a Docker container: M1's target is this host's own
   user layout and night state, which a fresh container does not contain. It
-  still used a temporary `VOWP_HOME`, the rig's private tmux socket and fake
+  still used a temporary `STACKSPIRIT_HOME`, the rig's private tmux socket and fake
   harness, and no host home or live state was modified.
 
 ## Current state: read-only inventory
@@ -65,33 +65,33 @@ recorded here.
 
 | Item | Observed state |
 |---|---|
-| VOWP checkout | `<home>/vowp`, branch `main`, clean, HEAD `c843860` |
-| Project config | no `<home>/vowp/vowp.toml` and no `<home>/vowp/.vowp`; the repository has not been initialised as a VOWP project |
-| Installed CLI | no `vowp` on `PATH`; no per-user install yet |
-| Night supervisor | `vowp-night.service` active, MainPID 786117, started 09:16:54 CET; state in `<home>/vowp-night` |
+| StackSpirit checkout | `<home>/stackspirit`, branch `main`, clean, HEAD `c843860` |
+| Project config | no `<home>/stackspirit/stackspirit.toml` and no `<home>/stackspirit/.stackspirit`; the repository has not been initialised as a StackSpirit project |
+| Installed CLI | no `stackspirit` on `PATH`; no per-user install yet |
+| Night supervisor | `stackspirit-night.service` active, MainPID 786117, started 09:16:54 CET; state in `<home>/stackspirit-night` |
 | Night DB | 199 jobs: 186 done, 11 cancelled, 2 running; 1,956 runs |
 | Night state size | 17,188,216,533 bytes total; `target/` is 16,582,997,488 bytes and `runs/` is 531,100,560 bytes. A state backup excludes `target/`; it includes `runs/`, jobs, reports, worktrees and scripts. |
 | Owner tmux | the default tmux server was started at 07:49:27 on 2026-11-09 (PID 495552). The owner sessions live there; they were **not listed or addressed** with tmux, by policy. |
 | NorthNoir | worker processes were visible in the process table (the Playwright MCP and `gcloud storage cp` workers). They were not signalled or modified. |
-| Stale home | `<home>/.vowp` exists with schema version 2 and only the setup-verify fixtures `_node`, `k4-schema3-g005`, `k4-schema4-k99w` (3 sessions, last write 10:30 CET). It is not the owner's production truth and must be preserved, not deleted. |
-| Control home | `<home>/.vowp-control` does not exist. |
+| Stale home | `<home>/.stackspirit` exists with schema version 2 and only the setup-verify fixtures `_node`, `k4-schema3-g005`, `k4-schema4-k99w` (3 sessions, last write 10:30 CET). It is not the owner's production truth and must be preserved, not deleted. |
+| Control home | `<home>/.stackspirit-control` does not exist. |
 
 ### Release gate is not met
 
 ```sh
-gh release list --repo syver777/vowp --limit 5 \
+gh release list --repo syver777/stackspirit --limit 5 \
   --json tagName,isDraft,isLatest,publishedAt
 # [{"isDraft":false,"isLatest":true,
 #   "publishedAt":"2026-11-10T09:16:12Z","tagName":"v0.1.0"}]
 
-git -C <home>/vowp tag -l
+git -C <home>/stackspirit tag -l
 # v0.1.0-rc.1
 ```
 
 The release-preparation work is merged at `c843860` (workspace version
 `0.2.0`, release notes and launch checklist), but **no `v0.2.0` tag or release
 assets exist**. The install phase below must therefore refuse to continue until
-`gh release view v0.2.0 --repo syver777/vowp` succeeds and the x86_64 Linux
+`gh release view v0.2.0 --repo syver777/stackspirit` succeeds and the x86_64 Linux
 archive and `SHA256SUMS` are downloadable.
 
 ### The stop condition is not met
@@ -106,23 +106,23 @@ last job has finished, not from inside a running job.
 These are the choices that need one yes. They keep the owner's existing account
 and workload rather than creating a second installation beside it.
 
-1. **Use the existing login account, not a new `vowp` user.** The setup
-   command `vowp setup home` creates a dedicated `vowp` user whenever
+1. **Use the existing login account, not a new `stackspirit` user.** The setup
+   command `stackspirit setup home` creates a dedicated `stackspirit` user whenever
    passwordless sudo is available. On this VPS that would put the home under
-   `/home/vowp` and leave the existing `<home>/vowp` checkout, night state and
+   `/home/stackspirit` and leave the existing `<home>/stackspirit` checkout, night state and
    owner sessions in a different account. The setup contract itself says to
    stop and ask when the setup agent runs on the home itself. The plan
    therefore uses the documented manual install path as the existing account,
-   with the same `vowp` commands. A `--account`/`--no-user` option for
+   with the same `stackspirit` commands. A `--account`/`--no-user` option for
    `setup home` is a product follow-up, not a reason to move the account.
-2. **Preserve the stale `<home>/.vowp`.** It is v0.2 test data, not production.
-   It is archived and moved to `<home>/.vowp.pre-m1-<stamp>`; it is not deleted.
-   The new home is created fresh at `<home>/.vowp`.
-3. **One project now: `vowp`.** Register `<home>/vowp` as project `vowp`.
+2. **Preserve the stale `<home>/.stackspirit`.** It is v0.2 test data, not production.
+   It is archived and moved to `<home>/.stackspirit.pre-m1-<stamp>`; it is not deleted.
+   The new home is created fresh at `<home>/.stackspirit`.
+3. **One project now: `stackspirit`.** Register `<home>/stackspirit` as project `stackspirit`.
    Other repositories (including NorthNoir) stay unregistered until the owner
    asks; the card says "and later other projects".
 4. **Stop the old supervisor safely.** Disable its watchdog timer first, then
-   `systemctl --user stop vowp-night`. Never `tmux kill-server`, never
+   `systemctl --user stop stackspirit-night`. Never `tmux kill-server`, never
    `kill-session`, never a default-server tmux command. The service has
    `KillMode=process`, so stopping it does not stop the owner's tmux sessions.
 5. **Keep the owner's model policy.** The generated config is edited to use
@@ -134,15 +134,15 @@ and workload rather than creating a second installation beside it.
    `night` with executor `opencode:deepseek/deepseek-flash#max`. The owner can
    rename it; the join instructions are printed by the command and must be
    used verbatim for the Mac and phone.
-7. **Review `push` before starting.** `vowp init` writes `push = true` for the
+7. **Review `push` before starting.** `stackspirit init` writes `push = true` for the
    project. The checkout's `origin` is its existing private remote. If the
    owner wants merged work to stay local during the first days, set
-   `push = false` in `vowp.toml` before `up`; the owner can turn it on later.
+   `push = false` in `stackspirit.toml` before `up`; the owner can turn it on later.
 
 ## The move plan (show this to the owner once)
 
 Run every phase as the owner's login account. Use a private `TMUX_TMPDIR` for
-any command that might ask tmux; the VOWP binary uses its home-local socket, but
+any command that might ask tmux; the StackSpirit binary uses its home-local socket, but
 the habit protects the owner's default server. The whole plan is one approval:
 do not ask for a yes per phase.
 
@@ -157,19 +157,19 @@ B=<backup-root>/m1-$STAMP
 mkdir -p "$B"
 
 # 1. The published release must exist and be non-draft.
-gh release view v0.2.0 --repo syver777/vowp \
+gh release view v0.2.0 --repo syver777/stackspirit \
   --json tagName,isDraft,assets >/dev/null
 
 # 2. Key-only SSH from the control machine must still work.
 ssh -o BatchMode=yes -o ConnectTimeout=10 "$T" true
 
 # 3. No night job may be active. An empty output is the pass condition.
-python3 "$H/vowp-night/night.py" job ls \
+python3 "$H/stackspirit-night/night.py" job ls \
   | awk '$2 ~ /^(running|gating|verifying|merging)$/ {print}'
 
 # 4. The old supervisor is running and its watchdog timer is armed.
-systemctl --user is-active vowp-night
-systemctl --user list-timers vowp-night-watchdog.timer --no-pager
+systemctl --user is-active stackspirit-night
+systemctl --user list-timers stackspirit-night-watchdog.timer --no-pager
 
 # 5. Enough disk for a state backup plus the new home.
 df -h "$H"
@@ -186,7 +186,7 @@ the backup API (it is safe with a live writer) plus copies of the small state
 files. Do not copy the live database with plain `cp`.
 
 ```sh
-python3 - "$H/vowp-night/night.db" "$B/night.db" <<'PY'
+python3 - "$H/stackspirit-night/night.db" "$B/night.db" <<'PY'
 import sqlite3, sys
 src = sqlite3.connect(sys.argv[1], timeout=30)
 dst = sqlite3.connect(sys.argv[2])
@@ -198,10 +198,10 @@ print("jobs", dst.execute("select count(*) from jobs").fetchone()[0])
 print("runs", dst.execute("select count(*) from runs").fetchone()[0])
 PY
 
-cp -a "$H/vowp-night/board.txt" \
-      "$H/vowp-night/NIGHT-REPORT.md" \
-      "$H/vowp-night/PLANNER-STATE.md" "$B"/
-cp -a "$H/vowp-night/jobs" "$H/vowp-night/briefs" "$B"/
+cp -a "$H/stackspirit-night/board.txt" \
+      "$H/stackspirit-night/NIGHT-REPORT.md" \
+      "$H/stackspirit-night/PLANNER-STATE.md" "$B"/
+cp -a "$H/stackspirit-night/jobs" "$H/stackspirit-night/briefs" "$B"/
 sha256sum "$B/night.db" > "$B/night-db.sha256"
 ```
 
@@ -216,16 +216,16 @@ The watchdog restarts the supervisor when its board is stale, so disarm the
 watchdog **before** stopping the service. Never touch the default tmux server.
 
 ```sh
-systemctl --user disable --now vowp-night-watchdog.timer
-systemctl --user stop vowp-night
+systemctl --user disable --now stackspirit-night-watchdog.timer
+systemctl --user stop stackspirit-night
 sleep 2
-systemctl --user is-active vowp-night          # must print: inactive
+systemctl --user is-active stackspirit-night          # must print: inactive
 ```
 
 Confirm the owner's tmux server is still the same process:
 
 ```sh
-ps -eo pid,lstart,args | grep 'tmux new-session -d -s vowp-night' | grep -v grep
+ps -eo pid,lstart,args | grep 'tmux new-session -d -s stackspirit-night' | grep -v grep
 ```
 
 That process may remain because the service has `KillMode=process`; it is the
@@ -235,7 +235,7 @@ window later.
 Now take the clean archive. This is the rollback source.
 
 ```sh
-tar -czf "$B/night-state.tar.gz" -C "$H/vowp-night" \
+tar -czf "$B/night-state.tar.gz" -C "$H/stackspirit-night" \
   --exclude=./target --exclude=./__pycache__ \
   --exclude='./night.db.bak-*' .
 gzip -t "$B/night-state.tar.gz"
@@ -246,8 +246,8 @@ tar -tzf "$B/night-state.tar.gz" | wc -l
 `target/` is build output and is excluded; `runs/` is included because it is
 the raw supervisor history. This is a private backup: it contains job briefs,
 reports, prompts and run logs, so keep it outside the repository and never
-copy it into a public tree. The VOWP secrets store lives in the new home, not
-in `vowp-night`, and is not part of this archive. Record the archive size,
+copy it into a public tree. The StackSpirit secrets store lives in the new home, not
+in `stackspirit-night`, and is not part of this archive. Record the archive size,
 entry count and SHA-256.
 
 Verify the restore before changing anything:
@@ -255,7 +255,7 @@ Verify the restore before changing anything:
 ```sh
 mkdir -p "$B/restore-check"
 tar -xzf "$B/night-state.tar.gz" -C "$B/restore-check"
-NIGHT_BASE="$B/restore-check" python3 "$H/vowp-night/night.py" job ls
+NIGHT_BASE="$B/restore-check" python3 "$H/stackspirit-night/night.py" job ls
 python3 - "$B/restore-check/night.db" <<'PY'
 import sqlite3, sys
 c = sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True)
@@ -271,33 +271,33 @@ counts as the live snapshot. If it does not, stop and do not proceed.
 ### Phase 3 — Preserve the old home and install 0.2
 
 Archive the stale home, then move it aside. The new home will be created by
-`vowp init`; nothing is deleted.
+`stackspirit init`; nothing is deleted.
 
 ```sh
-tar -czf "$B/dot-vowp.pre-m1.tar.gz" -C "$H" .vowp
-mv "$H/.vowp" "$H/.vowp.pre-m1-$STAMP"
+tar -czf "$B/dot-stackspirit.pre-m1.tar.gz" -C "$H" .stackspirit
+mv "$H/.stackspirit" "$H/.stackspirit.pre-m1-$STAMP"
 
-cd "$H/vowp"
+cd "$H/stackspirit"
 git status --short                 # must be empty
 scripts/install.sh --download --version 0.2.0 \
   --no-service --no-cron --no-watchdog
-"$H/.local/bin/vowp" --version     # must print: vowp 0.2.0
-test -f "$H/.config/systemd/user/vowp.service"
+"$H/.local/bin/stackspirit" --version     # must print: stackspirit 0.2.0
+test -f "$H/.config/systemd/user/stackspirit.service"
 ```
 
 `--no-service` installs the unit but leaves it disabled; the switch happens in
 phase 5. If the release download or checksum fails, stop: do not fall back to
 an unreleased local build for the live move.
 
-### Phase 4 — Create the home and register the VOWP project
+### Phase 4 — Create the home and register the StackSpirit project
 
 ```sh
-cd "$H/vowp"
-"$H/.local/bin/vowp" init --name vowp --no-framework
-git diff -- .gitignore vowp.toml
+cd "$H/stackspirit"
+"$H/.local/bin/stackspirit" init --name stackspirit --no-framework
+git diff -- .gitignore stackspirit.toml
 ```
 
-Edit `vowp.toml` before committing. At minimum:
+Edit `stackspirit.toml` before committing. At minimum:
 
 ```toml
 [profiles.planner]
@@ -322,29 +322,29 @@ Also review `[node] max_workers`/`max_verifiers`, `cwd_allow`, and
 replace it with the owner's chosen executor. Commit only the config files:
 
 ```sh
-git add .gitignore vowp.toml
-git commit -m "vowp: initialise the v0.2 home project"
+git add .gitignore stackspirit.toml
+git commit -m "stackspirit: initialise the v0.2 home project"
 git status --short                 # must be empty
-"$H/.local/bin/vowp" --home "$H/.vowp" project ls
+"$H/.local/bin/stackspirit" --home "$H/.stackspirit" project ls
 ```
 
-`project ls` must show `vowp` (and the reserved `_node` only with `--all`).
+`project ls` must show `stackspirit` (and the reserved `_node` only with `--all`).
 
 ### Phase 5 — Start the home and verify it before moving the orchestrator
 
 ```sh
 systemctl --user daemon-reload
-systemctl --user enable --now vowp.service
-systemctl --user is-active vowp.service    # must print: active
+systemctl --user enable --now stackspirit.service
+systemctl --user is-active stackspirit.service    # must print: active
 
-vowp doctor
-vowp fleet status --refresh
-vowp status
-vowp project ls
+stackspirit doctor
+stackspirit fleet status --refresh
+stackspirit status
+stackspirit project ls
 ```
 
 Accept the switch only when `doctor` exits 0 and reports the home, database,
-schema, project, git and tmux checks; `fleet status` names the `vowp` project;
+schema, project, git and tmux checks; `fleet status` names the `stackspirit` project;
 and `project ls` is correct. Warnings for a missing watchdog are expected
 because the 0.2 watchdog is a separate install choice; record them rather than
 hiding them.
@@ -355,55 +355,55 @@ Run this only after phase 5 passes. The outgoing orchestrator must stay alive
 until the new session has answered once.
 
 ```sh
-cd "$H/vowp"
-vowp orchestrator new --name night --app opencode \
+cd "$H/stackspirit"
+stackspirit orchestrator new --name night --app opencode \
   --executor opencode:deepseek/deepseek-flash#max
 ```
 
-The command prints the VOWP session id, the orchestrator directory, the
-desktop instructions (`vowp tunnel open night --remote-port <port>` on the
+The command prints the StackSpirit session id, the orchestrator directory, the
+desktop instructions (`stackspirit tunnel open night --remote-port <port>` on the
 control machine, then `opencode pair` on the home and the one-time link), the
 phone command (`ssh -t <target> ... opencode --server ... --session ...`), and
-the `vowp chat` command. Use those printed values verbatim; do not invent a
+the `stackspirit chat` command. Use those printed values verbatim; do not invent a
 port or session id.
 
 Seed the new session from the outgoing orchestrator's own handoff. The
 outgoing orchestrator writes its `ORCHESTRATOR-HANDOFF.md`, its saved status,
-and (optionally) a `vowp session capsule` of a prior VOWP transcript. Send the
-seed as **one line**, because `vowp chat` is line-oriented:
+and (optionally) a `stackspirit session capsule` of a prior StackSpirit transcript. Send the
+seed as **one line**, because `stackspirit chat` is line-oriented:
 
 ```sh
 tr '\n' ' ' < handoff-and-status.md \
   | { cat; printf '\n/quit\n'; } \
-  | vowp --project vowp chat <session-id> --takeover
+  | stackspirit --project stackspirit chat <session-id> --takeover
 ```
 
 Then join the same session from the Mac opencode desktop app and the phone,
 send one turn from each, and confirm both see the other. The exact T5 join and
 seed commands, including the single-line gotcha and the fact that there is no
-opencode-to-VOWP transcript importer, are in
+opencode-to-StackSpirit transcript importer, are in
 [dogfood.md](dogfood.md#pending-owner-acceptance). Only after the new session
-acknowledges the handoff and reads `vowp fleet status` does the outgoing
+acknowledges the handoff and reads `stackspirit fleet status` does the outgoing
 orchestrator stop acting. Never run two orchestrators at once.
 
 ### Phase 7 — Verify the move, then retire the old supervisor
 
 ```sh
-vowp fleet status --refresh
-vowp status
-vowp orchestrator ls
-systemctl --user is-active vowp.service
-systemctl --user is-active vowp-night              # must print: inactive
-systemctl --user is-active vowp-night-watchdog.timer  # must print: inactive
+stackspirit fleet status --refresh
+stackspirit status
+stackspirit orchestrator ls
+systemctl --user is-active stackspirit.service
+systemctl --user is-active stackspirit-night              # must print: inactive
+systemctl --user is-active stackspirit-night-watchdog.timer  # must print: inactive
 
 # The old unit stays on disk for rollback, but must not start at boot.
-systemctl --user disable vowp-night
+systemctl --user disable stackspirit-night
 ```
 
 Check that the default tmux server PID and start time are unchanged from phase
 0 and that NorthNoir workers were not signalled. Do not list sessions with
 tmux; the process table and the owner's own windows are the check. Keep
-`<home>/vowp-night` and the backup archive until the owner has used the new
+`<home>/stackspirit-night` and the backup archive until the owner has used the new
 home for a few days. The first real orchestrator turn should read the fleet,
 state what is running and waiting, and add the next release job through the
 normal job/MCP path, not by editing the database.
@@ -415,16 +415,16 @@ Rollback is allowed at any phase. It never deletes the failed attempt.
 1. Stop and disable the new home:
 
    ```sh
-   systemctl --user stop vowp.service
-   systemctl --user disable vowp.service
+   systemctl --user stop stackspirit.service
+   systemctl --user disable stackspirit.service
    ```
 
 2. Preserve the new home, and restore the old stale home if the owner wants
    the machine exactly as it was:
 
    ```sh
-   mv "$H/.vowp" "$H/.vowp.failed-m1-$STAMP"
-   mv "$H/.vowp.pre-m1-$STAMP" "$H/.vowp"
+   mv "$H/.stackspirit" "$H/.stackspirit.failed-m1-$STAMP"
+   mv "$H/.stackspirit.pre-m1-$STAMP" "$H/.stackspirit"
    ```
 
    The stale home is only test data; restoring it is optional. Do not delete
@@ -434,24 +434,24 @@ Rollback is allowed at any phase. It never deletes the failed attempt.
    changed (phase 2 normally leaves it untouched):
 
    ```sh
-   mv "$H/vowp-night" "$H/vowp-night.failed-m1-$(date -u +%Y%m%dT%H%M%SZ)"
-   mkdir -p "$H/vowp-night"
-   tar -xzf "$B/night-state.tar.gz" -C "$H/vowp-night"
+   mv "$H/stackspirit-night" "$H/stackspirit-night.failed-m1-$(date -u +%Y%m%dT%H%M%SZ)"
+   mkdir -p "$H/stackspirit-night"
+   tar -xzf "$B/night-state.tar.gz" -C "$H/stackspirit-night"
    ```
 
 4. Re-enable the old supervisor and its watchdog:
 
    ```sh
    systemctl --user daemon-reload
-   systemctl --user enable --now vowp-night-watchdog.timer
-   systemctl --user enable --now vowp-night
-   systemctl --user is-active vowp-night
-   NIGHT_BASE="$H/vowp-night" python3 "$H/vowp-night/night.py" job ls
+   systemctl --user enable --now stackspirit-night-watchdog.timer
+   systemctl --user enable --now stackspirit-night
+   systemctl --user is-active stackspirit-night
+   NIGHT_BASE="$H/stackspirit-night" python3 "$H/stackspirit-night/night.py" job ls
    ```
 
    The job list and counts must match the backup.
 
-5. If the `vowp init` commit is the only change in the checkout, keep it or
+5. If the `stackspirit init` commit is the only change in the checkout, keep it or
    revert it with `git revert <sha>`; it is harmless to keep for a later
    retry. Do not push a revert unless the owner asks.
 
@@ -460,7 +460,7 @@ Rollback is allowed at any phase. It never deletes the failed attempt.
    so this is a normal return to the previous state.
 
 For a v0.1 home that is migrated rather than replaced, the same record uses
-`vowp migrate --rollback <pre-0.2-backup>`; that path is exercised below. A
+`stackspirit migrate --rollback <pre-0.2-backup>`; that path is exercised below. A
 fresh v0.2 home (the case here) rolls back by stopping the service and moving
 the directory aside, as above.
 
@@ -474,7 +474,7 @@ generator and the v0.1.0 binary:
 ```sh
 export TMUX_TMPDIR=/tmp/opencode/v2-m1-own-vps/rehearsal/tmux
 unset TMUX TMUX_PANE
-V01=<release-cache>/vowp-0.1.0-x86_64-unknown-linux-gnu/vowp
+V01=<release-cache>/stackspirit-0.1.0-x86_64-unknown-linux-gnu/stackspirit
 bash scripts/acceptance/make-v01-home.sh \
   --dest /tmp/opencode/v2-m1-own-vps/rehearsal/v01 \
   --binary "$V01" --jobs 2
@@ -485,7 +485,7 @@ session events, 6 gate results and 3 workers. Migration then ran on the
 temporary home:
 
 ```sh
-V=$CARGO_TARGET_DIR/release/vowp
+V=$CARGO_TARGET_DIR/release/stackspirit
 H=/tmp/opencode/v2-m1-own-vps/rehearsal/v01/home
 "$V" --home "$H" --json migrate --dry-run > migrate-dry-run.json
 "$V" --home "$H" --json migrate --yes > migrate.json
@@ -525,7 +525,7 @@ legacy @ 2026-11-11T18:44:31.632Z
 jobs: done 2
 ```
 
-A second `vowp migrate --dry-run`/`--yes` on the rolled-back home exited 0 and
+A second `stackspirit migrate --dry-run`/`--yes` on the rolled-back home exited 0 and
 returned to `user_version 2` with both jobs still `done`, so the rollback is
 recoverable and not a one-way trap.
 
@@ -542,7 +542,7 @@ night.db            sha256 6e9d3dc2e0e0caa715b46b6f4531590831a41f1867c739e87acfe
 ```
 
 `gzip -t` exited 0, extraction exited 0, and `NIGHT_BASE=<restored>
-python3 <home>/vowp-night/night.py job ls` exited 0 and printed the same job
+python3 <home>/stackspirit-night/night.py job ls` exited 0 and printed the same job
 list. The restored database reported `integrity ok`, 199 jobs, 186 done and
 1,956 runs — identical to the snapshot. The live `tar` printed "file changed as
 we read it" once because `night.log` was being appended; the archive still
@@ -555,7 +555,7 @@ and the post-stop archive.
 A throwaway home was created with the v0.2 binary and the acceptance fixture:
 
 ```sh
-V=$CARGO_TARGET_DIR/release/vowp
+V=$CARGO_TARGET_DIR/release/stackspirit
 W=/tmp/opencode/v2-m1-own-vps/rehearsal/home-rehearsal
 "$V" --home "$W/home" init --name alpha --no-framework
 bash scripts/acceptance/fixtures/project.sh hello "$W/beta" --name beta
@@ -566,7 +566,7 @@ bash scripts/acceptance/fixtures/project.sh hello "$W/beta" --name beta
 ```
 
 `project ls` returned `alpha` and `beta`; `fleet status` returned schema
-`vowp-snapshot/1` with both projects; `doctor` exited 0 with the home, DB,
+`stackspirit-snapshot/1` with both projects; `doctor` exited 0 with the home, DB,
 schema, projects, git, tmux, harness and disk checks. The generated project
 config from `init` had `push = true`, `max_workers = 4`, `max_verifiers = 2`
 and a default planner ladder beginning with `claude-code`; that is the reason
@@ -585,7 +585,7 @@ A node backup and restore also passed:
 The backup wrote `global.db`, `projects/_node.db`, `projects/alpha.db`,
 `projects/beta.db` and `catalog.json` (770,208 bytes) and explicitly skipped
 `secrets/`. The restore exited 0, the restored home listed both projects, and
-its `doctor` exited 0. `vowp backup` required `--project alpha` even for a
+its `doctor` exited 0. `stackspirit backup` required `--project alpha` even for a
 node-wide backup; without it the command returned `invalid_input: no project
 selected`. That is recorded as a product follow-up below, not worked around in
 the live plan.
@@ -600,21 +600,21 @@ HOME=/tmp/opencode/v2-m1-own-vps/rehearsal/fake-home \
   bash scripts/install.sh --bin "$V" --no-service --no-cron --no-watchdog
 ```
 
-Exit 0; it installed `vowp` and the disabled `vowp.service`, and the installed
-binary printed `vowp 0.2.0`. A local clone of the production checkout was then
+Exit 0; it installed `stackspirit` and the disabled `stackspirit.service`, and the installed
+binary printed `stackspirit 0.2.0`. A local clone of the production checkout was then
 initialised exactly as the plan says:
 
 ```sh
-git clone -q --no-hardlinks <home>/vowp repo-rehearsal
+git clone -q --no-hardlinks <home>/stackspirit repo-rehearsal
 cd repo-rehearsal
-"$V" --home ../home-for-repo init --name vowp --no-framework
-git add .gitignore vowp.toml
-git commit -m "rehearsal: initialise the VOWP project"
+"$V" --home ../home-for-repo init --name stackspirit --no-framework
+git add .gitignore stackspirit.toml
+git commit -m "rehearsal: initialise the StackSpirit project"
 ```
 
-`init` exited 0 and wrote 2 files (`vowp.toml` and one `.gitignore` line,
-`.vowp/tmp/`). The generated config was the same one described above. After the
-commit the tree was clean and `project ls` listed `vowp`. This proves the
+`init` exited 0 and wrote 2 files (`stackspirit.toml` and one `.gitignore` line,
+`.stackspirit/tmp/`). The generated config was the same one described above. After the
+commit the tree was clean and `project ls` listed `stackspirit`. This proves the
 production checkout's only needed source change is the generated config, and
 that it can be committed before the home starts.
 
@@ -636,11 +636,11 @@ must not be treated as passed.
 
 1. **Publish the release.** The orchestrator/owner must create and publish the
    `v0.2.0` GitHub release with the four archives and `SHA256SUMS`, then verify
-   `gh release view v0.2.0 --repo syver777/vowp` and `scripts/install.sh
+   `gh release view v0.2.0 --repo syver777/stackspirit` and `scripts/install.sh
    --download --version 0.2.0` on the VPS. The current record is based on a
    locally built 0.2.0 binary, not the release artifact.
 2. **Approve this plan.** The owner reads the whole plan, confirms the account
-   choice, the `vowp` project name, the executor/profile edits, the `push`
+   choice, the `stackspirit` project name, the executor/profile edits, the `push`
    setting, the stale-home move, and the orchestrator name/app. One yes covers
    phases 1–7.
 3. **Run the switch after the last night job.** The owner/orchestrator runs
@@ -653,32 +653,32 @@ must not be treated as passed.
    are in [dogfood.md](dogfood.md#pending-owner-acceptance). The live move and
    the device joins are **Not run**.
 5. **Confirm the first real job.** The new orchestrator reads the fleet, adds
-   the next release job through `vowp mcp`/the normal job path, and the home
+   the next release job through `stackspirit mcp`/the normal job path, and the home
    supervisor merges it. The outgoing orchestrator stops acting only after
    this. If the owner wants to retry with a different executor or app, rerun
-   `orchestrator new --force` and repeat the join; no VOWP home reset is
+   `orchestrator new --force` and repeat the join; no StackSpirit home reset is
    needed.
 
 ## Open items and follow-ups
 
 1. **`setup home` has no "use the existing account" option.** With
-   passwordless sudo it creates a dedicated `vowp` user; the M1 plan uses the
+   passwordless sudo it creates a dedicated `stackspirit` user; the M1 plan uses the
    documented manual install instead. A future `setup home --account` or
    `--no-user` mode would let the existing-VPS path use the AI-first setup
    without moving the owner's checkout and night state.
-2. **Node-wide `vowp backup` requires a project.** The release notes describe a
+2. **Node-wide `stackspirit backup` requires a project.** The release notes describe a
    backup of the global database plus every project; the tested build returns
    `invalid_input: no project selected` unless `--project` is passed. The
    rehearsal used `--project alpha`; the product command should accept a
    node-wide backup from the home.
-3. **The stale `<home>/.vowp` is v0.2 test data.** It contains only the
+3. **The stale `<home>/.stackspirit` is v0.2 test data.** It contains only the
    setup-verify fixtures and was not produced by a production run. The plan
    preserves it rather than deleting it, but the setup-verify tests should
    leave no home behind; this is an acceptance hygiene item.
 4. **The release gate is still open.** No `v0.2.0` tag or assets exist at
    `c843860`. This is not an M1 code change; it is the J2 publication step and
    the owner's crates.io/npm publication, both outside this card's owned path.
-5. **The default-generated profile includes Claude.** `vowp init` puts
+5. **The default-generated profile includes Claude.** `stackspirit init` puts
    `claude-code` first in the planner ladder. The plan edits it to the owner's
    opencode/DeepSeek policy; a future default that follows the node's actual
    harness policy would remove this manual step.

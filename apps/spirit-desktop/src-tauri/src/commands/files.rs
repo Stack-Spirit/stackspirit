@@ -1,6 +1,6 @@
 //! Finder-style file commands for the connected server. Thin adapters: every rule
 //! (path validation, argv-only quoting, secret masking, the protected-path seatbelt,
-//! caps and the never-overwrite guarantee) lives in `spirit_core::vowp::files`.
+//! caps and the never-overwrite guarantee) lives in `spirit_core::stackspirit::files`.
 //!
 //! The renderer never sends a local path: uploads and downloads open the native picker
 //! here, so a compromised page cannot read or write arbitrary local files. File
@@ -10,7 +10,7 @@ use std::path::PathBuf;
 
 use serde::Deserialize;
 use spirit_core::error::{SpiritError, SpiritErrorCode};
-use spirit_core::vowp::{
+use spirit_core::stackspirit::{
     RemoteDirListing, RemoteDownloadOutcome, RemoteFileOutcome, RemoteFiles, RemotePreview,
     RemoteUploadOutcome,
 };

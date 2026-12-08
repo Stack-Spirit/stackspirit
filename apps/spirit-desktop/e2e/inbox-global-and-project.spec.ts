@@ -35,7 +35,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByRole("heading", { name: "Inbox", level: 1 })).toBeVisible();
     await expect(inbox.getByTestId("inbox-item")).toHaveCount(2);
     await expect(inbox.getByTestId("inbox-project").filter({ hasText: "Global" })).toHaveCount(1);
-    await expect(inbox.getByTestId("inbox-project").filter({ hasText: "vowp" })).toHaveCount(1);
+    await expect(inbox.getByTestId("inbox-project").filter({ hasText: "stackspirit" })).toHaveCount(1);
     await expectNoWcagViolations(page);
 
     await inbox.getByRole("button", { name: /^Global/ }).click();
@@ -53,7 +53,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.goto(`/?scenario=busy&theme=${theme}`);
     await page.getByTestId("sidebar-connect").click();
     const sidebar = page.getByRole("navigation", { name: "Sessions" });
-    await sidebar.getByRole("button", { name: /^vowp/ }).click();
+    await sidebar.getByRole("button", { name: /^stackspirit/ }).click();
     await sidebar.getByRole("button", { name: /^Workers/ }).click();
 
     await expect(page.getByTestId("project-inbox-count")).toHaveText("1");

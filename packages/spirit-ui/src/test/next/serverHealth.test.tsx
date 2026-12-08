@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { MockBridge } from "../../bridge/MockBridge";
 import { harnessLabel, parseExecutor, executorProviderLabel } from "../../domain/executor";
 import { ContextPanel } from "../../next/ContextPanel";
-import { cpuDisplay, useServerHealth } from "../../next/health";
+import { coresUsedDisplay, useServerHealth } from "../../next/health";
 import { ServerPage } from "../../next/ServerPage";
 import { useShellUi } from "../../next/shellUi";
 import { providerModel } from "../../next/summary";
@@ -26,32 +26,17 @@ afterEach(() => {
   useShellUi.getState().closePanel();
 });
 
-describe("CPU pressure drives the load bar", () => {
-  const base = { load1: 9.7, cpu_count: 8 };
-
-  it("shows 22% pressure as a calm bar with load as context, not a red 100%", () => {
-    const cpu = cpuDisplay({ ...base, pressure_cpu_avg10: 22 });
-    expect(cpu.ratio).toBeCloseTo(0.22);
-    expect(cpu.text).toBe("22% pressure · load 9.7 / 8 cores");
-    expect(cpu.over).toBe(true);
+describe("CPU cores sit under RAM, with no CPU meter", () => {
+  it("formats load1 over cpu_count as cores used", () => {
+    expect(coresUsedDisplay({ load1: 9.7, cpu_count: 8 })).toBe("9.7 / 8 cores used");
   });
 
-  it("falls back to load1 / cpu_count without pressure", () => {
-    expect(cpuDisplay(base).ratio).toBe(1);
-    expect(cpuDisplay(base).text).toBe("load 9.7 / 8 cores");
-  });
-
-  it("clamps pressure to 0..1", () => {
-    expect(cpuDisplay({ ...base, pressure_cpu_avg10: 140 }).ratio).toBe(1);
-    expect(cpuDisplay({ ...base, pressure_cpu_avg10: -3 }).ratio).toBe(0);
-  });
-
-  it("feeds the sidebar load from pressure", async () => {
+  it("feeds the sidebar load from RAM only", async () => {
     await seededBusy();
     const { result } = renderHook(() => useServerHealth());
-    expect(result.current.cpuRatio).toBeCloseTo(0.22);
-    expect(result.current.cpuText).toBe("22% pressure · load 9.7 / 8 cores");
-    expect(result.current.load?.ratio).toBeCloseTo(0.22);
+    expect(result.current.coresUsedText).toMatch(/cores used$/);
+    expect(result.current.coresUsedText).not.toMatch(/%|pressure/);
+    expect(result.current.load?.source).toBe("RAM");
   });
 });
 

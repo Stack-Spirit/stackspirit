@@ -1,0 +1,15 @@
+{
+  "name": "stackspirit",
+  "displayName": "StackSpirit",
+  "description": "StackSpirit fleet cockpit and session takeover for Codex, served by the local stackspirit MCP proxy.",
+  "mcpServer": "stackspirit",
+  "config": "mcp_config.snippet.toml",
+  "icon": "icon.svg",
+  "ui": {
+    "resource": "ui://stackspirit/fleet-status",
+    "tool": "fleet_dashboard"
+  },
+  "prompts": [
+    "session_takeover"
+  ]
+}

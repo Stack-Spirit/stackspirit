@@ -198,7 +198,7 @@ export function ByokForm({
 
       <p className="muted small">
         Keys never leave this Mac. Only provider and model names cross the SSH boundary, and
-        only after a VOWP profile or local orchestrator is configured.
+        only after a StackSpirit profile or local orchestrator is configured.
       </p>
 
       <Modal
@@ -223,7 +223,7 @@ export function ByokForm({
       >
         <p>
           This removes only the {pendingDelete ? providerLabel(pendingDelete) : ""} key from
-          this Mac's keychain. No VOWP setting changes.
+          this Mac's keychain. No StackSpirit setting changes.
         </p>
       </Modal>
     </div>

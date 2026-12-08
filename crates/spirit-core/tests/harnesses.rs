@@ -11,7 +11,7 @@ use spirit_core::harnesses::{
     AcpClient, AcpPermissionDecision, CollectingObserver, HarnessAuthMode, HarnessAuthState,
     HarnessBinaryState, HarnessManifest, HarnessProbeTarget, HarnessProtocol, HarnessReadiness,
     HarnessRegistry, HarnessSurface, HarnessTargetKind, build_connect_plan, builtin_harnesses,
-    probe_harness,
+    classify_login_exit, probe_harness,
 };
 use spirit_core::ssh::command::{CommandOutput, CommandSpec};
 use spirit_core::ssh::{FakeCommandRunner, SshOptions, SshTarget};
@@ -369,8 +369,15 @@ async fn home_probe_uses_ssh_and_builds_the_automatic_loopback_forward() {
         assert!(call.args.iter().any(|arg| arg == "owner@192.0.2.10"));
         assert!(call.args.iter().any(|arg| arg == "-p"));
     }
-    assert_eq!(remote_argv(&calls[0]), "'claude' '--version'");
-    assert_eq!(remote_argv(&calls[1]), "'claude' 'auth' 'status'");
+    const PATH_WRAP: &str = "'sh' '-c' 'PATH=\"$HOME/.local/bin:$HOME/.cargo/bin:/opt/homebrew/bin:$PATH\" exec \"$@\"' 'sh'";
+    assert_eq!(
+        remote_argv(&calls[0]),
+        format!("{PATH_WRAP} 'claude' '--version'")
+    );
+    assert_eq!(
+        remote_argv(&calls[1]),
+        format!("{PATH_WRAP} 'claude' 'auth' 'status'")
+    );
 
     let plan = build_connect_plan(&claude, &target, &probe).unwrap();
     let forward = plan.forward.as_ref().expect("remote OAuth needs a forward");
@@ -755,4 +762,69 @@ fn builtin_acp_presets_carry_only_known_launch_argv() {
     for preset in builtin_harnesses() {
         preset.validate().unwrap();
     }
+}
+
+#[tokio::test]
+async fn opencode_login_runs_in_a_pty_on_this_mac_and_the_home() {
+    let opencode = manifest("opencode");
+
+    let local = HarnessProbeTarget::Local;
+    let probe = probe_harness(
+        &opencode,
+        &local,
+        runner(vec![
+            CommandOutput::ok(b"2.0.18\n".to_vec()),
+            CommandOutput::ok("\u{25cf}  OpenAI oauth\n".as_bytes().to_vec()),
+        ]),
+    )
+    .await;
+    assert_eq!(probe.auth, HarnessAuthState::Configured);
+    assert_eq!(probe.auth_providers, vec!["OpenAI"]);
+    let plan = build_connect_plan(&opencode, &local, &probe).unwrap();
+    let login = plan.login_spec.as_ref().expect("login");
+    assert_eq!(login.program, "opencode");
+    assert_eq!(login.args, vec!["auth", "login"]);
+
+    let home = home_target();
+    let probe = probe_harness(
+        &opencode,
+        &home,
+        runner(vec![
+            CommandOutput::ok(b"2.0.18\n".to_vec()),
+            CommandOutput::ok(b"0 credentials\n".to_vec()),
+        ]),
+    )
+    .await;
+    assert_eq!(probe.auth, HarnessAuthState::Missing);
+    let plan = build_connect_plan(&opencode, &home, &probe).unwrap();
+    let login = plan.login_spec.as_ref().expect("login");
+    assert_eq!(login.program, "ssh");
+    assert!(login.args.iter().any(|arg| arg == "-tt"));
+    assert_eq!(remote_argv(login), "'opencode' 'auth' 'login'");
+}
+
+#[tokio::test]
+async fn a_non_opencode_login_uses_the_manifest_command_in_a_pty() {
+    let claude = manifest("claude-code");
+    let home = home_target();
+    let probe = probe_harness(
+        &claude,
+        &home,
+        runner(vec![
+            CommandOutput::ok(b"2.0.1\n".to_vec()),
+            CommandOutput::ok(b"not logged in\n".to_vec()),
+        ]),
+    )
+    .await;
+    let plan = build_connect_plan(&claude, &home, &probe).unwrap();
+    let login = plan.login_spec.as_ref().expect("login");
+    assert!(login.args.iter().any(|arg| arg == "-tt"));
+    assert_eq!(remote_argv(login), "'claude' 'auth' 'login'");
+}
+
+#[test]
+fn a_failed_login_is_a_typed_refusal() {
+    assert!(classify_login_exit("OpenCode", Some(0)).is_ok());
+    let error = classify_login_exit("OpenCode", Some(2)).unwrap_err();
+    assert_eq!(error.code, spirit_core::error::SpiritErrorCode::Refused);
 }

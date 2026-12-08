@@ -1,6 +1,6 @@
-# Publishing VOWP to crates.io
+# Publishing StackSpirit to crates.io
 
-This page is the maintainer procedure for the seven VOWP crates. It was written and exercised on
+This page is the maintainer procedure for the seven StackSpirit crates. It was written and exercised on
 2026-11-09 with version `0.1.0`. **Nothing was published by the job that prepared it**: every command
 below was either run as a dry run or is marked as a post-publish verification step.
 
@@ -23,46 +23,46 @@ All crates use the workspace version (`[workspace.package] version` in the root 
 
 | Order | Crate | What it is | Depends on |
 |---:|---|---|---|
-| 1 | `vowp-protocol` | Shared types, traits, configuration and schema export | - |
-| 2 | `vowp-store` | SQLite schema, repositories, JSONL logs, blobs and reindex | `vowp-protocol` |
-| 3 | `vowp-graph` | Job DAG, state machine, ownership checks and dispatch planning | `vowp-protocol` |
-| 4 | `vowp-tmux` | Safe tmux window manager and its in-memory fake | - |
-| 5 | `vowp-adapters` | Claude Code, opencode and generic CLI adapters | `vowp-protocol` |
-| 6 | `vowp-core` | Sessions, gates, ledger, schedules, loops and promotion | protocol, store, graph, tmux, adapters |
-| 7 | `vowp-cli` | The `vowp` binary and its command library (manifest at the workspace root; source in `crates/vowp-cli/src`) | all six above |
+| 1 | `stackspirit-protocol` | Shared types, traits, configuration and schema export | - |
+| 2 | `stackspirit-store` | SQLite schema, repositories, JSONL logs, blobs and reindex | `stackspirit-protocol` |
+| 3 | `stackspirit-graph` | Job DAG, state machine, ownership checks and dispatch planning | `stackspirit-protocol` |
+| 4 | `stackspirit-tmux` | Safe tmux window manager and its in-memory fake | - |
+| 5 | `stackspirit-adapters` | Claude Code, opencode and generic CLI adapters | `stackspirit-protocol` |
+| 6 | `stackspirit-core` | Sessions, gates, ledger, schedules, loops and promotion | protocol, store, graph, tmux, adapters |
+| 7 | `stackspirit-cli` | The `stackspirit` binary and its command library (manifest at the workspace root; source in `crates/stackspirit-cli/src`) | all six above |
 
-Publish strictly in this order. `vowp-store`, `vowp-graph` and `vowp-adapters` only need `vowp-protocol`,
-and `vowp-tmux` has no inter-crate dependencies, so the relative order of those four is interchangeable;
-the script uses the order above so the output is deterministic. `vowp-core` cannot resolve until all five
-of its dependencies are visible in the index, and `vowp-cli` cannot resolve until `vowp-core` is visible.
+Publish strictly in this order. `stackspirit-store`, `stackspirit-graph` and `stackspirit-adapters` only need `stackspirit-protocol`,
+and `stackspirit-tmux` has no inter-crate dependencies, so the relative order of those four is interchangeable;
+the script uses the order above so the output is deterministic. `stackspirit-core` cannot resolve until all five
+of its dependencies are visible in the index, and `stackspirit-cli` cannot resolve until `stackspirit-core` is visible.
 
-## Crate name, binary name and the `vowp` meta-crate
+## Crate name, binary name and the `stackspirit` meta-crate
 
 The binary is defined in the root `Cargo.toml`:
 
 ```toml
 [[bin]]
-name = "vowp"
-path = "crates/vowp-cli/src/main.rs"
+name = "stackspirit"
+path = "crates/stackspirit-cli/src/main.rs"
 ```
 
-The package is `vowp-cli`, so the install command is:
+The package is `stackspirit-cli`, so the install command is:
 
 ```sh
-cargo install vowp-cli
-vowp --version
+cargo install stackspirit-cli
+stackspirit --version
 ```
 
 From a checkout, install from the workspace root with `cargo install --path .`; the source still lives
-in `crates/vowp-cli/src`.
+in `crates/stackspirit-cli/src`.
 
-**Decision: no `vowp` meta-crate is published for 0.1.0.** A crate that only depends on `vowp-cli` would
-not make `cargo install vowp` work, because `cargo install` installs binary targets of the selected package,
-not binaries from its dependencies. A `vowp` crate would only be useful if it duplicated the binary target
-(another `src/main.rs` calling `vowp_cli::run`). That adds a second binary with the same name and a second
-thing to keep in step for no user-visible gain while `cargo install vowp-cli` already installs `vowp`.
-`docs/design/plan.md` mentions `cargo install vowp` as a later option; that remains a possible future
-change, not a 0.1.0 deliverable. The name `vowp` is left unpublished.
+**Decision: no `stackspirit` meta-crate is published for 0.1.0.** A crate that only depends on `stackspirit-cli` would
+not make `cargo install stackspirit` work, because `cargo install` installs binary targets of the selected package,
+not binaries from its dependencies. A `stackspirit` crate would only be useful if it duplicated the binary target
+(another `src/main.rs` calling `stackspirit_cli::run`). That adds a second binary with the same name and a second
+thing to keep in step for no user-visible gain while `cargo install stackspirit-cli` already installs `stackspirit`.
+`docs/design/plan.md` mentions `cargo install stackspirit` as a later option; that remains a possible future
+change, not a 0.1.0 deliverable. The name `stackspirit` is left unpublished.
 
 ## Metadata policy
 
@@ -71,17 +71,17 @@ Each crate `Cargo.toml` declares:
 - `description`, `license.workspace = true`, `repository.workspace = true`,
   `homepage.workspace = true`, `documentation = "https://docs.rs/<crate>"`, `readme = "README.md"`.
 - Up to five `keywords` and up to five crates.io `categories`.
-- `include = ["src/**", "README.md", "Cargo.toml"]` for the library crates. The root `vowp-cli`
-  manifest includes `crates/vowp-cli/src/**`, the three embedded framework directories and the crate
+- `include = ["src/**", "README.md", "Cargo.toml"]` for the library crates. The root `stackspirit-cli`
+  manifest includes `crates/stackspirit-cli/src/**`, the three embedded framework directories and the crate
   README.
 
-The README in each crate describes that crate, says it is part of VOWP, links the main VOWP README, and
+The README in each crate describes that crate, says it is part of StackSpirit, links the main StackSpirit README, and
 states that 0.1.0 is an early release.
 
 ### What is in a package, and what is not
 
 Published packages contain the crate's source, its README and the generated Cargo manifest. The
-`vowp-cli` package contains `crates/vowp-cli/src/**`, `crates/vowp-cli/README.md` and the embedded
+`stackspirit-cli` package contains `crates/stackspirit-cli/src/**`, `crates/stackspirit-cli/README.md` and the embedded
 `framework/templates`, `framework/skills` and `framework/opencode` files.
 
 Integration tests are deliberately **not** published. Several test fixtures contain local paths and
@@ -92,14 +92,14 @@ warning is expected and is not a failure.
 `cargo package --list` output also contains `Cargo.lock`, `Cargo.toml.orig` and `.cargo_vcs_info.json`.
 Cargo generates those files itself; they are normal package metadata.
 
-### Why the `vowp-cli` manifest is at the workspace root
+### Why the `stackspirit-cli` manifest is at the workspace root
 
-`vowp-cli` embeds the framework templates with `include_str!("../../../framework/...")`. A crates.io
-package can only contain files under its own package directory, so a manifest in `crates/vowp-cli`
+`stackspirit-cli` embeds the framework templates with `include_str!("../../../framework/...")`. A crates.io
+package can only contain files under its own package directory, so a manifest in `crates/stackspirit-cli`
 would leave those assets outside the package and `cargo package` would fail to compile the packaged
 crate. The publishable manifest therefore lives in the root `Cargo.toml`, with the source in
-`crates/vowp-cli/src` and `framework/` inside the package root. The normalized package manifest records
-the `crates/vowp-cli/src` paths; `cargo install vowp-cli` builds the same `vowp` binary.
+`crates/stackspirit-cli/src` and `framework/` inside the package root. The normalized package manifest records
+the `crates/stackspirit-cli/src` paths; `cargo install stackspirit-cli` builds the same `stackspirit` binary.
 
 The `version` integration test is wired up as `scripts/release/version-test.rs` in the root
 `Cargo.toml`. It checks the binary output and pins the package version so a bump cannot be forgotten.
@@ -116,15 +116,15 @@ The release version is `0.1.0`. To prepare the next version (for example `0.2.0`
    ```
 
 2. Update every inter-crate `version = "0.1.0"` in the dependent crates to the same new version. The
-   root `vowp-cli` package dependencies and the four library manifests that carry inter-crate versions
-   are the places to check (`vowp-protocol` and `vowp-tmux` have none):
+   root `stackspirit-cli` package dependencies and the four library manifests that carry inter-crate versions
+   are the places to check (`stackspirit-protocol` and `stackspirit-tmux` have none):
 
    ```text
-   Cargo.toml                         (the vowp-cli package)
-   crates/vowp-store/Cargo.toml
-   crates/vowp-graph/Cargo.toml
-   crates/vowp-adapters/Cargo.toml
-   crates/vowp-core/Cargo.toml
+   Cargo.toml                         (the stackspirit-cli package)
+   crates/stackspirit-store/Cargo.toml
+   crates/stackspirit-graph/Cargo.toml
+   crates/stackspirit-adapters/Cargo.toml
+   crates/stackspirit-core/Cargo.toml
    ```
 
 3. Update the version assertion in `scripts/release/version-test.rs`. It derives the expected output from
@@ -186,13 +186,13 @@ That command should print nothing after the version bump. (Historical release no
 
 ## Dry-run behaviour and the local sibling patches
 
-A first release has a bootstrap problem: `cargo publish --dry-run -p vowp-store` cannot resolve
-`vowp-protocol = "0.1.0"` because that version is not on crates.io yet. The raw command fails with:
+A first release has a bootstrap problem: `cargo publish --dry-run -p stackspirit-store` cannot resolve
+`stackspirit-protocol = "0.1.0"` because that version is not on crates.io yet. The raw command fails with:
 
 ```text
 error: failed to prepare local package for uploading
 Caused by:
-  no matching package named `vowp-protocol` found
+  no matching package named `stackspirit-protocol` found
   location searched: crates.io index
 ```
 
@@ -201,13 +201,13 @@ Caused by:
 unpublished siblings:
 
 ```sh
-cargo publish --dry-run -p vowp-store --allow-dirty \
-  --config 'patch.crates-io.vowp-protocol.path="crates/vowp-protocol"'
+cargo publish --dry-run -p stackspirit-store --allow-dirty \
+  --config 'patch.crates-io.stackspirit-protocol.path="crates/stackspirit-protocol"'
 ```
 
 The patch is only used to resolve the build locally. The packaged `Cargo.toml` still records the registry
-dependency (`vowp-protocol = { version = "0.1.0", ... }`), and the dry run still aborts before uploading.
-`vowp-protocol` and `vowp-tmux` have no unpublished siblings and are checked without a patch. This is a
+dependency (`stackspirit-protocol = { version = "0.1.0", ... }`), and the dry run still aborts before uploading.
+`stackspirit-protocol` and `stackspirit-tmux` have no unpublished siblings and are checked without a patch. This is a
 stronger check than `--no-verify`: the packaged crate is actually compiled.
 
 The script never runs `cargo publish` without `--dry-run`; only `publish-crates.sh --execute` does.
@@ -220,34 +220,34 @@ The recommended path is the script:
 CARGO_REGISTRY_TOKEN=... scripts/release/publish-crates.sh --execute
 ```
 
-It publishes `vowp-protocol`, waits until that version is visible in the crates.io sparse index, then
-continues with `vowp-store`, `vowp-graph`, `vowp-tmux`, `vowp-adapters`, `vowp-core` and `vowp-cli`. It
+It publishes `stackspirit-protocol`, waits until that version is visible in the crates.io sparse index, then
+continues with `stackspirit-store`, `stackspirit-graph`, `stackspirit-tmux`, `stackspirit-adapters`, `stackspirit-core` and `stackspirit-cli`. It
 stops at the first failure and prints a status table. The wait timeout is 600 seconds by default; override
-it with `VOWP_INDEX_WAIT_SECS` and the poll interval with `VOWP_INDEX_POLL_SECS`.
+it with `STACKSPIRIT_INDEX_WAIT_SECS` and the poll interval with `STACKSPIRIT_INDEX_POLL_SECS`.
 
 To run the steps by hand, in this exact order:
 
 ```sh
-cargo publish -p vowp-protocol
+cargo publish -p stackspirit-protocol
 # wait until the index has it, then:
-cargo publish -p vowp-store
-cargo publish -p vowp-graph
-cargo publish -p vowp-tmux
-cargo publish -p vowp-adapters
-cargo publish -p vowp-core
-cargo publish -p vowp-cli
+cargo publish -p stackspirit-store
+cargo publish -p stackspirit-graph
+cargo publish -p stackspirit-tmux
+cargo publish -p stackspirit-adapters
+cargo publish -p stackspirit-core
+cargo publish -p stackspirit-cli
 ```
 
 After each command, check the index before starting the next crate:
 
 ```sh
-curl -fsS https://index.crates.io/vo/wp/vowp-protocol | grep '"vers":"0.1.0"'
-curl -fsS https://index.crates.io/vo/wp/vowp-store    | grep '"vers":"0.1.0"'
-curl -fsS https://index.crates.io/vo/wp/vowp-graph    | grep '"vers":"0.1.0"'
-curl -fsS https://index.crates.io/vo/wp/vowp-tmux     | grep '"vers":"0.1.0"'
-curl -fsS https://index.crates.io/vo/wp/vowp-adapters | grep '"vers":"0.1.0"'
-curl -fsS https://index.crates.io/vo/wp/vowp-core     | grep '"vers":"0.1.0"'
-curl -fsS https://index.crates.io/vo/wp/vowp-cli      | grep '"vers":"0.1.0"'
+curl -fsS https://index.crates.io/vo/wp/stackspirit-protocol | grep '"vers":"0.1.0"'
+curl -fsS https://index.crates.io/vo/wp/stackspirit-store    | grep '"vers":"0.1.0"'
+curl -fsS https://index.crates.io/vo/wp/stackspirit-graph    | grep '"vers":"0.1.0"'
+curl -fsS https://index.crates.io/vo/wp/stackspirit-tmux     | grep '"vers":"0.1.0"'
+curl -fsS https://index.crates.io/vo/wp/stackspirit-adapters | grep '"vers":"0.1.0"'
+curl -fsS https://index.crates.io/vo/wp/stackspirit-core     | grep '"vers":"0.1.0"'
+curl -fsS https://index.crates.io/vo/wp/stackspirit-cli      | grep '"vers":"0.1.0"'
 ```
 
 The sparse-index URL layout is `{first two}/{next two}/{name}` for names of four or more characters; the
@@ -268,14 +268,14 @@ These steps can only run after a real publish. They are listed here so the relea
 them; they were **not** run on 2026-11-09 because nothing was published.
 
 ```sh
-cargo install vowp-cli --version 0.1.0 --force
-vowp --version
-cargo info vowp-protocol
+cargo install stackspirit-cli --version 0.1.0 --force
+stackspirit --version
+cargo info stackspirit-protocol
 ```
 
-In a clean container or a temporary `CARGO_HOME`, confirm that `cargo install vowp-cli` installs a binary
-named `vowp` and that `vowp --version` prints `vowp 0.1.0`. Then open one docs.rs page, for example
-`https://docs.rs/vowp-protocol`, and confirm it built.
+In a clean container or a temporary `CARGO_HOME`, confirm that `cargo install stackspirit-cli` installs a binary
+named `stackspirit` and that `stackspirit --version` prints `stackspirit 0.1.0`. Then open one docs.rs page, for example
+`https://docs.rs/stackspirit-protocol`, and confirm it built.
 
 ## Rollback
 
@@ -292,13 +292,13 @@ named `vowp` and that `vowp --version` prints `vowp 0.1.0`. Then open one docs.r
 The checkout was at branch `job/p04-packaging-crates` with workspace version `0.1.0`. The checks printed:
 
 ```text
-vowp-protocol   27 files  list ok  publish dry run ok
-vowp-store      22 files  list ok  publish dry run ok
-vowp-graph      14 files  list ok  publish dry run ok
-vowp-tmux       11 files  list ok  publish dry run ok
-vowp-adapters   19 files  list ok  publish dry run ok
-vowp-core       54 files  list ok  publish dry run ok
-vowp-cli        42 files  list ok  publish dry run ok  (crates/vowp-cli/src + framework assets)
+stackspirit-protocol   27 files  list ok  publish dry run ok
+stackspirit-store      22 files  list ok  publish dry run ok
+stackspirit-graph      14 files  list ok  publish dry run ok
+stackspirit-tmux       11 files  list ok  publish dry run ok
+stackspirit-adapters   19 files  list ok  publish dry run ok
+stackspirit-core       54 files  list ok  publish dry run ok
+stackspirit-cli        42 files  list ok  publish dry run ok  (crates/stackspirit-cli/src + framework assets)
 RESULT: PASS (7 crates packaged and verified)
 ```
 

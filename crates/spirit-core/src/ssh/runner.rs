@@ -12,7 +12,7 @@ use tokio::sync::mpsc;
 use crate::error::{SpiritError, SpiritErrorCode};
 use crate::ssh::command::{CommandOutput, CommandSpec, STDERR_CAP_BYTES};
 
-/// Runs one local process. All SSH and local `vowp agent` access goes through this
+/// Runs one local process. All SSH and local `stackspirit agent` access goes through this
 /// trait so tests never spawn a network client.
 #[async_trait]
 pub trait CommandRunner: Send + Sync {
@@ -23,7 +23,7 @@ pub trait CommandRunner: Send + Sync {
     ///
     /// The default refuses with a typed `gate` error. A runner that cannot prove it
     /// waited for the exact prompt must never write the bytes immediately: for
-    /// `vowp secret set` that would echo the value into captured output.
+    /// `stackspirit secret set` that would echo the value into captured output.
     ///
     /// `spec.stdin` must stay unset; `input` is written once, only after `prompt`
     /// appears. Implementations must apply `spec.timeout` to the whole interaction and
@@ -207,7 +207,7 @@ impl CommandRunner for SystemCommandRunner {
                     .await
                     .map_err(|err| SpiritError::io("waiting for the hidden prompt", &err))?;
                 return Err(SpiritError::new(
-                    SpiritErrorCode::VowpCommand,
+                    SpiritErrorCode::StackspiritCommand,
                     format!(
                         "the process exited {} before its prompt",
                         status.code().unwrap_or(-1)

@@ -89,8 +89,8 @@ pub struct HostDraft {
     pub ssh: SshTarget,
     /// Identity file path. Path only; StackSpirit never reads the key.
     pub identity_file: Option<PathBuf>,
-    /// Remote `--home` path, when the VOWP home is not the default.
-    pub vowp_home: Option<String>,
+    /// Remote `--home` path, when the StackSpirit home is not the default.
+    pub stackspirit_home: Option<String>,
     /// Default project for project-scoped actions.
     pub default_project: Option<String>,
 }
@@ -106,16 +106,16 @@ impl HostDraft {
             ));
         }
         self.ssh.validate()?;
-        if let Some(home) = &self.vowp_home {
+        if let Some(home) = &self.stackspirit_home {
             if !home.is_empty() && !home.starts_with('/') {
                 return Err(SpiritError::invalid_input(
-                    "vowp_home",
+                    "stackspirit_home",
                     "must be an absolute path or empty",
                 ));
             }
             if home.contains('\u{0}') || home.contains('\n') {
                 return Err(SpiritError::invalid_input(
-                    "vowp_home",
+                    "stackspirit_home",
                     "must not contain control characters",
                 ));
             }
@@ -171,7 +171,7 @@ pub struct HostProfilePatch {
         skip_serializing_if = "Option::is_none",
         deserialize_with = "deserialize_optional_field"
     )]
-    pub vowp_home: Option<Option<String>>,
+    pub stackspirit_home: Option<Option<String>>,
     /// New default project, or `Some(None)` to clear it.
     #[serde(
         default,
@@ -201,7 +201,7 @@ pub struct HostProfile {
     /// Identity file path.
     pub identity_file: Option<PathBuf>,
     /// Remote `--home` path.
-    pub vowp_home: Option<String>,
+    pub stackspirit_home: Option<String>,
     /// Default project for project-scoped actions.
     pub default_project: Option<String>,
     /// Confirmed host-key pin.
@@ -224,7 +224,7 @@ impl HostProfile {
             label: new.draft.trimmed_label(),
             ssh: new.draft.ssh,
             identity_file: new.draft.identity_file,
-            vowp_home: new.draft.vowp_home.filter(|value| !value.is_empty()),
+            stackspirit_home: new.draft.stackspirit_home.filter(|value| !value.is_empty()),
             default_project: new.draft.default_project.filter(|value| !value.is_empty()),
             host_key: new.host_key,
             created_at: now,
@@ -242,7 +242,7 @@ impl HostProfile {
             label: self.label.clone(),
             ssh: self.ssh.clone(),
             identity_file: self.identity_file.clone(),
-            vowp_home: self.vowp_home.clone(),
+            stackspirit_home: self.stackspirit_home.clone(),
             default_project: self.default_project.clone(),
         }
         .validate()?;
@@ -269,8 +269,8 @@ impl HostProfile {
         if let Some(identity_file) = patch.identity_file {
             candidate.identity_file = identity_file;
         }
-        if let Some(vowp_home) = patch.vowp_home {
-            candidate.vowp_home = vowp_home.filter(|value| !value.is_empty());
+        if let Some(stackspirit_home) = patch.stackspirit_home {
+            candidate.stackspirit_home = stackspirit_home.filter(|value| !value.is_empty());
         }
         if let Some(default_project) = patch.default_project {
             candidate.default_project = default_project.filter(|value| !value.is_empty());
