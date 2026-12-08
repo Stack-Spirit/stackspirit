@@ -108,36 +108,66 @@ fn reap_shims_under(root: &Path) -> usize {
     let needle = root.display().to_string();
     let me = std::process::id();
     let mut killed = Vec::new();
-    if let Ok(entries) = fs::read_dir("/proc") {
-        for entry in entries.flatten() {
-            let Some(pid) = entry.file_name().to_str().and_then(|name| name.parse::<u32>().ok()) else {
-                continue;
-            };
-            if pid == me {
-                continue;
+    #[cfg(target_os = "linux")]
+    {
+        if let Ok(entries) = fs::read_dir("/proc") {
+            for entry in entries.flatten() {
+                let Some(pid) = entry.file_name().to_str().and_then(|name| name.parse::<u32>().ok()) else {
+                    continue;
+                };
+                if pid == me {
+                    continue;
+                }
+                let Ok(cmdline) = fs::read(entry.path().join("cmdline")) else {
+                    continue;
+                };
+                if String::from_utf8_lossy(&cmdline).contains(&needle) {
+                    let _ = std::process::Command::new("kill")
+                        .args(["-KILL", &pid.to_string()])
+                        .status();
+                    killed.push(pid);
+                }
             }
-            let Ok(cmdline) = fs::read(entry.path().join("cmdline")) else {
-                continue;
-            };
-            if String::from_utf8_lossy(&cmdline).contains(&needle) {
+        }
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while Instant::now() < deadline && killed.iter().any(|pid| Path::new(&format!("/proc/{pid}")).exists()) {
+            // A killed child stays a zombie until its parent reaps it; a zombie has no cmdline.
+            if killed.iter().all(|pid| {
+                fs::read(format!("/proc/{pid}/cmdline"))
+                    .map(|c| c.is_empty())
+                    .unwrap_or(true)
+            }) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        if let Ok(output) = std::process::Command::new("ps")
+            .args(["-ax", "-o", "pid=,command="])
+            .output()
+        {
+            for line in String::from_utf8_lossy(&output.stdout).lines() {
+                let trimmed = line.trim_start();
+                let mut parts = trimmed.splitn(2, char::is_whitespace);
+                let Some(pid) = parts.next().and_then(|s| s.parse::<u32>().ok()) else {
+                    continue;
+                };
+                let cmd = parts.next().unwrap_or("");
+                if pid == me || !cmd.contains(&needle) {
+                    continue;
+                }
                 let _ = std::process::Command::new("kill")
                     .args(["-KILL", &pid.to_string()])
                     .status();
                 killed.push(pid);
             }
         }
-    }
-    let deadline = Instant::now() + Duration::from_secs(2);
-    while Instant::now() < deadline && killed.iter().any(|pid| Path::new(&format!("/proc/{pid}")).exists()) {
-        // A killed child stays a zombie until its parent reaps it; a zombie has no cmdline.
-        if killed.iter().all(|pid| {
-            fs::read(format!("/proc/{pid}/cmdline"))
-                .map(|c| c.is_empty())
-                .unwrap_or(true)
-        }) {
-            break;
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while Instant::now() < deadline && killed.iter().any(|pid| running(*pid)) {
+            std::thread::sleep(Duration::from_millis(10));
         }
-        std::thread::sleep(Duration::from_millis(10));
     }
     killed.len()
 }
@@ -3116,14 +3146,36 @@ fn spawn_fake(script: &Path, marker: Option<(&str, &Path)>, extra_arg: Option<&s
 
 /// Live and not a zombie.
 fn running(pid: u32) -> bool {
-    fs::read_to_string(format!("/proc/{pid}/stat"))
-        .ok()
-        .and_then(|stat| {
-            stat.rsplit(')')
-                .next()
-                .map(|rest| rest.trim_start().starts_with(['S', 'R', 'D']))
-        })
-        .unwrap_or(false)
+    #[cfg(target_os = "linux")]
+    {
+        fs::read_to_string(format!("/proc/{pid}/stat"))
+            .ok()
+            .and_then(|stat| {
+                stat.rsplit(')')
+                    .next()
+                    .map(|rest| rest.trim_start().starts_with(['S', 'R', 'D']))
+            })
+            .unwrap_or(false)
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("ps")
+            .args(["-o", "stat=", "-p", &pid.to_string()])
+            .output()
+            .ok()
+            .filter(|out| out.status.success())
+            .map(|out| {
+                let stat = String::from_utf8_lossy(&out.stdout);
+                let trimmed = stat.trim();
+                !trimmed.is_empty() && !trimmed.starts_with('Z')
+            })
+            .unwrap_or(false)
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    {
+        let _ = pid;
+        false
+    }
 }
 
 fn reap_host(state: &Path) -> OrchestratorHost {

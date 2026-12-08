@@ -730,7 +730,7 @@ fn node_supervisor_tick_writes_capacity_advice() {
         })
         .unwrap();
     let deps = test_deps(&root, &project);
-    set_owner_target(&store, 8);
+    set_owner_target(&store, 128);
 
     let mut supervisor = NodeSupervisor::new(deps.clone()).expect("node supervisor");
     let report = supervisor.tick().expect("tick");
