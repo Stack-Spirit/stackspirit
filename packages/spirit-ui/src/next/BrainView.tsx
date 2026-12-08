@@ -33,6 +33,7 @@ function errorText(error: unknown): string {
 
 /** Strips ANSI escapes, control bytes and box-drawing glyphs from CLI-sourced status text. */
 export function cleanStatusText(text: string): string {
+  /* eslint-disable no-control-regex */
   return text
     .replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/g, "")
     .replace(/\u001b[@-Z\\-_]/g, "")
@@ -40,6 +41,7 @@ export function cleanStatusText(text: string): string {
     .replace(/[\u2500-\u257f]+/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+  /* eslint-enable no-control-regex */
 }
 
 /** Human label for the sidecar mode: Hindsight serving, or the hot-tier fallback. */

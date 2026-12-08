@@ -46,10 +46,10 @@ async fn connect_maps_a_missing_stackspirit_binary_to_exit_five() {
     let (add_env, _runner) = empty_env(&root);
     let host = add_host(&add_env, "demo", "dev@example.com").await;
 
-    let runner = Arc::new(FakeCommandRunner::new(vec![CommandOutput::fail(
-        127,
-        "stackspirit: command not found\n",
-    )]));
+    let runner = Arc::new(FakeCommandRunner::new(vec![
+        CommandOutput::fail(127, "stackspirit: command not found\n"),
+        CommandOutput::fail(127, "stackspirit: command not found\n"),
+    ]));
     let env = env_with_runner(&root, runner);
     let (result, _out, _err) = run_cli(
         &["spirit", "host", "connect", host.id.as_str(), "--json"],

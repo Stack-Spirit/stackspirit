@@ -157,6 +157,7 @@ pub fn process_markers(pid: u32) -> Option<ProcMarkers> {
 }
 
 #[cfg(any(target_os = "linux", test))]
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn parse_environ(bytes: &[u8], key: &str) -> Option<String> {
     let prefix = format!("{key}=");
     bytes.split(|byte| *byte == 0).find_map(|entry| {

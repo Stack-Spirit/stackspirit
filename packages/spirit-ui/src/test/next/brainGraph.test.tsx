@@ -206,6 +206,7 @@ describe("cleanStatusText", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Run Reflect" }));
     const result = await screen.findByTestId("brain-reflect-result");
     expect(result).toHaveTextContent("profile missing");
-    expect(result.textContent).not.toMatch(/[─-╿\u001b]/);
+    expect(result.textContent).not.toContain("\u001b");
+    expect(result.textContent).not.toMatch(/[─-╿]/);
   });
 });

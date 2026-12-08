@@ -251,11 +251,13 @@ export function BrainGraph({
 
   // Wheel zoom needs a non-passive listener so the page does not scroll underneath.
   const wheelRef = useRef<(event: WheelEvent) => void>(() => undefined);
-  wheelRef.current = (event) => {
-    event.preventDefault();
-    const { px, py } = toCanvas(event.clientX, event.clientY);
-    setView(zoomAt(view, Math.exp(-event.deltaY * 0.0015), px, py), false);
-  };
+  useEffect(() => {
+    wheelRef.current = (event) => {
+      event.preventDefault();
+      const { px, py } = toCanvas(event.clientX, event.clientY);
+      setView(zoomAt(view, Math.exp(-event.deltaY * 0.0015), px, py), false);
+    };
+  });
   const hasSvg = placed.length > 0;
   useEffect(() => {
     const svg = svgRef.current;
